@@ -1,0 +1,7 @@
+[
+  {"stdin": "2 3\n", "stdout": "5\n", "stderr": "", "exit_code": 0},
+  {"stdin": "-7 7\n", "stdout": "0\n", "exit_code": 0},
+  {"stdin": "2147483647 2147483647\n", "stdout": "4294967294\n"},
+  {"stdin": "-2147483648 -2147483648\n", "stdout": "-4294967296\n"},
+  {"stdin": "", "stdout": "", "stderr": "expected two integers\n", "exit_code": 2}
+]
