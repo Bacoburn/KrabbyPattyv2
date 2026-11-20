@@ -36,3 +36,28 @@ python3 -m unittest discover -s tests -v
 ```
 
 The integration suite uses a local stub model server to exercise requests, repairs, and rejection of a candidate that fails seeded testing.
+
+## xv6 x86 boot smoke test
+
+This check boots the original xv6 x86 kernel, waits for its shell, runs `echo`
+with a unique marker, and checks for the marker on its own line followed by a
+new shell prompt. It uses QEMU software emulation and temporary copies of the disk images,
+so it works without KVM and leaves the disk images intact. Use the same check
+later with images built from a mixed C/Rust kernel.
+
+From this repository in an x86-64 Ubuntu or Debian WSL terminal:
+
+```sh
+sudo apt update
+sudo apt install -y git python3 build-essential qemu-system-x86
+git clone https://github.com/mit-pdos/xv6-public.git ../xv6-public
+git -C ../xv6-public checkout --detach eeb7b415dbcb12cc362d0783e41c3d1f44066b17
+make -C ../xv6-public -j2 \
+  'CC=gcc -Wno-error=array-bounds -Wno-error=infinite-recursion' xv6.img fs.img
+python3 xv6_smoke.py ../xv6-public
+```
+
+The two GCC flags keep legacy xv6 warnings from blocking the build on newer GCC
+versions. The build uses the pinned upstream source as-is. If a check fails,
+the script reports the stage and recent console output. Use `--timeout 60` if
+software emulation needs more time on your machine.
