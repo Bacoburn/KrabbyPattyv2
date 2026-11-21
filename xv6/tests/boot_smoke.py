@@ -21,15 +21,20 @@ class SmokeFailure(Exception):
     pass
 
 
-def check_shell(process, timeout):
+def check_shell(process, timeout, *, boot_marker=None):
     deadline = time.monotonic() + timeout
     marker = f"XV6_BOOT_OK_{secrets.token_hex(4)}".encode()
     output_line = re.compile(rb"(?:^|\n)" + marker + rb"\r?\n")
-    stages = iter([
+    stages = []
+    if boot_marker is not None:
+        boot_line = re.compile(rb"(?:^|\n)" + re.escape(boot_marker) + rb"(?=\r?\n)")
+        stages.append((boot_line, f"kernel marker {boot_marker.decode()}"))
+    stages.extend([
         (PROMPT, "initial shell prompt"),
         (output_line, "standalone echo output"),
         (PROMPT, "returning shell prompt"),
     ])
+    stages = iter(stages)
     pattern, stage = next(stages)
     pending = transcript = b""
     try:
@@ -62,7 +67,7 @@ def check_shell(process, timeout):
         raise SmokeFailure(f"{error}\nConsole tail:\n{tail}") from error
 
 
-def smoke(checkout, qemu, timeout):
+def smoke(checkout, qemu, timeout, *, boot_marker=None):
     for name in ("xv6.img", "fs.img"):
         if not (checkout / name).is_file():
             raise SmokeFailure(f"missing {checkout / name}; build xv6.img and fs.img first")
@@ -81,7 +86,7 @@ def smoke(checkout, qemu, timeout):
             stderr=subprocess.STDOUT, bufsize=0,
         ) as process:
             try:
-                check_shell(process, timeout)
+                check_shell(process, timeout, boot_marker=boot_marker)
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -92,6 +97,14 @@ def smoke(checkout, qemu, timeout):
                         process.wait()
 
 
+def find_qemu(qemu):
+    path = (shutil.which(qemu) if qemu else
+            shutil.which("qemu-system-i386") or shutil.which("qemu-system-x86_64"))
+    if path is None:
+        raise SmokeFailure("QEMU executable not found; install qemu-system-x86 or pass --qemu")
+    return str(Path(path).absolute())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path, help="xv6 checkout containing xv6.img and fs.img")
@@ -100,14 +113,8 @@ def main():
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
-    if args.qemu:
-        qemu = shutil.which(args.qemu)
-    else:
-        qemu = shutil.which("qemu-system-i386") or shutil.which("qemu-system-x86_64")
-    if qemu is None:
-        parser.error("QEMU executable not found; install qemu-system-x86 or pass --qemu")
     try:
-        smoke(args.checkout, str(Path(qemu).absolute()), args.timeout)
+        smoke(args.checkout, find_qemu(args.qemu), args.timeout)
     except (SmokeFailure, OSError) as error:
         print(f"xv6 boot smoke test failed: {error}", file=sys.stderr)
         return 1

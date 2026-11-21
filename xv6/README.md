@@ -1,6 +1,7 @@
 # xv6 x86 translation
 
 - [`translation/`](translation/) contains the Rust implementations.
+- [`kernel/`](kernel/) contains the C ABI shim and xv6 integration patch.
 - [`tests/`](tests/) contains the QEMU smoke test and host differential checker.
 - [`tests/fixtures/`](tests/fixtures/) contains the C and Rust test drivers.
 
@@ -53,3 +54,26 @@ model xv6's `memmove` function and ask for a Rust module exposing
 Specify that both ranges are within the same buffer, overlap is allowed, and
 the function returns `dst`. Save the source to a file and pass
 `--candidate path/to/memmove.rs` to check it with the same harness.
+
+## Boot xv6 with Rust memmove
+
+Use a current stable Rust toolchain managed by rustup. Install the 32-bit
+target, then build and test the mixed kernel:
+
+```sh
+rustup target add i586-unknown-linux-gnu
+python3 -m xv6.tests.mixed_kernel ../xv6-public
+```
+
+The check exports the pinned C sources to a temporary directory and patches
+that copy, so you can keep using the stock checkout as your reference. It
+links a freestanding Rust object into the existing xv6 kernel build. The Rust
+object uses the target's x86 calling convention and has no Linux runtime
+dependency.
+
+The kernel's C-compatible `memmove` symbol delegates to Rust. The ABI shim
+retains the source and destination pointers separately and handles bytes that
+may be uninitialized, such as struct padding. It shares the copy order with
+the host-tested Rust helper. A kernel startup test checks overlap in both
+directions, disjoint buffers, identical pointers, and zero-length copies.
+QEMU must see the kernel test marker, then reach the shell and run `echo`.
