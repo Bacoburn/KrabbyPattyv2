@@ -31,6 +31,8 @@ than 14 bytes, write one NUL immediately after the copied bytes and leave the
 rest of name unchanged. For longer or exactly 14-byte components, copy the
 first 14 bytes without adding a terminator. Skip slashes after the component
 and return Some(index) even if that index points to the terminating NUL.
+Stop at the first NUL. The returned index is relative to the original slice,
+and must never point one byte past that NUL.
 Use safe, allocation-free Rust.
 The harness already supplies the no_std crate wrapper and its normal prelude.
 No imports, prelude declarations, crate attributes, main, or tests are needed.
