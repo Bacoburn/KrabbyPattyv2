@@ -21,21 +21,26 @@ class SmokeFailure(Exception):
     pass
 
 
-def check_shell(process, timeout, *, boot_marker=None):
+def check_shell(process, timeout, *, boot_marker=None, usertests=False):
     deadline = time.monotonic() + timeout
     marker = f"XV6_BOOT_OK_{secrets.token_hex(4)}".encode()
     output_line = re.compile(rb"(?:^|\n)" + marker + rb"\r?\n")
     stages = []
     if boot_marker is not None:
         boot_line = re.compile(rb"(?:^|\n)" + re.escape(boot_marker) + rb"(?=\r?\n)")
-        stages.append((boot_line, f"kernel marker {boot_marker.decode()}"))
+        stages.append((boot_line, f"kernel marker {boot_marker.decode()}", None))
     stages.extend([
-        (PROMPT, "initial shell prompt"),
-        (output_line, "standalone echo output"),
-        (PROMPT, "returning shell prompt"),
+        (PROMPT, "initial shell prompt", b"echo " + marker + b"\n"),
+        (output_line, "standalone echo output", None),
+        (PROMPT, "returning shell prompt", b"usertests\n" if usertests else None),
     ])
+    if usertests:
+        stages.extend([
+            (re.compile(rb"(?:^|\n)ALL TESTS PASSED(?=\r?\n)"), "usertests success marker", None),
+            (PROMPT, "shell prompt after usertests", None),
+        ])
     stages = iter(stages)
-    pattern, stage = next(stages)
+    pattern, stage, command = next(stages)
     pending = transcript = b""
     try:
         with selectors.DefaultSelector() as selector:
@@ -50,13 +55,13 @@ def check_shell(process, timeout, *, boot_marker=None):
                 pending += chunk
                 while match := pattern.search(pending):
                     pending = pending[match.end():]
-                    if stage == "initial shell prompt":
-                        process.stdin.write(b"echo " + marker + b"\n")
+                    if command is not None:
+                        process.stdin.write(command)
                         process.stdin.flush()
                     next_stage = next(stages, None)
                     if next_stage is None:
                         return
-                    pattern, stage = next_stage
+                    pattern, stage, command = next_stage
                 # Preserve enough trailing bytes for a match split across reads.
                 if len(pending) > TRANSCRIPT_LIMIT:
                     pending = pending[-TRANSCRIPT_LIMIT:]
@@ -67,7 +72,7 @@ def check_shell(process, timeout, *, boot_marker=None):
         raise SmokeFailure(f"{error}\nConsole tail:\n{tail}") from error
 
 
-def smoke(checkout, qemu, timeout, *, boot_marker=None):
+def smoke(checkout, qemu, timeout, *, boot_marker=None, usertests=False):
     for name in ("xv6.img", "fs.img"):
         if not (checkout / name).is_file():
             raise SmokeFailure(f"missing {checkout / name}; build xv6.img and fs.img first")
@@ -86,7 +91,7 @@ def smoke(checkout, qemu, timeout, *, boot_marker=None):
             stderr=subprocess.STDOUT, bufsize=0,
         ) as process:
             try:
-                check_shell(process, timeout, boot_marker=boot_marker)
+                check_shell(process, timeout, boot_marker=boot_marker, usertests=usertests)
             finally:
                 if process.poll() is None:
                     process.terminate()

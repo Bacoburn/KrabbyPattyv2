@@ -55,14 +55,14 @@ Specify that both ranges are within the same buffer, overlap is allowed, and
 the function returns `dst`. Save the source to a file and pass
 `--candidate path/to/memmove.rs` to check it with the same harness.
 
-## Boot xv6 with Rust memmove
+## Boot xv6 with Rust string routines
 
 Use a current stable Rust toolchain managed by rustup. Install the 32-bit
 target, then build and test the mixed kernel:
 
 ```sh
 rustup target add i586-unknown-linux-gnu
-python3 -m xv6.tests.mixed_kernel ../xv6-public
+python3 -m xv6.tests.mixed_kernel ../xv6-public --usertests
 ```
 
 The check exports the pinned C sources to a temporary directory and patches
@@ -71,12 +71,18 @@ links a freestanding Rust object into the existing xv6 kernel build. The Rust
 object uses the target's x86 calling convention and has no Linux runtime
 dependency.
 
-The kernel's C-compatible `memmove` symbol delegates to Rust. The ABI shim
-retains the source and destination pointers separately and handles bytes that
-may be uninitialized, such as struct padding. It shares the copy order with
-the host-tested Rust helper. A kernel startup test checks overlap in both
-directions, disjoint buffers, identical pointers, and zero-length copies.
-QEMU must see the kernel test marker, then reach the shell and run `echo`.
+The mixed kernel links Rust implementations of all eight symbols from the
+original kernel `string.c`: `memset`, `memcmp`, `memmove`, `memcpy`,
+`strncmp`, `strncpy`, `safestrcpy`, and `strlen`. Their C callers use the
+original ABI. In particular, xv6's `memcpy` permits overlap and its string
+routines preserve xv6's padding and termination rules.
+
+At startup the kernel checks every ported symbol before reaching the shell.
+The QEMU check requires the startup marker and an independent shell command
+to pass. With `--usertests`, it also runs the original xv6 user-space
+regression suite and requires `ALL TESTS PASSED` followed by the shell prompt.
+Run without that flag for the quicker boot and string tests, or use
+`--timeout` to increase the console deadline on slower machines.
 
 ## VS Code and Rust Analyzer
 

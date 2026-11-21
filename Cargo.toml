@@ -6,5 +6,5 @@ rust-version = "1.84"
 publish = false
 
 [lib]
-path = "xv6/kernel/memmove_abi.rs"
+path = "xv6/kernel/string_abi.rs"
 doctest = false

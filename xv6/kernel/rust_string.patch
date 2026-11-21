@@ -1,0 +1,12 @@
+--- a/Makefile
++++ b/Makefile
+@@ -20 +20,2 @@
+-	string.o\
++	rust_string.o\
++	kernel_string_test.o\
+--- a/main.c
++++ b/main.c
+@@ -11,0 +12 @@
++void kernel_string_test(void);
+@@ -28,0 +30 @@
++  kernel_string_test();

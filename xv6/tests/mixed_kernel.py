@@ -1,4 +1,4 @@
-"""Build pinned xv6 x86 with Rust memmove and verify it in QEMU."""
+"""Build pinned xv6 x86 with Rust string routines and verify it in QEMU."""
 
 import argparse
 from pathlib import Path
@@ -26,18 +26,18 @@ def build_command(command, cwd, *, stdin=b""):
 def check_kernel(args, qemu, directory):
     source = build_command(["git", "archive", UPSTREAM_COMMIT], args.checkout.resolve())
     build_command(["tar", "-xf", "-"], directory, stdin=source)
-    build_command(["git", "apply", "--unidiff-zero", str(KERNEL / "rust_memmove.patch")], directory)
-    shutil.copyfile(TESTS / "fixtures" / "kernel_memmove_test.c",
-                    directory / "kernel_memmove_test.c")
+    build_command(["git", "apply", "--unidiff-zero", str(KERNEL / "rust_string.patch")], directory)
+    shutil.copyfile(TESTS / "fixtures" / "kernel_string_test.c",
+                    directory / "kernel_string_test.c")
     # An object built for the 32-bit C ABI avoids linking a Linux runtime.
     build_command(
         [args.rustc, "--edition=2021", "--target", "i586-unknown-linux-gnu",
          "--crate-type", "staticlib", "--emit=obj", "-C", "relocation-model=static",
          "-C", "panic=abort", "-C", "opt-level=2",
-         KERNEL / "memmove_abi.rs", "-o", "rust_memmove.o"],
+         KERNEL / "string_abi.rs", "-o", "rust_string.o"],
         directory,
     )
-    undefined = build_command(["nm", "-u", "rust_memmove.o"], directory)
+    undefined = build_command(["nm", "-u", "rust_string.o"], directory)
     symbols = {line.split()[-1] for line in undefined.splitlines() if line.strip()}
     if symbols - {b"panic"}:
         raise TranslationError(f"unexpected Rust object dependencies: {undefined.decode()}")
@@ -46,7 +46,8 @@ def check_kernel(args, qemu, directory):
          "xv6.img", "fs.img"],
         directory,
     )
-    smoke(directory, qemu, args.timeout, boot_marker=b"XV6_RUST_MEMMOVE_OK")
+    smoke(directory, qemu, args.timeout or (180 if args.usertests else 30),
+          boot_marker=b"XV6_RUST_STRING_OK", usertests=args.usertests)
 
 
 def main():
@@ -54,7 +55,8 @@ def main():
     parser.add_argument("checkout", type=Path, help="xv6-public checkout containing the pinned commit")
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--qemu")
-    parser.add_argument("--timeout", type=positive, default=30, help="console timeout in seconds")
+    parser.add_argument("--timeout", type=positive, help="console deadline (30s, or 180s with --usertests)")
+    parser.add_argument("--usertests", action="store_true", help="also run the xv6 usertests suite")
     parser.add_argument("--jobs", type=positive, default=2)
     args = parser.parse_args()
     try:
@@ -64,7 +66,9 @@ def main():
     except (OSError, TranslationError, SmokeFailure) as error:
         print(f"Mixed xv6 kernel check failed: {error}", file=sys.stderr)
         return 1
-    print("Mixed xv6 kernel passed: Rust memmove self-test, shell startup, and echo.")
+    print("Mixed xv6 kernel passed: Rust string routines self-test, shell startup, and echo.")
+    if args.usertests:
+        print("xv6 usertests reported ALL TESTS PASSED.")
     return 0
 
 
