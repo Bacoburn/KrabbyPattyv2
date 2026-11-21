@@ -128,7 +128,8 @@ def generate(args, cwd, c_source, expected):
     ]
     messages = initial_messages
     for attempt in range(1, args.attempts + 1):
-        source = request_translation(args, messages)
+        source = request_translation(args, messages, reasoning_effort=args.reasoning_effort,
+                                     max_tokens=args.max_tokens)
         try:
             compile_candidate(args, cwd, source)
             compare_paths(cwd, EXPLICIT, expected, "explicit")
@@ -183,6 +184,10 @@ def main():
     parser.add_argument("--model", default=os.environ.get("TRANSLATOR_MODEL"))
     parser.add_argument("--endpoint", default=os.environ.get("TRANSLATOR_ENDPOINT", "http://127.0.0.1:11434/v1"))
     parser.add_argument("--model-timeout", type=positive, default=600)
+    parser.add_argument("--reasoning-effort", choices=("none", "low", "medium", "high"),
+                        help="request a reasoning level if the model endpoint supports it")
+    parser.add_argument("--max-tokens", type=positive,
+                        help="cap model output, including any reasoning tokens")
     parser.add_argument("--attempts", type=positive, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--count", type=positive, default=1000)
@@ -195,6 +200,9 @@ def main():
         parser.error(f"output already exists: {args.output}")
     try:
         translate(args)
+    except KeyboardInterrupt:
+        print("xv6 translation interrupted.", file=sys.stderr)
+        return 130
     except (OSError, TranslationError, ValueError) as error:
         print(f"xv6 translation failed: {error}", file=sys.stderr)
         return 1

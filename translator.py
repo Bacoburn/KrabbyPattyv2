@@ -116,10 +116,15 @@ def compare(rust_binary, case, expected, cwd, timeout):
         )
 
 
-def request_translation(args, messages):
+def request_translation(args, messages, *, reasoning_effort=None, max_tokens=None):
+    payload = {"model": args.model, "messages": messages}
+    if reasoning_effort is not None:
+        payload["reasoning_effort"] = reasoning_effort
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
     request = Request(
         args.endpoint.rstrip("/") + "/chat/completions",
-        data=json.dumps({"model": args.model, "messages": messages}).encode(),
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
     token = os.environ.get("TRANSLATOR_API_KEY")
@@ -128,13 +133,20 @@ def request_translation(args, messages):
     try:
         with urlopen(request, timeout=args.model_timeout) as response:
             body = json.load(response)
-        content = body["choices"][0]["message"]["content"]
+        choice = body["choices"][0]
+        message = choice["message"]
     except HTTPError as error:
         raise TranslationError(f"model endpoint returned HTTP {error.code}") from error
     except (URLError, TimeoutError) as error:
         raise TranslationError(f"model request failed: {error}") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise TranslationError("model response did not contain a chat completion") from error
+    if choice.get("finish_reason") == "length":
+        raise TranslationError(
+            "model reached the token limit before finishing; increase the token budget "
+            "or reduce reasoning effort if your endpoint supports it"
+        )
+    content = message.get("content") if isinstance(message, dict) else None
     if not isinstance(content, str) or not content.strip():
         raise TranslationError("model returned no source code")
     content = content.strip()

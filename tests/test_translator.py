@@ -1,13 +1,16 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from translator import fuzz_cases
+from translator import TranslationError, fuzz_cases, request_translation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +34,17 @@ fn main() {
 
 
 class TranslatorTest(unittest.TestCase):
+    def test_reasoning_budget_and_truncated_output(self):
+        args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
+        choice = {"message": {"reasoning": "thinking"}, "finish_reason": "length"}
+        response = BytesIO(json.dumps({"choices": [choice]}).encode())
+        with patch("translator.urlopen", return_value=response) as open_request:
+            with self.assertRaisesRegex(TranslationError, "reached the token limit"):
+                request_translation(args, [], reasoning_effort="none", max_tokens=1024)
+        payload = json.loads(open_request.call_args.args[0].data)
+        self.assertEqual(payload["reasoning_effort"], "none")
+        self.assertEqual(payload["max_tokens"], 1024)
+
     def invoke(self, responses, *options):
         requests = []
         candidates = iter(responses)
