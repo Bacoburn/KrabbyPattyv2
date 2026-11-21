@@ -23,9 +23,15 @@ EXPLICIT = (
 CONTRACT = """Return one self-contained Rust 2021 module with the public function
 pub fn skipelem(path: &[u8], name: &mut [u8; 14]) -> Option<usize>.
 The input is a readable byte slice ending in NUL and can contain earlier NULs.
-Match C behavior through the first NUL. Return the C pointer as an index in this
-same slice, or None for NULL. Preserve every byte of the caller's name buffer
-that the C implementation leaves alone. Use safe, allocation-free Rust.
+Skip leading slashes before writing anything to name. If the next byte is
+NUL, immediately return None and leave all 14 bytes of name unchanged. This
+includes empty paths, slash-only paths, and paths starting with NUL.
+Otherwise copy up to 14 bytes of the first component. For a component shorter
+than 14 bytes, write one NUL immediately after the copied bytes and leave the
+rest of name unchanged. For longer or exactly 14-byte components, copy the
+first 14 bytes without adding a terminator. Skip slashes after the component
+and return Some(index) even if that index points to the terminating NUL.
+Use safe, allocation-free Rust.
 The harness already supplies the no_std crate wrapper and its normal prelude.
 No imports, prelude declarations, crate attributes, main, or tests are needed.
 Compute the name capacity and copy length in local variables before taking a
@@ -103,11 +109,13 @@ def compare_paths(cwd, paths, expected, label):
         before = expected[start:start + RESULT_SIZE]
         after = actual[start:start + RESULT_SIZE]
         if before != after:
+            c_result = "None" if before[0] == 255 else f"Some({before[0]})"
+            rust_result = "None" if after[0] == 255 else f"Some({after[0]})"
             raise CandidateError(
                 f"{label} case {index + 1}, path={path!r} (implicit trailing NUL)\n"
-                f"C offset={before[0]}, name={before[1:].hex()}\n"
-                f"Rust offset={after[0]}, name={after[1:].hex()}\n"
-                "An offset of 255 represents None."
+                "Initial name buffer: [0xa5; 14].\n"
+                f"C returned {c_result}, name={before[1:].hex()}\n"
+                f"Rust returned {rust_result}, name={after[1:].hex()}"
             )
 
 
