@@ -2,7 +2,7 @@ import subprocess
 import sys
 import unittest
 
-from xv6_smoke import check_shell, SmokeFailure
+from xv6.tests.boot_smoke import SmokeFailure, check_shell
 
 
 class ShellCheckTest(unittest.TestCase):

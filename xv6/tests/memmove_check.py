@@ -11,7 +11,8 @@ import tempfile
 from translator import positive, run, TranslationError
 
 
-FIXTURES = Path(__file__).resolve().parent / "xv6_memmove"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+DEFAULT_CANDIDATE = FIXTURES.parents[1] / "translation" / "memmove.rs"
 XV6_SYMBOLS = ("memset", "memcmp", "memmove", "memcpy", "strncmp", "strncpy", "safestrcpy", "strlen")
 
 
@@ -97,7 +98,7 @@ def verify(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path, help="xv6-public checkout containing string.c")
-    parser.add_argument("--candidate", type=Path, default=FIXTURES / "memmove.rs",
+    parser.add_argument("--candidate", type=Path, default=DEFAULT_CANDIDATE,
                         help="Rust module implementing the memmove interface")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--count", type=positive, default=1000)
