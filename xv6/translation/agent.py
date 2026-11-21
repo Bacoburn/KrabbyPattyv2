@@ -14,6 +14,7 @@ from translator import (
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
+DEFAULT_OUTPUT = Path(__file__).resolve().with_name("fs.rs")
 NAME_SIZE = 14
 RESULT_SIZE = 1 + NAME_SIZE
 EXPLICIT = (
@@ -212,8 +213,9 @@ def translate(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--output", type=Path, help="generate and publish a new Rust source file")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--output", type=Path,
+                        help="override the generated file path (default: xv6/translation/fs.rs)")
     action.add_argument("--candidate", type=Path, help="verify an existing Rust source file")
     parser.add_argument("--model", default=os.environ.get("TRANSLATOR_MODEL"))
     parser.add_argument("--planner-model",
@@ -230,10 +232,12 @@ def main():
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
     args = parser.parse_args()
+    if args.candidate is None and args.output is None:
+        args.output = DEFAULT_OUTPUT
     if args.output and not args.model:
         parser.error("generation requires --model or TRANSLATOR_MODEL")
     if args.planner_model and args.candidate:
-        parser.error("--planner-model requires --output")
+        parser.error("--planner-model is only used when generating a translation")
     if args.output and os.path.lexists(args.output):
         parser.error(f"output already exists: {args.output}")
     try:

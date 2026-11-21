@@ -1,6 +1,7 @@
 from io import BytesIO, StringIO
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,25 @@ from xv6.translation import agent
 
 
 class TranslationAgentTest(unittest.TestCase):
+    def test_generation_defaults_to_fs_source_without_overwriting(self):
+        with TemporaryDirectory() as directory:
+            destination = Path(directory) / "fs.rs"
+            with (
+                patch("sys.argv", ["agent", "upstream", "--model", "ornith"]),
+                patch.object(agent, "DEFAULT_OUTPUT", destination),
+                patch.object(agent, "translate") as translate,
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 0)
+                self.assertEqual(translate.call_args.args[0].output, destination)
+                destination.write_text("existing translation")
+                with self.assertRaises(SystemExit) as error:
+                    agent.main()
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("output already exists", stderr.getvalue())
+                self.assertEqual(destination.read_text(), "existing translation")
+                self.assertEqual(translate.call_count, 1)
+
     def test_planner_brief_is_reused_across_translator_repairs(self):
         args = SimpleNamespace(
             model="ornith", planner_model="qwen", endpoint="http://localhost/v1",

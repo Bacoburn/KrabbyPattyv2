@@ -12,8 +12,10 @@ Run the commands below from the KrabbyPattyv2 repository root.
 Use the upstream filename stem for the Rust port. The integrated module for
 `string.c` is [`kernel/string.rs`](kernel/string.rs), with a safe helper in
 [`translation/string.rs`](translation/string.rs). An agent-generated candidate
-for `fs.c` starts as `fs.rs`; keep it separate from the kernel until it passes
-its host checks and its in-kernel tests.
+for `fs.c` is saved as `translation/fs.rs` after host validation. The
+`translation/` directory stages Rust sources for kernel integration. A staged
+file becomes part of the bootable kernel once it is wired into the build and
+passes the in-kernel checks.
 
 Track one upstream file at a time. Within a file, give the model one function
 or a small group of closely related functions plus the relevant declarations,
@@ -120,7 +122,7 @@ KrabbyPattyv2 root, generate a candidate for `skipelem` from xv6's `fs.c`:
 
 ```sh
 python3 -m xv6.translation.agent ../xv6-public \
-  --model qwen2.5-coder:14b --output fs.rs
+  --model qwen2.5-coder:14b
 ```
 
 The agent requests a fixed Rust function, compiles it in a freestanding-style
@@ -137,7 +139,7 @@ To use Qwen as the planner and Ornith as the translator on the same Ollama serve
 python3 -m xv6.translation.agent ../xv6-public \
   --planner-model qwen2.5-coder:14b \
   --model 'hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M' \
-  --output fs-ornith-planned.rs --seed 42 --attempts 3 \
+  --seed 42 --attempts 3 \
   --reasoning-effort none --max-tokens 2048
 ```
 
@@ -145,14 +147,22 @@ Qwen writes one brief from the upstream C and required Rust interface.
 Ornith receives the same C and interface with the brief, and handles all
 compiler and explicit-case repairs. The held-back checks stay the same.
 `--reasoning-effort` and `--max-tokens` apply to the translator alone.
-Omit `--planner-model` and choose a different output path for a direct
-Ornith comparison with the same seed and attempt budget.
+Passing runs save to `xv6/translation/fs.rs` by default. Existing files are
+protected from overwrite. Omit `--planner-model` and use an explicit
+`--output` path for a direct comparison with the same seed and attempt budget.
+
+If your earlier planned run already produced a passing file, you can stage
+it without calling either model again:
+
+```sh
+mv -n fs-ornith-planned.rs xv6/translation/fs.rs
+```
 
 To test the same output again without a model call:
 
 ```sh
 python3 -m xv6.translation.agent ../xv6-public \
-  --candidate fs.rs --seed 2026 --count 3000
+  --candidate xv6/translation/fs.rs --seed 2026 --count 3000
 ```
 
 The agent uses the same `TRANSLATOR_ENDPOINT` and optional
