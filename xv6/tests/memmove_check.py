@@ -12,7 +12,7 @@ from translator import positive, run, TranslationError
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
-DEFAULT_CANDIDATE = FIXTURES.parents[1] / "translation" / "memmove.rs"
+DEFAULT_CANDIDATE = FIXTURES.parents[1] / "translation" / "string.rs"
 XV6_SYMBOLS = ("memset", "memcmp", "memmove", "memcpy", "strncmp", "strncpy", "safestrcpy", "strlen")
 
 
@@ -72,7 +72,7 @@ def verify(args):
         )
         checked_run([args.cc, FIXTURES / "reference.c", "string.o", "-o", reference], cwd)
         shutil.copyfile(FIXTURES / "candidate.rs", cwd / "candidate.rs")
-        shutil.copyfile(args.candidate, cwd / "memmove.rs")
+        shutil.copyfile(args.candidate, cwd / "string.rs")
         checked_run([args.rustc, "--edition=2021", "-F", "unsafe-code",
                      "candidate.rs", "-o", candidate], cwd)
         expected = checked_run([reference], cwd, stdin=payload)

@@ -7,6 +7,25 @@
 
 Run the commands below from the KrabbyPattyv2 repository root.
 
+## Porting upstream files
+
+Use the upstream filename stem for the Rust port. The integrated module for
+`string.c` is [`kernel/string.rs`](kernel/string.rs), with a safe helper in
+[`translation/string.rs`](translation/string.rs). An agent-generated candidate
+for `fs.c` starts as `fs.rs`; keep it separate from the kernel until it passes
+its host checks and its in-kernel tests.
+
+Track one upstream file at a time. Within a file, give the model one function
+or a small group of closely related functions plus the relevant declarations,
+caller contracts, and invariants. Compare isolated behavior with upstream C,
+then build the mixed kernel and run the focused checks and xv6 `usertests`.
+A file is complete when every required symbol has a verified Rust replacement.
+
+| Upstream file | Status |
+| --- | --- |
+| `string.c` | All eight routines run in the mixed kernel. |
+| `fs.c` | Agent and host comparison are available for `skipelem`. The kernel still uses upstream `fs.c`. |
+
 ## Boot smoke test
 
 This check boots the original xv6 x86 kernel, waits for its shell, runs `echo`
@@ -53,7 +72,7 @@ model xv6's `memmove` function and ask for a Rust module exposing
 `pub fn memmove(buf: &mut [u8], dst: usize, src: usize, len: usize) -> usize`.
 Specify that both ranges are within the same buffer, overlap is allowed, and
 the function returns `dst`. Save the source to a file and pass
-`--candidate path/to/memmove.rs` to check it with the same harness.
+`--candidate path/to/string.rs` to check it with the same harness.
 
 ## Boot xv6 with Rust string routines
 
@@ -101,7 +120,7 @@ KrabbyPattyv2 root, generate a candidate for `skipelem` from xv6's `fs.c`:
 
 ```sh
 python3 -m xv6.translation.agent ../xv6-public \
-  --model qwen2.5-coder:14b --output skipelem.rs
+  --model qwen2.5-coder:14b --output fs.rs
 ```
 
 The agent requests a fixed Rust function, compiles it in a freestanding-style
@@ -116,7 +135,7 @@ To test the same output again without a model call:
 
 ```sh
 python3 -m xv6.translation.agent ../xv6-public \
-  --candidate skipelem.rs --seed 2026 --count 3000
+  --candidate fs.rs --seed 2026 --count 3000
 ```
 
 The agent uses the same `TRANSLATOR_ENDPOINT` and optional

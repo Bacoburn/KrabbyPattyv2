@@ -3,7 +3,7 @@
 #![no_builtins]
 
 #[allow(dead_code)]
-#[path = "../translation/memmove.rs"]
+#[path = "../translation/string.rs"]
 mod translation;
 
 use core::mem::MaybeUninit;

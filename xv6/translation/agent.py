@@ -69,9 +69,9 @@ def compile_reference(args, cwd, c_source):
 
 
 def compile_candidate(args, cwd, source):
-    (cwd / "implementation.rs").write_text(source)
+    (cwd / "fs.rs").write_text(source)
     (cwd / "lib.rs").write_text(
-        "#![no_std]\nmod implementation;\npub use implementation::skipelem;\n"
+        "#![no_std]\nmod fs;\npub use fs::skipelem;\n"
     )
     checked([args.rustc, "--edition=2021", "-F", "unsafe-code", "--crate-name", "xv6_candidate",
              "--crate-type", "rlib", "lib.rs", "-o", "libxv6_candidate.rlib"],

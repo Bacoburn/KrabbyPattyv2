@@ -26,7 +26,7 @@ def build_command(command, cwd, *, stdin=b""):
 def check_kernel(args, qemu, directory):
     source = build_command(["git", "archive", UPSTREAM_COMMIT], args.checkout.resolve())
     build_command(["tar", "-xf", "-"], directory, stdin=source)
-    build_command(["git", "apply", "--unidiff-zero", str(KERNEL / "rust_string.patch")], directory)
+    build_command(["git", "apply", "--unidiff-zero", str(KERNEL / "string.patch")], directory)
     shutil.copyfile(TESTS / "fixtures" / "kernel_string_test.c",
                     directory / "kernel_string_test.c")
     # An object built for the 32-bit C ABI avoids linking a Linux runtime.
@@ -34,7 +34,7 @@ def check_kernel(args, qemu, directory):
         [args.rustc, "--edition=2021", "--target", "i586-unknown-linux-gnu",
          "--crate-type", "staticlib", "--emit=obj", "-C", "relocation-model=static",
          "-C", "panic=abort", "-C", "opt-level=2",
-         KERNEL / "string_abi.rs", "-o", "rust_string.o"],
+         KERNEL / "string.rs", "-o", "rust_string.o"],
         directory,
     )
     undefined = build_command(["nm", "-u", "rust_string.o"], directory)

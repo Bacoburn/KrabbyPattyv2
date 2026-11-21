@@ -1,4 +1,4 @@
-mod memmove;
+mod string;
 
 use std::io::{self, Read, Write};
 
@@ -13,7 +13,7 @@ fn main() -> io::Result<()> {
         let [size, dst, src, len] = header.map(usize::from);
         let mut buffer = vec![0; size];
         cases.read_exact(&mut buffer)?;
-        assert_eq!(memmove::memmove(&mut buffer, dst, src, len), dst);
+        assert_eq!(string::memmove(&mut buffer, dst, src, len), dst);
         output.write_all(&buffer)?;
     }
     output.flush()
