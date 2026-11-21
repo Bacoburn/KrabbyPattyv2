@@ -70,7 +70,8 @@ class TranslatorTest(unittest.TestCase):
 
     def test_agent_repairs_forbidden_unsafe_and_passes_cases(self):
         process, requests, output = self.invoke(
-            ["fn main() { unsafe {} }", "fn main() {}", SUM],
+            ["fn main() { unsafe {} }", "fn main() {}",
+             f"Here's the corrected Rust source:\n\n```rust\n{SUM}```\n\nThis handles the empty input case."],
             "--fuzz-count", "25", "--seed", "42",
             "--int-range", "-2147483648", "2147483647", "--int-range", "-100", "100",
         )

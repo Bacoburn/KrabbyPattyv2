@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -137,9 +138,12 @@ def request_translation(args, messages):
     if not isinstance(content, str) or not content.strip():
         raise TranslationError("model returned no source code")
     content = content.strip()
-    lines = content.splitlines()
-    if lines[0] in ("```rust", "```") and lines[-1] == "```":
-        return "\n".join(lines[1:-1]) + "\n"
+    blocks = re.findall(
+        r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$",
+        content.replace("\r\n", "\n"), re.MULTILINE | re.DOTALL,
+    )
+    if len(blocks) == 1 and blocks[0][1].strip().lower() in ("", "rust", "rs"):
+        return blocks[0][2].rstrip() + "\n"
     return content + "\n"
 
 
