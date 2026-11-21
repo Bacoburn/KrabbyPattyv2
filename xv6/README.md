@@ -93,3 +93,33 @@ was open, run **Rust Analyzer: Restart Server** from the Command Palette.
 
 `cargo check` checks the Rust sources. Use the mixed-kernel command above to
 link the kernel and run its QEMU tests.
+
+## Translate filesystem path parsing with Ollama
+
+Start Ollama in WSL and use its installed `qwen2.5-coder:14b` model. From the
+KrabbyPattyv2 root, generate a candidate for `skipelem` from xv6's `fs.c`:
+
+```sh
+python3 -m xv6.translation.agent ../xv6-public \
+  --model qwen2.5-coder:14b --output skipelem.rs
+```
+
+The agent requests a fixed Rust function, compiles it in a freestanding-style
+`no_std` crate with unsafe code forbidden, and compares its return offset and
+all 14 bytes of the name buffer with upstream C. It can use compiler errors
+and explicit mismatches to request repairs. The 1,000 seeded cases are held
+back until the final check. A candidate is written only after it passes both
+sets. The generated module is a host-verified candidate for later kernel
+integration.
+
+To test the same output again without a model call:
+
+```sh
+python3 -m xv6.translation.agent ../xv6-public \
+  --candidate skipelem.rs --seed 2026 --count 3000
+```
+
+The agent uses the same `TRANSLATOR_ENDPOINT` and optional
+`TRANSLATOR_API_KEY` settings as the standalone translator. The C function
+and repair diagnostics are sent to the selected endpoint. Run the generated
+code checks in an isolated environment.
