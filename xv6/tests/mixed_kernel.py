@@ -1,4 +1,4 @@
-"""Build pinned xv6 x86 with Rust string routines and verify it in QEMU."""
+"""Build pinned xv6 x86 with the integrated Rust modules and verify it in QEMU."""
 
 import argparse
 from pathlib import Path
@@ -26,28 +26,26 @@ def build_command(command, cwd, *, stdin=b""):
 def check_kernel(args, qemu, directory):
     source = build_command(["git", "archive", UPSTREAM_COMMIT], args.checkout.resolve())
     build_command(["tar", "-xf", "-"], directory, stdin=source)
-    build_command(["git", "apply", "--unidiff-zero", str(KERNEL / "string.patch")], directory)
-    shutil.copyfile(TESTS / "fixtures" / "kernel_string_test.c",
-                    directory / "kernel_string_test.c")
-    # An object built for the 32-bit C ABI avoids linking a Linux runtime.
+    build_command(["git", "apply", "--unidiff-zero", KERNEL / "string.patch",
+                   KERNEL / "fs.patch"], directory)
+    for fixture in ("kernel_string_test.c", "kernel_fs_test.c"):
+        shutil.copyfile(TESTS / "fixtures" / fixture, directory / fixture)
+    # A freestanding archive includes Rust core for bounds-check failure paths.
+    # Build for the 32-bit C ABI and let the kernel linker discard unused code.
     build_command(
         [args.rustc, "--edition=2021", "--target", "i586-unknown-linux-gnu",
-         "--crate-type", "staticlib", "--emit=obj", "-C", "relocation-model=static",
+         "--crate-type", "staticlib", "-C", "relocation-model=static",
          "-C", "panic=abort", "-C", "opt-level=2",
-         KERNEL / "string.rs", "-o", "rust_string.o"],
+         KERNEL / "lib.rs", "-o", "librust_kernel.a"],
         directory,
     )
-    undefined = build_command(["nm", "-u", "rust_string.o"], directory)
-    symbols = {line.split()[-1] for line in undefined.splitlines() if line.strip()}
-    if symbols - {b"panic"}:
-        raise TranslationError(f"unexpected Rust object dependencies: {undefined.decode()}")
     build_command(
         ["make", f"-j{args.jobs}", "CC=gcc -Wno-error=array-bounds -Wno-error=infinite-recursion",
          "xv6.img", "fs.img"],
         directory,
     )
     smoke(directory, qemu, args.timeout or (180 if args.usertests else 30),
-          boot_marker=b"XV6_RUST_STRING_OK", usertests=args.usertests)
+          boot_marker=b"XV6_RUST_FS_OK", usertests=args.usertests)
 
 
 def main():
@@ -66,7 +64,7 @@ def main():
     except (OSError, TranslationError, SmokeFailure) as error:
         print(f"Mixed xv6 kernel check failed: {error}", file=sys.stderr)
         return 1
-    print("Mixed xv6 kernel passed: Rust string routines self-test, shell startup, and echo.")
+    print("Mixed xv6 kernel passed: Rust string and skipelem self-tests, shell startup, and echo.")
     if args.usertests:
         print("xv6 usertests reported ALL TESTS PASSED.")
     return 0

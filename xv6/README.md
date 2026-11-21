@@ -1,7 +1,7 @@
 # xv6 x86 translation
 
 - [`translation/`](translation/) contains the Rust implementations.
-- [`kernel/`](kernel/) contains the C ABI shim and xv6 integration patch.
+- [`kernel/`](kernel/) contains the C ABI adapters and xv6 integration patches.
 - [`tests/`](tests/) contains the QEMU smoke test and host differential checker.
 - [`tests/fixtures/`](tests/fixtures/) contains the C and Rust test drivers.
 
@@ -26,7 +26,7 @@ A file is complete when every required symbol has a verified Rust replacement.
 | Upstream file | Status |
 | --- | --- |
 | `string.c` | All eight routines run in the mixed kernel. |
-| `fs.c` | Agent and host comparison are available for `skipelem`. The kernel still uses upstream `fs.c`. |
+| `fs.c` | Pathname lookup calls the Rust `skipelem`. The remaining filesystem routines are C. |
 
 ## Boot smoke test
 
@@ -76,7 +76,7 @@ Specify that both ranges are within the same buffer, overlap is allowed, and
 the function returns `dst`. Save the source to a file and pass
 `--candidate path/to/string.rs` to check it with the same harness.
 
-## Boot xv6 with Rust string routines
+## Boot the mixed C/Rust kernel
 
 Use a current stable Rust toolchain managed by rustup. Install the 32-bit
 target, then build and test the mixed kernel:
@@ -88,9 +88,8 @@ python3 -m xv6.tests.mixed_kernel ../xv6-public --usertests
 
 The check exports the pinned C sources to a temporary directory and patches
 that copy, so you can keep using the stock checkout as your reference. It
-links a freestanding Rust object into the existing xv6 kernel build. The Rust
-object uses the target's x86 calling convention and has no Linux runtime
-dependency.
+links a freestanding Rust archive into the existing xv6 kernel build. The archive
+uses the target's x86 calling convention and requires no Linux runtime.
 
 The mixed kernel links Rust implementations of all eight symbols from the
 original kernel `string.c`: `memset`, `memcmp`, `memmove`, `memcpy`,
@@ -98,11 +97,17 @@ original kernel `string.c`: `memset`, `memcmp`, `memmove`, `memcpy`,
 original ABI. In particular, xv6's `memcpy` permits overlap and its string
 routines preserve xv6's padding and termination rules.
 
+The kernel also calls the Ornith-generated [`translation/fs.rs`](translation/fs.rs)
+from C pathname lookup. The [`kernel/fs.rs`](kernel/fs.rs) adapter converts
+the C path to a byte slice, returns a pointer into the original path, and
+copies back only the name bytes that xv6 would write. This preserves the
+unused buffer tail, which C callers may leave uninitialized.
+
 At startup the kernel checks every ported symbol before reaching the shell.
 The QEMU check requires the startup marker and an independent shell command
 to pass. With `--usertests`, it also runs the original xv6 user-space
 regression suite and requires `ALL TESTS PASSED` followed by the shell prompt.
-Run without that flag for the quicker boot and string tests, or use
+Run without that flag for the quicker boot and kernel self-tests, or use
 `--timeout` to increase the console deadline on slower machines.
 
 ## VS Code and Rust Analyzer
@@ -118,11 +123,12 @@ link the kernel and run its QEMU tests.
 ## Translate filesystem path parsing with Ollama
 
 Start Ollama in WSL and use its installed `qwen2.5-coder:14b` model. From the
-KrabbyPattyv2 root, generate a candidate for `skipelem` from xv6's `fs.c`:
+KrabbyPattyv2 root, generate an alternate candidate for `skipelem` from xv6's
+`fs.c`:
 
 ```sh
 python3 -m xv6.translation.agent ../xv6-public \
-  --model qwen2.5-coder:14b
+  --model qwen2.5-coder:14b --output fs-qwen.rs
 ```
 
 The agent requests a fixed Rust function, compiles it in a freestanding-style
@@ -139,7 +145,7 @@ To use Qwen as the planner and Ornith as the translator on the same Ollama serve
 python3 -m xv6.translation.agent ../xv6-public \
   --planner-model qwen2.5-coder:14b \
   --model 'hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M' \
-  --seed 42 --attempts 3 \
+  --output fs-ornith-planned.rs --seed 42 --attempts 3 \
   --reasoning-effort none --max-tokens 2048
 ```
 
@@ -147,18 +153,12 @@ Qwen writes one brief from the upstream C and required Rust interface.
 Ornith receives the same C and interface with the brief, and handles all
 compiler and explicit-case repairs. The held-back checks stay the same.
 `--reasoning-effort` and `--max-tokens` apply to the translator alone.
-Passing runs save to `xv6/translation/fs.rs` by default. Existing files are
-protected from overwrite. Omit `--planner-model` and use an explicit
-`--output` path for a direct comparison with the same seed and attempt budget.
+The default output path is `xv6/translation/fs.rs`. The integrated version
+already occupies that path, so use `--output` to generate alternatives.
+Omit `--planner-model` and choose a separate output path for a direct
+comparison with the same seed and attempt budget.
 
-If your earlier planned run already produced a passing file, you can stage
-it without calling either model again:
-
-```sh
-mv -n fs-ornith-planned.rs xv6/translation/fs.rs
-```
-
-To test the same output again without a model call:
+To test the integrated Rust function against C without a model call:
 
 ```sh
 python3 -m xv6.translation.agent ../xv6-public \

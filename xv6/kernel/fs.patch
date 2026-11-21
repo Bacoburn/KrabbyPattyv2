@@ -1,0 +1,31 @@
+--- a/fs.c
++++ b/fs.c
+@@ -595,24 +595 @@
+-static char*
+-skipelem(char *path, char *name)
+-{
+-  char *s;
+-  int len;
+-
+-  while(*path == '/')
+-    path++;
+-  if(*path == 0)
+-    return 0;
+-  s = path;
+-  while(*path != '/' && *path != 0)
+-    path++;
+-  len = path - s;
+-  if(len >= DIRSIZ)
+-    memmove(name, s, DIRSIZ);
+-  else {
+-    memmove(name, s, len);
+-    name[len] = 0;
+-  }
+-  while(*path == '/')
+-    path++;
+-  return path;
+-}
++extern char *xv6_rust_skipelem(char *path, char *name);
+@@ -634 +611 @@
+-  while((path = skipelem(path, name)) != 0){
++  while((path = xv6_rust_skipelem(path, name)) != 0){

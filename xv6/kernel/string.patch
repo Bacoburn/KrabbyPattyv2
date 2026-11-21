@@ -1,12 +1,21 @@
 --- a/Makefile
 +++ b/Makefile
-@@ -20 +20,2 @@
+@@ -20 +20,3 @@
 -	string.o\
-+	rust_string.o\
++	librust_kernel.a\
 +	kernel_string_test.o\
++	kernel_fs_test.o\
+@@ -124 +126 @@
+-	$(LD) $(LDFLAGS) -T kernel.ld -o kernel entry.o $(OBJS) -b binary initcode entryother
++	$(LD) $(LDFLAGS) --gc-sections -T kernel.ld -o kernel entry.o $(OBJS) -b binary initcode entryother
+@@ -136 +138 @@
+-	$(LD) $(LDFLAGS) -T kernel.ld -o kernelmemfs entry.o  $(MEMFSOBJS) -b binary initcode entryother fs.img
++	$(LD) $(LDFLAGS) --gc-sections -T kernel.ld -o kernelmemfs entry.o  $(MEMFSOBJS) -b binary initcode entryother fs.img
 --- a/main.c
 +++ b/main.c
-@@ -11,0 +12 @@
+@@ -11,0 +12,2 @@
 +void kernel_string_test(void);
-@@ -28,0 +30 @@
++void kernel_fs_test(void);
+@@ -28,0 +31,2 @@
 +  kernel_string_test();
++  kernel_fs_test();
