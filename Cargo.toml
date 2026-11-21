@@ -1,0 +1,11 @@
+[package]
+name = "krabbypatty-xv6"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.84"
+publish = false
+
+[lib]
+path = "xv6/kernel/memmove_abi.rs"
+test = false
+doctest = false

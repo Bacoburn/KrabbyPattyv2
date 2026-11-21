@@ -77,3 +77,13 @@ may be uninitialized, such as struct padding. It shares the copy order with
 the host-tested Rust helper. A kernel startup test checks overlap in both
 directions, disjoint buffers, identical pointers, and zero-length copies.
 QEMU must see the kernel test marker, then reach the shell and run `echo`.
+
+## VS Code and Rust Analyzer
+
+Open the KrabbyPattyv2 repository root in VS Code from WSL with `code .`.
+Rust Analyzer discovers the root `Cargo.toml` and indexes the kernel
+shim and Rust translation modules. If you pulled this update while VS Code
+was open, run **Rust Analyzer: Restart Server** from the Command Palette.
+
+`cargo check` checks the Rust sources. Use the mixed-kernel command above to
+link the kernel and run its QEMU tests.
