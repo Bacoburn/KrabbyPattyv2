@@ -116,8 +116,8 @@ def compare(rust_binary, case, expected, cwd, timeout):
         )
 
 
-def request_translation(args, messages, *, reasoning_effort=None, max_tokens=None):
-    payload = {"model": args.model, "messages": messages}
+def request_completion(args, messages, *, model=None, reasoning_effort=None, max_tokens=None):
+    payload = {"model": model if model is not None else args.model, "messages": messages}
     if reasoning_effort is not None:
         payload["reasoning_effort"] = reasoning_effort
     if max_tokens is not None:
@@ -148,8 +148,13 @@ def request_translation(args, messages, *, reasoning_effort=None, max_tokens=Non
         )
     content = message.get("content") if isinstance(message, dict) else None
     if not isinstance(content, str) or not content.strip():
-        raise TranslationError("model returned no source code")
-    content = content.strip()
+        raise TranslationError("model returned no answer text")
+    return content.strip()
+
+
+def request_translation(args, messages, *, reasoning_effort=None, max_tokens=None):
+    content = request_completion(args, messages, reasoning_effort=reasoning_effort,
+                                 max_tokens=max_tokens)
     blocks = re.findall(
         r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$",
         content.replace("\r\n", "\n"), re.MULTILINE | re.DOTALL,

@@ -131,6 +131,23 @@ back until the final check. A candidate is written only after it passes both
 sets. The generated module is a host-verified candidate for later kernel
 integration.
 
+To use Qwen as the planner and Ornith as the translator on the same Ollama server:
+
+```sh
+python3 -m xv6.translation.agent ../xv6-public \
+  --planner-model qwen2.5-coder:14b \
+  --model 'hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M' \
+  --output fs-ornith-planned.rs --seed 42 --attempts 3 \
+  --reasoning-effort none --max-tokens 2048
+```
+
+Qwen writes one brief from the upstream C and required Rust interface.
+Ornith receives the same C and interface with the brief, and handles all
+compiler and explicit-case repairs. The held-back checks stay the same.
+`--reasoning-effort` and `--max-tokens` apply to the translator alone.
+Omit `--planner-model` and choose a different output path for a direct
+Ornith comparison with the same seed and attempt budget.
+
 To test the same output again without a model call:
 
 ```sh
