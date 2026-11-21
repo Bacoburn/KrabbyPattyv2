@@ -61,3 +61,26 @@ The two GCC flags keep legacy xv6 warnings from blocking the build on newer GCC
 versions. The build uses the pinned upstream source as-is. If a check fails,
 the script reports the stage and recent console output. Use `--timeout 60` if
 software emulation needs more time on your machine.
+
+## Check the Rust xv6 memmove helper
+
+With the same xv6 checkout and `rustc` on your PATH, run:
+
+```sh
+python3 xv6_memmove_check.py ../xv6-public
+```
+
+This host-side check compiles the upstream `string.c` as its C reference.
+It compares complete buffers and checks that both implementations return the
+destination. It covers overlapping copies in both directions, disjoint copies,
+identical ranges, zero-length copies, and 1,000 seeded cases by default.
+Use `--seed` and `--count` to vary the run. A buffer mismatch includes the
+input bytes and offsets needed to reproduce it.
+
+The included Rust helper uses `core` slice behavior and supports overlapping
+ranges within a single buffer. To try an Ollama-generated alternative, give the
+model xv6's `memmove` function and ask for a Rust module exposing
+`pub fn memmove(buf: &mut [u8], dst: usize, src: usize, len: usize) -> usize`.
+Specify that both ranges are within the same buffer, overlap is allowed, and
+the function returns `dst`. Save the source to a file and pass
+`--candidate path/to/memmove.rs` to check it with the same harness.
