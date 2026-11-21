@@ -23,6 +23,10 @@ EXPLICIT = (
 CONTRACT = """Return one self-contained Rust 2021 module with the public function
 pub fn skipelem(path: &[u8], name: &mut [u8; 14]) -> Option<usize>.
 The input is a readable byte slice ending in NUL and can contain earlier NULs.
+Represent C's moving pointers as usize indices into the original path slice.
+Start with let mut cursor: usize = 0; read a byte with path[cursor]; and
+advance with cursor += 1. Compute component length by subtracting its start
+index from cursor. Leave the path slice itself fixed.
 Skip leading slashes before writing anything to name. If the next byte is
 NUL, immediately return None and leave all 14 bytes of name unchanged. This
 includes empty paths, slash-only paths, and paths starting with NUL.
