@@ -7,5 +7,4 @@ publish = false
 
 [lib]
 path = "xv6/kernel/memmove_abi.rs"
-test = false
 doctest = false

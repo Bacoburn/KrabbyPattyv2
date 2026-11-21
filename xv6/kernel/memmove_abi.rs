@@ -6,14 +6,17 @@
 #[path = "../translation/memmove.rs"]
 mod translation;
 
-use core::{mem::MaybeUninit, panic::PanicInfo};
+use core::mem::MaybeUninit;
 
+#[cfg(not(test))]
 unsafe extern "C" {
     fn panic(message: *const u8) -> !;
 }
 
+// The hosted Rust test harness already provides a panic handler via std.
+#[cfg(not(test))]
 #[panic_handler]
-fn rust_panic(_: &PanicInfo<'_>) -> ! {
+fn rust_panic(_: &core::panic::PanicInfo<'_>) -> ! {
     // SAFETY: The message has static storage and is NUL-terminated.
     unsafe { panic(c"Rust memmove panic".as_ptr().cast()) }
 }
