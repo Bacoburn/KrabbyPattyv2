@@ -37,6 +37,7 @@ kernel_fs_test(void)
   cprintf("XV6_RUST_FS_OK\n");
 #ifdef XV6_RUST_NAMECMP
   if(namecmp(".", ".") != 0 || namecmp(".", "..") != -46 ||
+     namecmp("..", ".") != 46 ||
      namecmp("a\000x", "a\000y") != 0 ||
      namecmp("abcdefghijklmn", "abcdefghijklmm") != 1 ||
      namecmp("\377", "\001") != 254 || namecmp("\001", "\377") != -254)
