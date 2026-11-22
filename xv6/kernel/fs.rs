@@ -33,3 +33,28 @@ pub unsafe extern "C" fn xv6_rust_skipelem(path: *mut u8, name: *mut u8) -> *mut
     }
     path.wrapping_add(offset)
 }
+
+// The C callers pass either a fixed-width name or a short C string.
+#[cfg(xv6_rust_namecmp)]
+unsafe fn read_name(input: *const u8) -> [u8; DIRSIZ] {
+    let mut name = [0; DIRSIZ];
+    for (index, byte) in name.iter_mut().enumerate() {
+        // SAFETY: The input is readable through its NUL or DIRSIZ bytes.
+        *byte = unsafe { input.add(index).read() };
+        if *byte == 0 {
+            break;
+        }
+    }
+    name
+}
+
+/// # Safety
+/// Each input must be readable through its first NUL or for DIRSIZ bytes,
+/// whichever comes first. Bytes after a NUL may be uninitialized.
+#[cfg(xv6_rust_namecmp)]
+#[cfg_attr(all(target_arch = "x86", not(test)), no_mangle)]
+pub unsafe extern "C" fn namecmp(left: *const u8, right: *const u8) -> i32 {
+    // SAFETY: Both inputs satisfy the bounded read contract.
+    let (left, right) = unsafe { (read_name(left), read_name(right)) };
+    translation::namecmp(&left, &right)
+}

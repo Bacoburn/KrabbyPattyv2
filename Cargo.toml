@@ -8,3 +8,6 @@ publish = false
 [lib]
 path = "xv6/kernel/lib.rs"
 doctest = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(xv6_rust_namecmp)"] }

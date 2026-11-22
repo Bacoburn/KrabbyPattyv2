@@ -26,7 +26,7 @@ A file is complete when every required symbol has a verified Rust replacement.
 | Upstream file | Status |
 | --- | --- |
 | `string.c` | All eight routines run in the mixed kernel. |
-| `fs.c` | Pathname lookup calls the Rust `skipelem`. The remaining filesystem routines are C. |
+| `fs.c` | Pathname lookup calls Rust `skipelem`. The agent can generate and test a `namecmp` candidate in a trial kernel. |
 
 ## Boot smoke test
 
@@ -169,3 +169,34 @@ The agent uses the same `TRANSLATOR_ENDPOINT` and optional
 `TRANSLATOR_API_KEY` settings as the standalone translator. The C function
 and repair diagnostics are sent to the selected endpoint. Run the generated
 code checks in an isolated environment.
+
+### Translate and boot-test `namecmp`
+
+From the repository root, keep the candidate in its own directory so it can
+use the upstream filename stem without overwriting the integrated `fs.rs`:
+
+```sh
+mkdir -p xv6/candidates/namecmp
+python3 -m xv6.translation.agent ../xv6-public \
+  --function namecmp --planner-model qwen2.5-coder:14b \
+  --model 'hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M' \
+  --output xv6/candidates/namecmp/fs.rs \
+  --seed 42 --attempts 3 --reasoning-effort none --max-tokens 2048
+```
+
+The agent compares the exact signed result against upstream `namecmp` and
+xv6's own `strncmp`. It covers early NULs, 14-byte names with no NUL,
+high-bit bytes, and seeded inputs. To recheck an existing file, use
+`--function namecmp --candidate xv6/candidates/namecmp/fs.rs` with the agent.
+
+To test that candidate in the kernel:
+
+```sh
+python3 -m xv6.tests.mixed_kernel ../xv6-public \
+  --namecmp-candidate xv6/candidates/namecmp/fs.rs --usertests
+```
+
+The build combines the candidate with the integrated `skipelem` in a
+temporary `fs.rs` and routes the original C callers through Rust. The
+working tree stays intact. QEMU checks the new kernel self-test and the
+upstream `usertests` suite.

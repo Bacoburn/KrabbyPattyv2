@@ -32,7 +32,7 @@ class TranslationAgentTest(unittest.TestCase):
 
     def test_planner_brief_is_reused_across_translator_repairs(self):
         args = SimpleNamespace(
-            model="ornith", planner_model="qwen", endpoint="http://localhost/v1",
+            function="skipelem", model="ornith", planner_model="qwen", endpoint="http://localhost/v1",
             model_timeout=10, attempts=2, reasoning_effort="none", max_tokens=2048,
         )
         original = "static char *skipelem(char *path, char *name) { return 0; }"
@@ -44,10 +44,10 @@ class TranslationAgentTest(unittest.TestCase):
         with (
             patch("translator.urlopen", side_effect=replies) as send,
             patch.object(agent, "compile_candidate", side_effect=[CandidateError("compiler failure"), None]),
-            patch.object(agent, "compare_paths") as compare,
+            patch.object(agent, "compare_cases") as compare,
             patch("sys.stderr", new_callable=StringIO),
         ):
-            self.assertEqual(agent.generate(args, Path("."), original, b""), "corrected Rust\n")
+            self.assertEqual(agent.generate(args, Path("."), original, agent.SKIPELEM_CASES, b""), "corrected Rust\n")
 
         plan, first, retry = [json.loads(call.args[0].data) for call in send.call_args_list]
         self.assertEqual([plan["model"], first["model"], retry["model"]], ["qwen", "ornith", "ornith"])
@@ -60,4 +60,4 @@ class TranslationAgentTest(unittest.TestCase):
         self.assertIn(brief, first["messages"][1]["content"])
         self.assertEqual(first["messages"], retry["messages"][:2])
         self.assertIn("compiler failure", retry["messages"][-1]["content"])
-        compare.assert_called_once_with(Path("."), agent.EXPLICIT, b"", "explicit")
+        compare.assert_called_once_with(Path("."), agent.SKIPELEM_CASES, b"", "explicit", "skipelem")
