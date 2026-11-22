@@ -1,5 +1,6 @@
-/* Looks up a record among three published slots.
- * Print "missing" for an index outside that batch, including the scratch slot. */
+/* Looks up a signed index among three published slots.
+ * Negative indices and indices at or above three print "missing".
+ * If the input fails the integer or range check, print "invalid". */
 
 #include <stdio.h>
 

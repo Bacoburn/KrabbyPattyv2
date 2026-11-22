@@ -37,6 +37,53 @@ def model_replies(*texts):
 
 
 class BugfixAgentTest(unittest.TestCase):
+    def test_type_error_repair_includes_source_and_control_flow_guidance(self):
+        broken = """use std::io;
+
+fn main() {
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).unwrap();
+    let index: usize = match line.trim().parse::<usize>() {
+        Ok(index) => index,
+        Err(_) => println!("invalid"),
+    };
+    match [10, 20, 30].get(index) {
+        Some(record) => println!("{record}"),
+        None => println!("missing"),
+    }
+}
+"""
+        fixed = """use std::io;
+
+fn main() {
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).unwrap();
+    let Ok(index) = line.trim().parse::<i64>() else {
+        println!("invalid");
+        return;
+    };
+    match usize::try_from(index).ok().and_then(|index| [10, 20, 30].get(index)) {
+        Some(record) => println!("{record}"),
+        None => println!("missing"),
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "batch_index", "--output-dir", directory, "--attempts", "2"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", broken, fixed)) as send,
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+                self.assertEqual(send.call_count, 3)
+                feedback = json.loads(send.call_args.args[0].data)["messages"][-1]["content"]
+                self.assertIn("error[E0308]", feedback)
+                self.assertIn('Err(_) => println!("invalid")', feedback)
+                self.assertIn("use return;", feedback)
+            self.assertEqual((Path(directory) / "batch_index" / "batch_index.rs").read_text(), fixed)
+
     def test_batch_plans_before_translating_and_repairs_bug(self):
         buggy = OVERLAP_FIX.replace("bytes.copy_within(..3, shift);",
                                      "for i in 0..3 { bytes[shift + i] = bytes[i]; }")

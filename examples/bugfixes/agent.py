@@ -85,10 +85,18 @@ def translate(planned, args, cwd):
             if attempt == args.attempts:
                 raise
             print(f"{planned.name}: requesting a repair.\n{error}", file=sys.stderr)
+            feedback = f"Return the complete corrected Rust program.\n{error}"
+            if "error[E0308]" in str(error):
+                feedback += (
+                    "\nMake every branch of a value-producing expression return the expected "
+                    "type. A print macro returns (). If this is an input error path in fn main, "
+                    "print the required message and use return; rather than assigning that "
+                    "branch's result to a variable."
+                )
             messages = [
                 *initial_messages,
                 {"role": "assistant", "content": rust},
-                {"role": "user", "content": f"Return the complete corrected Rust program.\n{error}"},
+                {"role": "user", "content": feedback},
             ]
         else:
             try:

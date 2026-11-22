@@ -16,5 +16,11 @@
     "stdout": "missing\n",
     "stderr": "",
     "exit_code": 0
+  },
+  {
+    "stdin": "invalid-index\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
   }
 ]

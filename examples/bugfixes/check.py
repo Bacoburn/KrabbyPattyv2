@@ -64,7 +64,7 @@ def check_c(source, cases, cc, cwd):
 def build_rust(candidate, rustc, cwd):
     binary = cwd / "fixed"
     build(
-        [rustc, "--edition=2021", "--error-format=short", "-F", "unsafe-code",
+        [rustc, "--edition=2021", "--color=never", "-F", "unsafe-code",
          candidate, "-o", binary],
         cwd, error_type=CandidateError,
     )
