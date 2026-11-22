@@ -17,8 +17,10 @@ python3 -m examples.bugfixes.agent --reasoning-effort none --max-tokens 2048
 The agent defaults to `qwen2.5-coder:14b` for briefs and
 `hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M` for Rust. Override the model
 tags with `--planner-model` and `--model`. Both requests use the same
-`--endpoint` (default `http://127.0.0.1:11434/v1`). Reasoning and token
-options apply to Ornith.
+`--endpoint` (default `http://127.0.0.1:11434/v1`). Set
+`--planner-reasoning-effort` and `--planner-max-tokens` to control the
+brief request. The existing `--reasoning-effort` and `--max-tokens` apply
+to Rust generation. Use a reasoning setting supported by the selected model.
 
 The agent first confirms each C program matches a baseline case and
 reproduces the bug on another case. It then asks Qwen to read the C code

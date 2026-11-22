@@ -131,8 +131,12 @@ fn main() {
         replies = model_replies(*plans, LINE_FIX, buggy, OVERLAP_FIX)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
-            argv = ["agent", "line_capacity", "overlap_copy", "--output-dir", directory, "--attempts", "2",
-                    "--planner-model", "qwen", "--model", "ornith", "--reasoning-effort", "none"]
+            argv = [
+                "agent", "line_capacity", "overlap_copy", "--output-dir", directory, "--attempts", "2",
+                "--planner-model", "qwen", "--planner-reasoning-effort", "low",
+                "--planner-max-tokens", "512", "--model", "ornith", "--reasoning-effort", "none",
+                "--max-tokens", "2048",
+            ]
             with (
                 patch("sys.argv", argv),
                 patch("translator.urlopen", side_effect=replies) as send,
@@ -145,8 +149,12 @@ fn main() {
                              ["qwen", "qwen", "ornith", "ornith", "ornith"])
             self.assertIn("Reads and echoes the first input line", calls[0]["messages"][1]["content"])
             self.assertIn("Shifts the first three bytes", calls[1]["messages"][1]["content"])
-            self.assertNotIn("reasoning_effort", calls[1])
-            self.assertEqual(calls[3]["reasoning_effort"], "none")
+            for call in calls[:2]:
+                self.assertEqual(call["reasoning_effort"], "low")
+                self.assertEqual(call["max_tokens"], 512)
+            for call in calls[2:]:
+                self.assertEqual(call["reasoning_effort"], "none")
+                self.assertEqual(call["max_tokens"], 2048)
             self.assertIn(plans[1], calls[3]["messages"][1]["content"])
             self.assertIn("case 2", calls[4]["messages"][-1]["content"])
             self.assertEqual((output / "line_capacity" / "line_capacity.rs").read_text(), LINE_FIX)

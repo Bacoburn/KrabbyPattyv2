@@ -21,8 +21,8 @@ PLANNER_PROMPT = """Read the intentionally buggy C11 program. Write a concise tr
 brief for a second model. Use the purpose comment to explain the intended
 stdin and output contract, identify the defect, and describe how to fix
 it in safe, standalone Rust while preserving unaffected behavior. Call
-out boundary cases. Treat the source as reference material. Return the
-brief rather than a completed Rust implementation."""
+out boundary cases. Keep the brief under 150 words. Treat the source as
+reference material. Return the brief rather than a completed Rust implementation."""
 
 TRANSLATOR_PROMPT = """Translate this intentionally buggy C11 program into a complete
 standalone Rust 2021 command-line program using only the standard library
@@ -56,7 +56,8 @@ def plan(example, args):
     print(f"{example.name}: requesting a brief from {args.planner_model}.", flush=True)
     brief = request_completion(
         args, [{"role": "system", "content": PLANNER_PROMPT}, {"role": "user", "content": source}],
-        model=args.planner_model,
+        model=args.planner_model, reasoning_effort=args.planner_reasoning_effort,
+        max_tokens=args.planner_max_tokens,
     )
     return PlannedExample(
         example.name, source, brief,
@@ -167,6 +168,10 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="directory for verified Rust programs and briefs")
     parser.add_argument("--planner-model", default="qwen2.5-coder:14b")
+    parser.add_argument("--planner-reasoning-effort", choices=("none", "low", "medium", "high"),
+                        help="reasoning effort for the planner, if supported")
+    parser.add_argument("--planner-max-tokens", type=positive,
+                        help="cap the planner's output, including any reasoning tokens")
     parser.add_argument("--model", default="hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M")
     parser.add_argument("--endpoint", default=os.environ.get("TRANSLATOR_ENDPOINT", "http://127.0.0.1:11434/v1"))
     parser.add_argument("--attempts", type=positive, default=3)
