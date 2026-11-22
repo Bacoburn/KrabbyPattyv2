@@ -1,0 +1,20 @@
+[
+  {
+    "stdin": "4 6\n",
+    "stdout": "fits\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "5 6\n",
+    "stdout": "too large\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "0 1\n",
+    "stdout": "too large\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

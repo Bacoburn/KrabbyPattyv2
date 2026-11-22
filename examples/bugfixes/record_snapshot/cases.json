@@ -1,0 +1,14 @@
+[
+  {
+    "stdin": "8 8\n",
+    "stdout": "8 8\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "8 -9\n",
+    "stdout": "8 -9\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

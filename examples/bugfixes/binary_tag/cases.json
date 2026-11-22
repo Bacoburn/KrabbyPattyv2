@@ -1,0 +1,20 @@
+[
+  {
+    "stdin": "66\n",
+    "stdout": "equal\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "67\n",
+    "stdout": "different\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "256\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

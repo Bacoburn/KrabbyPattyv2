@@ -1,0 +1,20 @@
+[
+  {
+    "stdin": "abx\n",
+    "stdout": "6162\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "aéz\n",
+    "stdout": "61c3a9\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "€x\n",
+    "stdout": "e282ac78\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

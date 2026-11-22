@@ -37,6 +37,16 @@ python3 -m unittest discover -v
 
 The integration suite uses a local stub model server to exercise requests, repairs, and rejection of a candidate that fails seeded testing.
 
+## C-to-Rust bug-fix examples
+
+The [bug-fix examples](examples/bugfixes/) pair standalone C programs with
+safe Rust fixes and regression cases. Run the corpus checker from the
+repository root:
+
+```sh
+python3 -m examples.bugfixes.check
+```
+
 ## xv6 x86
 
 See the [xv6 guide](xv6/README.md) for the QEMU boot smoke test and Rust `memmove` translation checks.

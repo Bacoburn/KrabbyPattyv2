@@ -1,0 +1,20 @@
+[
+  {
+    "stdin": "4\n",
+    "stdout": "211\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "2\n",
+    "stdout": "30\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "0\n",
+    "stdout": "0\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]
