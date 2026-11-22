@@ -39,12 +39,13 @@ The integration suite uses a local stub model server to exercise requests, repai
 
 ## C-to-Rust bug-fix examples
 
-The [bug-fix examples](examples/bugfixes/) pair standalone C programs with
-safe Rust fixes and regression cases. Run the corpus checker from the
-repository root:
+The [bug-fix examples](examples/bugfixes/) contain standalone C programs and
+expected results. With Ollama running, ask Qwen to write a brief for each
+program and Ornith to generate the fix. The agent saves passing Rust
+candidates and their briefs under `examples/bugfixes/generated/`.
 
 ```sh
-python3 -m examples.bugfixes.check
+python3 -m examples.bugfixes.agent --reasoning-effort none --max-tokens 2048
 ```
 
 ## xv6 x86

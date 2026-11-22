@@ -1,3 +1,6 @@
+/* Replaces a reusable tag with an input of up to seven bytes.
+ * Print the complete replacement, including an empty tag, without the old suffix. */
+
 #include <stdio.h>
 #include <string.h>
 

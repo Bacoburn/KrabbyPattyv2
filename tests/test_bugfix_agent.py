@@ -1,0 +1,87 @@
+from io import BytesIO, StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from examples.bugfixes import agent
+from examples.bugfixes.check import ROOT, check_example
+
+OVERLAP_FIX = """use std::io;
+
+fn main() {
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).unwrap();
+    let shift: usize = line.trim().parse().unwrap();
+    let mut bytes = [1, 2, 3, 4, 5];
+    bytes.copy_within(..3, shift);
+    println!("{} {} {} {} {}", bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+}
+"""
+
+LINE_FIX = """use std::io;
+
+fn main() {
+    let mut line = String::new();
+    io::stdin().read_line(&mut line).unwrap();
+    print!("{line}");
+}
+"""
+
+
+def model_replies(*texts):
+    return [
+        BytesIO(json.dumps({"choices": [{"message": {"content": text}}]}).encode())
+        for text in texts
+    ]
+
+
+class BugfixAgentTest(unittest.TestCase):
+    def test_batch_plans_before_translating_and_repairs_bug(self):
+        buggy = OVERLAP_FIX.replace("bytes.copy_within(..3, shift);",
+                                     "for i in 0..3 { bytes[shift + i] = bytes[i]; }")
+        plans = ("Preserve the entire input line.", "Copy from the original bytes.")
+        replies = model_replies(*plans, LINE_FIX, buggy, OVERLAP_FIX)
+        examples = [ROOT / "line_capacity", ROOT / "overlap_copy"]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            argv = ["agent", "--output-dir", directory, "--attempts", "2",
+                    "--planner-model", "qwen", "--model", "ornith", "--reasoning-effort", "none"]
+            with (
+                patch("sys.argv", argv), patch.object(agent, "select_examples", return_value=examples),
+                patch("translator.urlopen", side_effect=replies) as send,
+                patch("sys.stdout", new_callable=StringIO), patch("sys.stderr", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+                calls = [json.loads(call.args[0].data) for call in send.call_args_list]
+
+            self.assertEqual([call["model"] for call in calls],
+                             ["qwen", "qwen", "ornith", "ornith", "ornith"])
+            self.assertIn("Reads and echoes the first input line", calls[0]["messages"][1]["content"])
+            self.assertIn("Shifts the first three bytes", calls[1]["messages"][1]["content"])
+            self.assertNotIn("reasoning_effort", calls[1])
+            self.assertEqual(calls[3]["reasoning_effort"], "none")
+            self.assertIn(plans[1], calls[3]["messages"][1]["content"])
+            self.assertIn("case 2", calls[4]["messages"][-1]["content"])
+            self.assertEqual((output / "line_capacity" / "line_capacity.rs").read_text(), LINE_FIX)
+            candidate = output / "overlap_copy" / "overlap_copy.rs"
+            self.assertEqual(candidate.read_text(), OVERLAP_FIX)
+            self.assertEqual((candidate.parent / "translation-brief.md").read_text(), plans[1] + "\n")
+            self.assertEqual(check_example(examples[1], candidate, "cc", "rustc"), (3, [2, 3]))
+
+    def test_held_back_failure_is_not_saved_or_sent_for_repair(self):
+        wrong = OVERLAP_FIX.replace("bytes.copy_within(..3, shift);",
+                                    "if shift != 2 { bytes.copy_within(..3, shift); }")
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "overlap_copy", "--output-dir", directory, "--attempts", "3"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", wrong)) as send,
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 1)
+                self.assertEqual(send.call_count, 2)
+                self.assertIn("held-back validation failed: case 3", stderr.getvalue())
+            self.assertFalse((Path(directory) / "overlap_copy").exists())

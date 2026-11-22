@@ -1,3 +1,6 @@
+/* Sums a sensor read into a reused four-slot buffer.
+ * Only the slots reported as received belong to the current sample. */
+
 #include <stdio.h>
 
 int main(void)

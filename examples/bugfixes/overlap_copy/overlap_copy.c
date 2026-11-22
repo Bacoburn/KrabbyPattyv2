@@ -1,3 +1,6 @@
+/* Shifts the first three bytes of a five-byte buffer to a supplied offset.
+ * Copy the original bytes even when the source and destination overlap. */
+
 #include <stdio.h>
 
 int main(void)

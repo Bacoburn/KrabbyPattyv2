@@ -1,3 +1,6 @@
+/* Compares a stored four-byte tag against one containing a supplied data byte.
+ * Equality must include the bytes after an embedded NUL. */
+
 #include <stdio.h>
 #include <string.h>
 

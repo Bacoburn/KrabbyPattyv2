@@ -1,35 +1,61 @@
 # C-to-Rust bug-fix examples
 
-These ten standalone programs model bugs in input handling, buffer reuse,
-record indexing, and message framing. Each directory contains a buggy C
-program, a corrected safe Rust implementation, and `cases.json` with the
-intended stdout, stderr, and exit status.
+Each of the ten examples contains a buggy C program with a purpose comment
+and `cases.json` with its intended stdout, stderr, and exit status. The
+cases exercise failures such as overlapping copies, stale buffer contents,
+missing cleanup, and UTF-8 truncation. The included C runs use defined
+behavior to make the logical errors observable.
 
-The included C cases use defined behavior. For example, the batch-index
-case reserves a real backing slot after the last published record, making
-the off-by-one error visible in the output while keeping the access in bounds.
+## Generate and verify Rust fixes
 
-Run the full set or select an example from the repository root.
+From the repo root in WSL, with Ollama running and both models installed:
 
 ```sh
-python3 -m examples.bugfixes.check
+python3 -m examples.bugfixes.agent --reasoning-effort none --max-tokens 2048
+```
+
+The agent defaults to `qwen2.5-coder:14b` for briefs and
+`hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M` for Rust. Override the model
+tags with `--planner-model` and `--model`. Both requests use the same
+`--endpoint` (default `http://127.0.0.1:11434/v1`). Reasoning and token
+options apply to Ornith.
+
+The agent first confirms each C program matches a baseline case and
+reproduces the bug on another case. It then asks Qwen to read the C code
+and write a separate brief for each example. It collects the briefs
+before switching to Ornith, which receives the original C and its brief.
+Compiler diagnostics and failures on the baseline and bug case can
+trigger repairs. The remaining cases are held back until the end.
+
+A candidate is saved after every case passes. For example, the overlap
+copy result appears at `examples/bugfixes/generated/overlap_copy/overlap_copy.rs`
+with its Qwen brief in `translation-brief.md` in the same directory.
+Rerunning checks existing results locally and generates the missing
+ones. Use a different `--output-dir` for a fresh model comparison.
+
+To generate a single example or recheck an existing result:
+
+```sh
+python3 -m examples.bugfixes.agent overlap_copy --reasoning-effort none --max-tokens 2048
 python3 -m examples.bugfixes.check overlap_copy
 ```
 
-The checker compiles C with UBSan enabled and forbids unsafe Rust. Every
-Rust case must pass. Each C program must match the intended behavior on
-a baseline case and diverge on a regression case. Use this checker for
-intentional bug fixes. The standard agent validates equivalence to C.
+Omit the example name from the checker to recheck the whole corpus.
+Pass the same `--output-dir` to both commands when using a custom
+directory. The checker uses the expected outcomes as the specification
+and can confirm when Rust intentionally differs from C. C runs under
+UBSan, and Rust compilation forbids unsafe code. Run generated programs
+in an isolated development environment.
 
-| Example | Rust fix |
+| Example | Behavior under test |
 | --- | --- |
-| [In-place overlapping byte copy](overlap_copy/) | Use slice copy_within, which preserves the original bytes when ranges overlap. |
-| [Off-by-one record index](batch_index/) | Slice get checks the logical length and represents a missing record with None. |
-| [Import error bypasses buffer cleanup](release_on_error/) | Let an owned buffer drop automatically on successful and early-return paths. |
-| [Saved view aliases a reused record](record_snapshot/) | Copy the record into an owned String before reusing the producer buffer. |
-| [Reused field retains stale suffix](stale_suffix/) | Replace the String value instead of overwriting a prefix of the old field. |
-| [Fixed input buffer loses the rest of a record](line_capacity/) | Read the full line into a growable String and handle input errors. |
-| [Frame admission ignores the footer](payload_footer/) | Use checked addition to validate that payload and footer both fit. |
-| [Partial sensor read publishes unused slots](short_read/) | Model returned data as a slice of the initialized prefix. |
-| [Preview truncates in the middle of UTF-8](utf8_preview/) | Iterate Unicode scalar values rather than truncating a UTF-8 byte buffer. |
-| [Binary tag compared as a C string](binary_tag/) | Use array equality to compare all bytes, including those after NUL. |
+| [In-place overlapping byte copy](overlap_copy/) | Copy the original bytes even when ranges overlap. |
+| [Off-by-one record index](batch_index/) | Accept only published slots. |
+| [Import error bypasses buffer cleanup](release_on_error/) | Release the scratch buffer on either exit path. |
+| [Saved view aliases a reused record](record_snapshot/) | Preserve the earlier record after buffer reuse. |
+| [Reused field retains stale suffix](stale_suffix/) | Replace the entire tag, including with an empty value. |
+| [Fixed input buffer loses the rest of a record](line_capacity/) | Emit the complete input line. |
+| [Frame admission ignores the footer](payload_footer/) | Count the footer against capacity. |
+| [Partial sensor read publishes unused slots](short_read/) | Use only the received portion of the buffer. |
+| [Preview truncates in the middle of UTF-8](utf8_preview/) | Limit the preview by Unicode scalar value. |
+| [Binary tag compared as a C string](binary_tag/) | Compare every byte, including bytes after a NUL. |

@@ -1,3 +1,6 @@
+/* Processes an accepted or rejected import row using a scratch buffer.
+ * Report the row status and live buffer count after cleanup on either path. */
+
 #include <stdio.h>
 #include <stdlib.h>
 

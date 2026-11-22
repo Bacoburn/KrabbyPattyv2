@@ -1,3 +1,6 @@
+/* Reads and echoes the first input line, including its newline if present.
+ * Long lines should be emitted whole; EOF without input should emit nothing. */
+
 #include <stdio.h>
 
 int main(void)

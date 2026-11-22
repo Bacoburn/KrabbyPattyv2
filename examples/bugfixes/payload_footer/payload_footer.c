@@ -1,3 +1,6 @@
+/* Checks whether a payload fits in a frame with a two-byte footer.
+ * The total size of the payload and footer must fit within the capacity. */
+
 #include <stdio.h>
 
 int main(void)

@@ -10,5 +10,11 @@
     "stdout": "8 -9\n",
     "stderr": "",
     "exit_code": 0
+  },
+  {
+    "stdin": "-12 456\n",
+    "stdout": "-12 456\n",
+    "stderr": "",
+    "exit_code": 0
   }
 ]

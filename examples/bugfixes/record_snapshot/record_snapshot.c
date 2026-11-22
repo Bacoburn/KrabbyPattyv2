@@ -1,3 +1,6 @@
+/* Captures an earlier record and then reuses its formatting buffer.
+ * Print the earlier value and the current value in that order. */
+
 #include <stdio.h>
 
 int main(void)

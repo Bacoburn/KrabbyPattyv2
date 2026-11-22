@@ -1,3 +1,6 @@
+/* Prints a preview as lowercase hexadecimal bytes.
+ * The preview contains up to two Unicode scalar values from the input line. */
+
 #include <stdio.h>
 #include <string.h>
 

@@ -1,3 +1,6 @@
+/* Looks up a record among three published slots.
+ * Print "missing" for an index outside that batch, including the scratch slot. */
+
 #include <stdio.h>
 
 int main(void)

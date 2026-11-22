@@ -1,85 +1,116 @@
-"""Validate the intended behavior of standalone C/Rust bug-fix pairs."""
+"""Check generated Rust bug fixes against the corpus expectations."""
 
 import argparse
 from pathlib import Path
 import sys
 import tempfile
 
-from translator import TranslationError, load_cases, run
+from translator import CandidateError, TranslationError, load_cases, run
 
 
 ROOT = Path(__file__).resolve().parent
+DEFAULT_OUTPUT_DIR = ROOT / "generated"
 
 
-def build(command, cwd):
-    result = run(command, cwd, timeout=60)
+def select_examples(name):
+    examples = sorted(path.parent for path in ROOT.glob("*/cases.json"))
+    return examples if name is None else [path for path in examples if path.name == name]
+
+
+def build(command, cwd, *, error_type=TranslationError):
+    try:
+        result = run(command, cwd, timeout=60)
+    except TranslationError as error:
+        raise error_type(f"{command[0]}: {error}") from error
     if result.exit_code:
-        diagnostics = result.stderr.decode(errors="replace")
-        raise TranslationError(f"{command[0]} exited {result.exit_code}:\n{diagnostics}")
+        diagnostics = result.stderr.decode(errors="replace")[:6000]
+        raise error_type(f"{command[0]} exited {result.exit_code}:\n{diagnostics}")
 
 
 def matches(result, expected):
     return all(getattr(result, field) == value for field, value in expected.items())
 
 
-def check_example(example, cc, rustc):
+def check_c(source, cases, cc, cwd):
+    binary = cwd / "buggy"
+    build(
+        [cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
+         "-fno-sanitize-recover=undefined", source, "-o", binary],
+        cwd,
+    )
+    reproduced = []
+    for index, case in enumerate(cases):
+        result = run([binary], cwd, stdin=case.stdin, timeout=2)
+        if result.exit_code < 0 or b"runtime error:" in result.stderr:
+            raise TranslationError(f"C execution failed on {case.label}: {result}")
+        if not matches(result, case.expected):
+            reproduced.append(index)
+    if not reproduced:
+        raise TranslationError("no test demonstrated the documented C bug")
+    if len(reproduced) == len(cases):
+        raise TranslationError("no baseline case matched the intended behavior in C")
+    return reproduced
+
+
+def build_rust(candidate, rustc, cwd):
+    binary = cwd / "fixed"
+    build(
+        [rustc, "--edition=2021", "--error-format=short", "-F", "unsafe-code",
+         candidate, "-o", binary],
+        cwd, error_type=CandidateError,
+    )
+    return binary
+
+
+def check_rust(binary, cases, cwd):
+    for case in cases:
+        try:
+            result = run([binary], cwd, stdin=case.stdin, timeout=2)
+        except TranslationError as error:
+            raise CandidateError(f"{case.label}, stdin={case.stdin!r}: {error}") from error
+        if not matches(result, case.expected):
+            raise CandidateError(
+                f"{case.label}, stdin={case.stdin!r}: expected {case.expected!r}; got {result}"
+            )
+
+
+def check_example(example, candidate, cc, rustc):
+    if not candidate.is_file():
+        raise TranslationError(f"missing {candidate}; generate it with examples.bugfixes.agent")
     cases = list(load_cases(example / "cases.json"))
     with tempfile.TemporaryDirectory(prefix="krabbypatty-example-") as directory:
         cwd = Path(directory)
-        c_binary = cwd / "buggy"
-        rust_binary = cwd / "fixed"
-        build(
-            [cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-             "-fno-sanitize-recover=undefined", example / f"{example.name}.c", "-o", c_binary],
-            cwd,
-        )
-        build(
-            [rustc, "--edition=2021", "-D", "warnings", "-F", "unsafe-code",
-             example / f"{example.name}.rs", "-o", rust_binary],
-            cwd,
-        )
-        reproduced = []
-        for index, case in enumerate(cases, 1):
-            c_result = run([c_binary], cwd, stdin=case.stdin, timeout=2)
-            rust_result = run([rust_binary], cwd, stdin=case.stdin, timeout=2)
-            if c_result.exit_code < 0 or b"runtime error:" in c_result.stderr:
-                raise TranslationError(f"C execution failed on case {index}: {c_result}")
-            if not matches(rust_result, case.expected):
-                raise TranslationError(
-                    f"Rust case {index}, stdin={case.stdin!r}: "
-                    f"expected {case.expected!r}; got {rust_result}"
-                )
-            if not matches(c_result, case.expected):
-                reproduced.append(index)
-        if not reproduced:
-            raise TranslationError("no test demonstrated the documented C bug")
-        if len(reproduced) == len(cases):
-            raise TranslationError("no test preserved behavior shared by both versions")
-    return len(cases), reproduced
+        reproduced = check_c(example / f"{example.name}.c", cases, cc, cwd)
+        binary = build_rust(candidate, rustc, cwd)
+        check_rust(binary, cases, cwd)
+    return len(cases), [index + 1 for index in reproduced]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("example", nargs="?", help="one example directory name (default: all)")
+    parser.add_argument("example", nargs="?", help="one example name (default: all)")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
+                        help="directory of generated examples")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
     args = parser.parse_args()
-    examples = sorted(path.parent for path in ROOT.glob("*/cases.json"))
-    if args.example:
-        examples = [path for path in examples if path.name == args.example]
+    examples = select_examples(args.example)
     if not examples:
         parser.error("no matching examples")
-    passed = 0
+
+    count = passed = 0
     for example in examples:
+        candidate = args.output_dir.resolve() / example.name / f"{example.name}.rs"
         try:
-            total, reproduced = check_example(example, args.cc, args.rustc)
+            total, reproduced = check_example(example, candidate, args.cc, args.rustc)
         except (OSError, TranslationError, ValueError) as error:
             print(f"{example.name}: {error}", file=sys.stderr)
-            return 1
+            continue
         print(f"{example.name}: Rust passed {total} cases. C differed on {reproduced}.")
+        count += 1
         passed += total
-    print(f"Verified {len(examples)} examples on {passed} cases.")
-    return 0
+    print(f"Verified {count}/{len(examples)} examples on {passed} cases.")
+    return int(count != len(examples))
 
 
 if __name__ == "__main__":
