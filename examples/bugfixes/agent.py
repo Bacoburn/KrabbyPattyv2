@@ -145,7 +145,8 @@ def run_batch(examples, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("example", nargs="?", help="one example name (default: all)")
+    parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
+                        help="example directory names (default: all)")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="directory for verified Rust programs and briefs")
     parser.add_argument("--planner-model", default="qwen2.5-coder:14b")
@@ -157,11 +158,12 @@ def main():
     parser.add_argument("--max-tokens", type=positive)
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     args.output_dir = args.output_dir.resolve()
-    examples = select_examples(args.example)
-    if not examples:
-        parser.error("no matching examples")
+    try:
+        examples = select_examples(args.examples)
+    except ValueError as error:
+        parser.error(str(error))
     try:
         return run_batch(examples, args)
     except KeyboardInterrupt:

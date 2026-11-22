@@ -33,14 +33,15 @@ with its Qwen brief in `translation-brief.md` in the same directory.
 Rerunning checks existing results locally and generates the missing
 ones. Use a different `--output-dir` for a fresh model comparison.
 
-To generate a single example or recheck an existing result:
+Pass one or more example directory names to generate or recheck a subset:
 
 ```sh
-python3 -m examples.bugfixes.agent overlap_copy --reasoning-effort none --max-tokens 2048
-python3 -m examples.bugfixes.check overlap_copy
+python3 -m examples.bugfixes.agent overlap_copy batch_index --reasoning-effort none --max-tokens 2048
+python3 -m examples.bugfixes.check overlap_copy batch_index
 ```
 
-Omit the example name from the checker to recheck the whole corpus.
+Omit the example names to run the whole corpus. The links below show the
+directory name for each example.
 Pass the same `--output-dir` to both commands when using a custom
 directory. The checker uses the expected outcomes as the specification
 and can confirm when Rust intentionally differs from C. C runs under

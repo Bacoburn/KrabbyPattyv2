@@ -5,8 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from examples.bugfixes import agent
-from examples.bugfixes.check import ROOT, check_example
+from examples.bugfixes import agent, check
 
 OVERLAP_FIX = """use std::io;
 
@@ -43,13 +42,12 @@ class BugfixAgentTest(unittest.TestCase):
                                      "for i in 0..3 { bytes[shift + i] = bytes[i]; }")
         plans = ("Preserve the entire input line.", "Copy from the original bytes.")
         replies = model_replies(*plans, LINE_FIX, buggy, OVERLAP_FIX)
-        examples = [ROOT / "line_capacity", ROOT / "overlap_copy"]
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
-            argv = ["agent", "--output-dir", directory, "--attempts", "2",
+            argv = ["agent", "line_capacity", "overlap_copy", "--output-dir", directory, "--attempts", "2",
                     "--planner-model", "qwen", "--model", "ornith", "--reasoning-effort", "none"]
             with (
-                patch("sys.argv", argv), patch.object(agent, "select_examples", return_value=examples),
+                patch("sys.argv", argv),
                 patch("translator.urlopen", side_effect=replies) as send,
                 patch("sys.stdout", new_callable=StringIO), patch("sys.stderr", new_callable=StringIO),
             ):
@@ -68,7 +66,27 @@ class BugfixAgentTest(unittest.TestCase):
             candidate = output / "overlap_copy" / "overlap_copy.rs"
             self.assertEqual(candidate.read_text(), OVERLAP_FIX)
             self.assertEqual((candidate.parent / "translation-brief.md").read_text(), plans[1] + "\n")
-            self.assertEqual(check_example(examples[1], candidate, "cc", "rustc"), (3, [2, 3]))
+            argv = ["check", "overlap_copy", "--output-dir", directory, "line_capacity", "overlap_copy"]
+            with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO) as stdout:
+                self.assertEqual(check.main(), 0)
+            lines = stdout.getvalue().splitlines()
+            self.assertTrue(lines[0].startswith("overlap_copy:"))
+            self.assertTrue(lines[1].startswith("line_capacity:"))
+            self.assertEqual(lines[2:], ["Verified 2/2 examples on 6 cases."])
+
+    def test_unknown_selection_is_rejected_before_running_examples(self):
+        for command, operation in ((agent, "run_batch"), (check, "check_example")):
+            with self.subTest(command=command.__name__):
+                with (
+                    patch("sys.argv", ["bugfixes", "overlap_copy", "unknown_example"]),
+                    patch.object(command, operation) as run_examples,
+                    patch("sys.stderr", new_callable=StringIO) as stderr,
+                    self.assertRaises(SystemExit) as error,
+                ):
+                    command.main()
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("unknown example names: unknown_example", stderr.getvalue())
+                run_examples.assert_not_called()
 
     def test_held_back_failure_is_not_saved_or_sent_for_repair(self):
         wrong = OVERLAP_FIX.replace("bytes.copy_within(..3, shift);",

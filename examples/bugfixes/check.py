@@ -12,9 +12,18 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = ROOT / "generated"
 
 
-def select_examples(name):
-    examples = sorted(path.parent for path in ROOT.glob("*/cases.json"))
-    return examples if name is None else [path for path in examples if path.name == name]
+def select_examples(names):
+    examples = {path.parent.name: path.parent for path in sorted(ROOT.glob("*/cases.json"))}
+    if not examples:
+        raise ValueError("no examples found")
+    if not names:
+        return list(examples.values())
+    requested = list(dict.fromkeys(names))
+    unknown = [name for name in requested if name not in examples]
+    if unknown:
+        raise ValueError(f"unknown example names: {', '.join(unknown)}. "
+                         f"Available: {', '.join(examples)}")
+    return [examples[name] for name in requested]
 
 
 def build(command, cwd, *, error_type=TranslationError):
@@ -88,15 +97,17 @@ def check_example(example, candidate, cc, rustc):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("example", nargs="?", help="one example name (default: all)")
+    parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
+                        help="example directory names (default: all)")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="directory of generated examples")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
-    args = parser.parse_args()
-    examples = select_examples(args.example)
-    if not examples:
-        parser.error("no matching examples")
+    args = parser.parse_intermixed_args()
+    try:
+        examples = select_examples(args.examples)
+    except ValueError as error:
+        parser.error(str(error))
 
     count = passed = 0
     for example in examples:
