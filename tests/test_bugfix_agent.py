@@ -37,6 +37,46 @@ def model_replies(*texts):
 
 
 class BugfixAgentTest(unittest.TestCase):
+    def test_compiler_edit_is_applied_before_checking_behavior(self):
+        candidate = """use std::io;
+
+fn main() {
+    let mut line = String::new();
+    let result = io::stdin().read_line(&mut line);
+    if result.is_err() || result.unwrap().eq(0) {
+        println!("invalid");
+        return;
+    }
+    let Ok(index) = line.trim().parse::<i64>() else {
+        println!("invalid");
+        return;
+    };
+    match usize::try_from(index).ok().and_then(|index| [10, 20, 30].get(index)) {
+        Some(record) => println!("{record}"),
+        None => println!("missing"),
+    }
+}
+"""
+        for behavior_ok in (True, False):
+            with self.subTest(behavior_ok=behavior_ok), tempfile.TemporaryDirectory() as directory:
+                source = candidate if behavior_ok else candidate.replace("[10, 20, 30]", "[10, 20, 30, 999]")
+                argv = ["agent", "batch_index", "--output-dir", directory, "--attempts", "1"]
+                with (
+                    patch("sys.argv", argv),
+                    patch("translator.urlopen", side_effect=model_replies("Plan.", source)) as send,
+                    patch("sys.stdout", new_callable=StringIO) as stdout,
+                    patch("sys.stderr", new_callable=StringIO) as stderr,
+                ):
+                    self.assertEqual(agent.main(), int(not behavior_ok))
+                self.assertEqual(send.call_count, 2)
+                self.assertIn("applying a rustc suggestion", stdout.getvalue())
+                result = Path(directory) / "batch_index" / "batch_index.rs"
+                if behavior_ok:
+                    self.assertEqual(result.read_text(), candidate.replace(".eq(0)", ".eq(&0)"))
+                else:
+                    self.assertFalse(result.exists())
+                    self.assertIn("case 2", stderr.getvalue())
+
     def test_type_error_repair_includes_source_and_control_flow_guidance(self):
         broken = """use std::io;
 

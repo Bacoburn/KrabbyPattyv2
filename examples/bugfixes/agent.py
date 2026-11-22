@@ -8,7 +8,8 @@ import sys
 import tempfile
 
 from examples.bugfixes.check import (
-    DEFAULT_OUTPUT_DIR, build_rust, check_c, check_example, check_rust, select_examples,
+    DEFAULT_OUTPUT_DIR, RustCompileError, build_rust, check_c, check_example, check_rust,
+    select_examples,
 )
 from translator import (
     CandidateError, Case, TranslationError, load_cases, positive, request_completion,
@@ -79,14 +80,22 @@ def translate(planned, args, cwd):
                                    max_tokens=args.max_tokens)
         candidate.write_text(rust)
         try:
-            binary = build_rust(candidate, args.rustc, cwd)
+            try:
+                binary = build_rust(candidate, args.rustc, cwd)
+            except RustCompileError as error:
+                if error.suggested_source is None:
+                    raise
+                print(f"{planned.name}: applying a rustc suggestion and recompiling.", flush=True)
+                rust = error.suggested_source
+                candidate.write_text(rust)
+                binary = build_rust(candidate, args.rustc, cwd)
             check_rust(binary, planned.repair_cases, cwd)
         except CandidateError as error:
             if attempt == args.attempts:
                 raise
             print(f"{planned.name}: requesting a repair.\n{error}", file=sys.stderr)
             feedback = f"Return the complete corrected Rust program.\n{error}"
-            if "error[E0308]" in str(error):
+            if "error[E0308]" in str(error) and "found `()`" in str(error):
                 feedback += (
                     "\nMake every branch of a value-producing expression return the expected "
                     "type. A print macro returns (). If this is an input error path in fn main, "

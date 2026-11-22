@@ -25,7 +25,10 @@ reproduces the bug on another case. It then asks Qwen to read the C code
 and write a separate brief for each example. It collects the briefs
 before switching to Ornith, which receives the original C and its brief.
 Compiler diagnostics and failures on the baseline and bug case can
-trigger repairs. The remaining cases are held back until the end.
+trigger repairs. For a compiler failure, the agent tries one single-span
+edit marked machine-applicable by `rustc` before requesting another model
+response. The resulting code still has to compile and pass the same checks.
+The remaining cases are held back until the end.
 
 A candidate is saved after every case passes. For example, the overlap
 copy result appears at `examples/bugfixes/generated/overlap_copy/overlap_copy.rs`

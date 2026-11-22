@@ -1,6 +1,7 @@
 """Check generated Rust bug fixes against the corpus expectations."""
 
 import argparse
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -26,14 +27,20 @@ def select_examples(names):
     return [examples[name] for name in requested]
 
 
-def build(command, cwd, *, error_type=TranslationError):
+class RustCompileError(CandidateError):
+    def __init__(self, message, suggested_source):
+        super().__init__(message)
+        self.suggested_source = suggested_source
+
+
+def build(command, cwd):
     try:
         result = run(command, cwd, timeout=60)
     except TranslationError as error:
-        raise error_type(f"{command[0]}: {error}") from error
+        raise TranslationError(f"{command[0]}: {error}") from error
     if result.exit_code:
         diagnostics = result.stderr.decode(errors="replace")[:6000]
-        raise error_type(f"{command[0]} exited {result.exit_code}:\n{diagnostics}")
+        raise TranslationError(f"{command[0]} exited {result.exit_code}:\n{diagnostics}")
 
 
 def matches(result, expected):
@@ -61,13 +68,54 @@ def check_c(source, cases, cc, cwd):
     return reproduced
 
 
+def rust_diagnostics(stderr):
+    rendered = []
+    errors = []
+    for line in stderr.decode(errors="replace").splitlines():
+        try:
+            diagnostic = json.loads(line)
+        except json.JSONDecodeError:
+            rendered.append(line)
+            continue
+        if isinstance(diagnostic, dict):
+            rendered.append(diagnostic.get("rendered") or diagnostic.get("message") or line)
+            if diagnostic.get("level") == "error":
+                errors.append(diagnostic)
+    return "\n".join(rendered)[:6000], errors
+
+
+def suggested_source(candidate, errors):
+    # Apply one self-contained edit. Multipart suggestions need all their
+    # spans, so leave them for the model rather than applying part of one.
+    source = candidate.read_bytes()
+    for diagnostic in errors:
+        for child in diagnostic.get("children", []):
+            if len(child["spans"]) != 1:
+                continue
+            span = child["spans"][0]
+            replacement = span.get("suggested_replacement")
+            if (span.get("suggestion_applicability") != "MachineApplicable"
+                    or span["file_name"] != str(candidate) or replacement is None):
+                continue
+            start, end = span["byte_start"], span["byte_end"]
+            if 0 <= start <= end <= len(source) and source[start:end] != replacement.encode():
+                return (source[:start] + replacement.encode() + source[end:]).decode()
+    return None
+
+
 def build_rust(candidate, rustc, cwd):
     binary = cwd / "fixed"
-    build(
-        [rustc, "--edition=2021", "--color=never", "-F", "unsafe-code",
-         candidate, "-o", binary],
-        cwd, error_type=CandidateError,
-    )
+    try:
+        result = run(
+            [rustc, "--edition=2021", "--error-format=json", "-F", "unsafe-code",
+             candidate, "-o", binary], cwd, timeout=60,
+        )
+    except TranslationError as error:
+        raise CandidateError(f"{rustc}: {error}") from error
+    if result.exit_code:
+        rendered, errors = rust_diagnostics(result.stderr)
+        raise RustCompileError(f"{rustc} exited {result.exit_code}:\n{rendered}",
+                               suggested_source(candidate, errors))
     return binary
 
 
