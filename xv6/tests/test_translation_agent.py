@@ -7,10 +7,33 @@ import unittest
 from unittest.mock import patch
 
 from translator import CandidateError
+from xv6.tests.boot_smoke import SmokeFailure
 from xv6.translation import agent
 
 
 class TranslationAgentTest(unittest.TestCase):
+    def test_dirlookup_kernel_failure_does_not_save_candidate(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "fs.rs"
+            args = SimpleNamespace(
+                function="dirlookup", checkout=Path("."), count=1, seed=42,
+                candidate=None, output=output, kernel_check=True, kernel_timeout=None,
+                qemu_path="qemu", rustc="rustc",
+            )
+            with (
+                patch.object(agent, "c_reference"),
+                patch.object(agent, "compile_reference"),
+                patch.object(agent, "oracle"),
+                patch.object(agent, "generate", return_value="candidate source"),
+                patch.object(agent, "compare_cases") as compare,
+                patch.object(agent.mixed_kernel, "check_kernel", side_effect=SmokeFailure("boot failed")),
+                patch("sys.stdout", new_callable=StringIO),
+            ):
+                with self.assertRaisesRegex(SmokeFailure, "boot failed"):
+                    agent.translate(args)
+                compare.assert_called_once()
+                self.assertFalse(output.exists())
+
     def test_generation_defaults_to_fs_source_without_overwriting(self):
         with TemporaryDirectory() as directory:
             destination = Path(directory) / "fs.rs"

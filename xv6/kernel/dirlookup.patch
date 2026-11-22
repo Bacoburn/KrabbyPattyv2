@@ -1,0 +1,35 @@
+--- a/fs.c
++++ b/fs.c
+@@ -523,0 +524,2 @@
++extern int xv6_rust_dirlookup_scan(struct inode*, uint, const char*, uint*, ushort*);
++
+@@ -527,2 +529,3 @@
+-  uint off, inum;
+-  struct dirent de;
++  uint off;
++  ushort inum;
++  int status;
+@@ -533,15 +536,8 @@
+-  for(off = 0; off < dp->size; off += sizeof(de)){
+-    if(readi(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
+-      panic("dirlookup read");
+-    if(de.inum == 0)
+-      continue;
+-    if(namecmp(name, de.name) == 0){
+-      // entry matches path element
+-      if(poff)
+-        *poff = off;
+-      inum = de.inum;
+-      return iget(dp->dev, inum);
+-    }
+-  }
+-
+-  return 0;
++  status = xv6_rust_dirlookup_scan(dp, dp->size, name, &off, &inum);
++  if(status < 0)
++    panic("dirlookup read");
++  if(status == 0)
++    return 0;
++  if(poff)
++    *poff = off;
++  return iget(dp->dev, inum);

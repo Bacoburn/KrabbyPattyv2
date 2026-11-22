@@ -26,7 +26,7 @@ A file is complete when every required symbol has a verified Rust replacement.
 | Upstream file | Status |
 | --- | --- |
 | `string.c` | All eight routines run in the mixed kernel. |
-| `fs.c` | Pathname lookup calls Rust `skipelem`. The agent can generate and test a `namecmp` candidate in a trial kernel. |
+| `fs.c` | Rust `skipelem` and `namecmp` run by default. The agent can generate and test the `dirlookup` scan in a trial kernel. |
 
 ## Boot smoke test
 
@@ -102,6 +102,8 @@ from C pathname lookup. The [`kernel/fs.rs`](kernel/fs.rs) adapter converts
 the C path to a byte slice, returns a pointer into the original path, and
 copies back only the name bytes that xv6 would write. This preserves the
 unused buffer tail, which C callers may leave uninitialized.
+The same module includes the Ornith-generated `namecmp`. Its adapter accepts
+both short C strings and fixed-width directory names.
 
 At startup the kernel checks every ported symbol before reaching the shell.
 The QEMU check requires the startup marker and an independent shell command
@@ -170,7 +172,7 @@ The agent uses the same `TRANSLATOR_ENDPOINT` and optional
 and repair diagnostics are sent to the selected endpoint. Run the generated
 code checks in an isolated environment.
 
-### Translate and boot-test `namecmp`
+### Test an alternate `namecmp`
 
 From the repository root, keep the candidate in its own directory so it can
 use the upstream filename stem without overwriting the integrated `fs.rs`:
@@ -196,7 +198,30 @@ python3 -m xv6.tests.mixed_kernel ../xv6-public \
   --namecmp-candidate xv6/candidates/namecmp/fs.rs --usertests
 ```
 
-The build combines the candidate with the integrated `skipelem` in a
-temporary `fs.rs` and routes the original C callers through Rust. The
-working tree stays intact. QEMU checks the new kernel self-test and the
+The trial uses the alternate `namecmp` in a temporary build so you can compare
+it with the integrated version. QEMU checks the kernel self-tests and the
 upstream `usertests` suite.
+
+### Generate and boot-test `dirlookup` in one run
+
+```sh
+mkdir -p xv6/candidates/dirlookup
+python3 -m xv6.translation.agent ../xv6-public \
+  --function dirlookup --planner-model qwen2.5-coder:14b \
+  --model 'hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M' \
+  --output xv6/candidates/dirlookup/fs.rs \
+  --seed 42 --attempts 3 --reasoning-effort none --max-tokens 2048 \
+  --kernel-check
+```
+
+The agent compares the scan against upstream C with simulated directory reads.
+It checks empty slots, first matches, byte offsets, missing names, short
+reads, and read counts. Once the host checks pass, `--kernel-check` builds a
+temporary mixed kernel, runs the kernel self-tests and xv6 `usertests` in QEMU,
+and saves the candidate only after both stages pass. It uses the same pinned
+upstream checkout and Rust target as the mixed-kernel command.
+
+The candidate implements the Rust directory scan. The C wrapper still manages
+the locked inode, handles panic and the optional offset pointer, and acquires
+the inode reference on a match. A trial build exercises those interfaces
+through the real xv6 filesystem.

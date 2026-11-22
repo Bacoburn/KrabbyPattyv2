@@ -33,8 +33,8 @@ def check_kernel(args, qemu, directory):
     kernel = KERNEL
     rust_flags = []
     c_flags = "CC=gcc -Wno-error=array-bounds -Wno-error=infinite-recursion"
-    boot_marker = b"XV6_RUST_FS_OK"
-    if args.namecmp_candidate:
+    boot_marker = b"XV6_RUST_NAMECMP_OK"
+    if args.dirlookup_candidate or args.namecmp_candidate:
         # Assemble a trial fs.rs without changing the verified translation.
         kernel = directory / "rust" / "kernel"
         shutil.copytree(KERNEL, kernel)
@@ -42,13 +42,19 @@ def check_kernel(args, qemu, directory):
         translations.mkdir()
         source_dir = KERNEL.parent / "translation"
         shutil.copyfile(source_dir / "string.rs", translations / "string.rs")
-        source = (source_dir / "fs.rs").read_text()
-        candidate = args.namecmp_candidate.read_text()
-        (translations / "fs.rs").write_text(source + "\n" + candidate)
-        build_command(["git", "apply", "--unidiff-zero", KERNEL / "namecmp.patch"], directory)
-        rust_flags = ["--cfg", "xv6_rust_namecmp"]
-        c_flags += " -DXV6_RUST_NAMECMP"
-        boot_marker = b"XV6_RUST_NAMECMP_OK"
+        if args.dirlookup_candidate:
+            build_command(["git", "apply", "--unidiff-zero", KERNEL / "dirlookup.patch"], directory)
+            source = (source_dir / "fs.rs").read_text()
+            candidate = args.dirlookup_candidate.read_text()
+            (translations / "fs.rs").write_text(source + "\n" + candidate)
+            rust_flags = ["--cfg", "xv6_rust_dirlookup"]
+            c_flags += " -DXV6_RUST_DIRLOOKUP"
+            boot_marker = b"XV6_RUST_DIRLOOKUP_OK"
+        else:
+            shutil.copyfile(source_dir / "fs.rs", translations / "fs.rs")
+            shutil.copyfile(args.namecmp_candidate, translations / "trial_namecmp.rs")
+            rust_flags = ["--cfg", "xv6_trial_namecmp"]
+    build_command(["git", "apply", "--unidiff-zero", KERNEL / "namecmp.patch"], directory)
     # A freestanding archive includes Rust core for bounds-check failure paths.
     # Build for the 32-bit C ABI and let the kernel linker discard unused code.
     build_command(
@@ -70,8 +76,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path, help="xv6-public checkout containing the pinned commit")
     parser.add_argument("--rustc", default="rustc")
-    parser.add_argument("--namecmp-candidate", type=Path,
-                        help="test a standalone Rust namecmp candidate in the kernel")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--dirlookup-candidate", type=Path,
+                       help="test a standalone Rust dirlookup candidate in the kernel")
+    trial.add_argument("--namecmp-candidate", type=Path,
+                       help="test an alternate standalone Rust namecmp implementation")
     parser.add_argument("--qemu")
     parser.add_argument("--timeout", type=positive, help="console deadline (30s, or 180s with --usertests)")
     parser.add_argument("--usertests", action="store_true", help="also run the xv6 usertests suite")
@@ -84,9 +93,9 @@ def main():
     except (OSError, TranslationError, SmokeFailure) as error:
         print(f"Mixed xv6 kernel check failed: {error}", file=sys.stderr)
         return 1
-    print("Mixed xv6 kernel passed: Rust string and skipelem self-tests, shell startup, and echo.")
-    if args.namecmp_candidate:
-        print("Rust namecmp kernel self-tests passed.")
+    print("Mixed xv6 kernel passed: Rust string and filesystem self-tests, shell startup, and echo.")
+    if args.dirlookup_candidate:
+        print("Rust dirlookup kernel self-tests passed.")
     if args.usertests:
         print("xv6 usertests reported ALL TESTS PASSED.")
     return 0

@@ -3,6 +3,9 @@
 #include "fs.h"
 
 extern char *xv6_rust_skipelem(char *, char *);
+#ifdef XV6_RUST_DIRLOOKUP
+extern int xv6_rust_dirlookup_test(void);
+#endif
 
 static void
 check_component(char *path, int offset, const char *expected, uint written)
@@ -35,7 +38,6 @@ kernel_fs_test(void)
   check_component("\377\200//b", 4, "\377\200", 3);
   check_component("/\000hidden", -1, "", 0);
   cprintf("XV6_RUST_FS_OK\n");
-#ifdef XV6_RUST_NAMECMP
   if(namecmp(".", ".") != 0 || namecmp(".", "..") != -46 ||
      namecmp("..", ".") != 46 ||
      namecmp("a\000x", "a\000y") != 0 ||
@@ -43,5 +45,9 @@ kernel_fs_test(void)
      namecmp("\377", "\001") != 254 || namecmp("\001", "\377") != -254)
     panic("namecmp result");
   cprintf("XV6_RUST_NAMECMP_OK\n");
+#ifdef XV6_RUST_DIRLOOKUP
+  if(!xv6_rust_dirlookup_test())
+    panic("dirlookup result");
+  cprintf("XV6_RUST_DIRLOOKUP_OK\n");
 #endif
 }
