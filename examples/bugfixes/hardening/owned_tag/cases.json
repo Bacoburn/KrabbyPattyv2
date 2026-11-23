@@ -1,0 +1,38 @@
+[
+  {
+    "stdin": "tag=kernel\n",
+    "stdout": "kernel\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "tag=\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "tag=hello world",
+    "stdout": "hello world\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "tag=1234567890123456\n",
+    "stdout": "1234567890123456\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "tag=12345678901234567\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "key=rust\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

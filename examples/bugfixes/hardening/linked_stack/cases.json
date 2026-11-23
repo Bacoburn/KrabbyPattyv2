@@ -1,0 +1,32 @@
+[
+  {
+    "stdin": "push 5\npush -3\npop\npop\n",
+    "stdout": "-3\n5\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "pop\n",
+    "stdout": "empty\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "push 7\npush nope\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "push 11\n",
+    "stdout": "",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "push 0\npop\npop\n",
+    "stdout": "0\nempty\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

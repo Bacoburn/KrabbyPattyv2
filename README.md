@@ -47,6 +47,10 @@ and a Qwen 3.8 translation:
 ./bugfix.sh batch_index overlap_copy
 ```
 
+Use `./bugfix.sh --hardening` for the ten
+[working C programs](examples/bugfixes/hardening/) that exercise bounds,
+ownership, and synchronization during translation.
+
 ## xv6 x86
 
 See the [xv6 guide](xv6/README.md) for the QEMU boot smoke test and Rust `memmove` translation checks.

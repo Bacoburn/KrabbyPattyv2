@@ -37,6 +37,46 @@ def model_replies(*texts):
 
 
 class BugfixAgentTest(unittest.TestCase):
+    def test_hardening_mode_preserves_a_working_c_baseline(self):
+        candidate = """use std::io::{self, Read};
+
+fn main() {
+    let mut input = String::new();
+    if io::stdin().read_to_string(&mut input).is_err() {
+        println!("invalid");
+        return;
+    }
+    let mut fields = input.split_whitespace().map(str::parse::<usize>);
+    let (Some(Ok(start)), Some(Ok(count))) = (fields.next(), fields.next()) else {
+        println!("invalid");
+        return;
+    };
+    let samples = [10, 20, 30, 40, 50, 60];
+    let Some(window) = start.checked_add(count).and_then(|end| samples.get(start..end)) else {
+        println!("invalid");
+        return;
+    };
+    println!("{}", window.iter().map(i32::to_string).collect::<Vec<_>>().join(" "));
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "--hardening", "range_window", "--output-dir", directory]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Use a checked slice.", candidate)) as send,
+                patch("sys.stdout", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+            planner, translator = [json.loads(call.args[0].data) for call in send.call_args_list]
+            self.assertIn("working C11 program", planner["messages"][0]["content"])
+            self.assertIn("Preserve", translator["messages"][0]["content"])
+            self.assertEqual((Path(directory) / "range_window" / "range_window.rs").read_text(), candidate)
+
+            argv = ["check", "--hardening", "range_window", "--output-dir", directory]
+            with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO) as stdout:
+                self.assertEqual(check.main(), 0)
+            self.assertIn("C and Rust passed 6 cases", stdout.getvalue())
+
     def test_compiler_edit_is_applied_before_checking_behavior(self):
         candidate = """use std::io;
 

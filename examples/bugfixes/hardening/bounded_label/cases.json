@@ -1,0 +1,32 @@
+[
+  {
+    "stdin": "node-7\n",
+    "stdout": "node-7\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "ABCDEFGHI\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "ABCDEFGH\n",
+    "stdout": "ABCDEFGH\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "app\u0000tail\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

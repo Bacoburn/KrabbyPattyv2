@@ -1,4 +1,4 @@
-"""Check generated Rust bug fixes against the corpus expectations."""
+"""Check generated Rust programs against the corpus expectations."""
 
 import argparse
 import json
@@ -10,11 +10,13 @@ from translator import CandidateError, TranslationError, load_cases, run
 
 
 ROOT = Path(__file__).resolve().parent
+HARDENING_ROOT = ROOT / "hardening"
 DEFAULT_OUTPUT_DIR = ROOT / "generated"
 
 
-def select_examples(names):
-    examples = {path.parent.name: path.parent for path in sorted(ROOT.glob("*/cases.json"))}
+def select_examples(names, *, hardening=False):
+    root = HARDENING_ROOT if hardening else ROOT
+    examples = {path.parent.name: path.parent for path in sorted(root.glob("*/cases.json"))}
     if not examples:
         raise ValueError("no examples found")
     if not names:
@@ -47,11 +49,11 @@ def matches(result, expected):
     return all(getattr(result, field) == value for field, value in expected.items())
 
 
-def check_c(source, cases, cc, cwd):
-    binary = cwd / "buggy"
+def check_c(source, cases, cc, cwd, *, hardening=False):
+    binary = cwd / "c_reference"
     build(
         [cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-         "-fno-sanitize-recover=undefined", source, "-o", binary],
+         "-fno-sanitize-recover=undefined", "-pthread", source, "-o", binary],
         cwd,
     )
     reproduced = []
@@ -60,7 +62,14 @@ def check_c(source, cases, cc, cwd):
         if result.exit_code < 0 or b"runtime error:" in result.stderr:
             raise TranslationError(f"C execution failed on {case.label}: {result}")
         if not matches(result, case.expected):
+            if hardening:
+                raise TranslationError(
+                    f"C baseline {case.label}, stdin={case.stdin!r}: "
+                    f"expected {case.expected!r}; got {result}"
+                )
             reproduced.append(index)
+    if hardening:
+        return reproduced
     if not reproduced:
         raise TranslationError("no test demonstrated the documented C bug")
     if len(reproduced) == len(cases):
@@ -131,13 +140,14 @@ def check_rust(binary, cases, cwd):
             )
 
 
-def check_example(example, candidate, cc, rustc):
+def check_example(example, candidate, cc, rustc, *, hardening=False):
     if not candidate.is_file():
         raise TranslationError(f"missing {candidate}; generate it with examples.bugfixes.agent")
     cases = list(load_cases(example / "cases.json"))
     with tempfile.TemporaryDirectory(prefix="krabbypatty-example-") as directory:
         cwd = Path(directory)
-        reproduced = check_c(example / f"{example.name}.c", cases, cc, cwd)
+        reproduced = check_c(example / f"{example.name}.c", cases, cc, cwd,
+                             hardening=hardening)
         binary = build_rust(candidate, rustc, cwd)
         check_rust(binary, cases, cwd)
     return len(cases), [index + 1 for index in reproduced]
@@ -147,13 +157,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
                         help="example directory names (default: all)")
+    parser.add_argument("--hardening", action="store_true", help="select the hardening examples")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="directory of generated examples")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
     args = parser.parse_intermixed_args()
     try:
-        examples = select_examples(args.examples)
+        examples = select_examples(args.examples, hardening=args.hardening)
     except ValueError as error:
         parser.error(str(error))
 
@@ -161,11 +172,15 @@ def main():
     for example in examples:
         candidate = args.output_dir.resolve() / example.name / f"{example.name}.rs"
         try:
-            total, reproduced = check_example(example, candidate, args.cc, args.rustc)
+            total, reproduced = check_example(example, candidate, args.cc, args.rustc,
+                                              hardening=args.hardening)
         except (OSError, TranslationError, ValueError) as error:
             print(f"{example.name}: {error}", file=sys.stderr)
             continue
-        print(f"{example.name}: Rust passed {total} cases. C differed on {reproduced}.")
+        if args.hardening:
+            print(f"{example.name}: C and Rust passed {total} cases.")
+        else:
+            print(f"{example.name}: Rust passed {total} cases. C differed on {reproduced}.")
         count += 1
         passed += total
     print(f"Verified {count}/{len(examples)} examples on {passed} cases.")

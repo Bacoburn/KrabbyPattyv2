@@ -1,0 +1,38 @@
+[
+  {
+    "stdin": "1 -12\n",
+    "stdout": "reading -12\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "2\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "0\n",
+    "stdout": "missing\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "2 15\n",
+    "stdout": "error 15\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "1 0\n",
+    "stdout": "reading 0\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "3 99\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

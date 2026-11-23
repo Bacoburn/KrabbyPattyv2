@@ -1,0 +1,38 @@
+[
+  {
+    "stdin": "2 3 1 1\n",
+    "stdout": "6 5\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "2 3 2 0\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "8 8 7 7\n",
+    "stdout": "64 64\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "9 8 0 0\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "999999999999999999 999999999999999999 0 0\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "0 8 0 0\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]

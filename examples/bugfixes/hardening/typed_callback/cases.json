@@ -1,0 +1,44 @@
+[
+  {
+    "stdin": "scale 21\n",
+    "stdout": "42\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "scale\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "clamp 120\n",
+    "stdout": "100\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "clamp -5\n",
+    "stdout": "0\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "clamp 72\n",
+    "stdout": "72\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "scale -4\n",
+    "stdout": "-8\n",
+    "stderr": "",
+    "exit_code": 0
+  },
+  {
+    "stdin": "other 10\n",
+    "stdout": "invalid\n",
+    "stderr": "",
+    "exit_code": 0
+  }
+]
