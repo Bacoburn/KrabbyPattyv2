@@ -23,6 +23,10 @@ class CandidateError(TranslationError):
     pass
 
 
+class ModelTimeoutError(TranslationError):
+    pass
+
+
 @dataclass(frozen=True)
 class Result:
     exit_code: int
@@ -138,7 +142,9 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
     except HTTPError as error:
         raise TranslationError(f"model endpoint returned HTTP {error.code}") from error
     except (URLError, TimeoutError) as error:
-        raise TranslationError(f"model request failed: {error}") from error
+        reason = error.reason if isinstance(error, URLError) else error
+        error_type = ModelTimeoutError if isinstance(reason, TimeoutError) else TranslationError
+        raise error_type(f"model request failed: {error}") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise TranslationError("model response did not contain a chat completion") from error
     if choice.get("finish_reason") == "length":
@@ -152,8 +158,8 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
     return content.strip()
 
 
-def request_translation(args, messages, *, reasoning_effort=None, max_tokens=None):
-    content = request_completion(args, messages, reasoning_effort=reasoning_effort,
+def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None):
+    content = request_completion(args, messages, model=model, reasoning_effort=reasoning_effort,
                                  max_tokens=max_tokens)
     blocks = re.findall(
         r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$",

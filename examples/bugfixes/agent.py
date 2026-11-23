@@ -12,7 +12,7 @@ from examples.bugfixes.check import (
     select_examples,
 )
 from translator import (
-    CandidateError, Case, TranslationError, load_cases, positive, request_completion,
+    CandidateError, Case, ModelTimeoutError, TranslationError, load_cases, positive, request_completion,
     request_translation,
 )
 
@@ -96,12 +96,24 @@ def translate(planned, args, cwd):
                                    f"Translation brief:\n{planned.brief}"},
     ]
     messages = initial_messages
+    model = args.model
     candidate = cwd / f"{planned.name}.rs"
     for attempt in range(1, args.attempts + 1):
-        print(f"{planned.name}: requesting Rust from {args.model} ({attempt}/{args.attempts}).",
-              flush=True)
-        rust = request_translation(args, messages, reasoning_effort=args.reasoning_effort,
-                                   max_tokens=args.max_tokens)
+        while True:
+            print(f"{planned.name}: requesting Rust from {model} ({attempt}/{args.attempts}).",
+                  flush=True)
+            try:
+                rust = request_translation(args, messages, model=model,
+                                           reasoning_effort=args.reasoning_effort,
+                                           max_tokens=args.max_tokens)
+            except ModelTimeoutError:
+                if not args.fallback_model or model == args.fallback_model:
+                    raise
+                print(f"{planned.name}: {model} timed out. Switching to {args.fallback_model}.",
+                      file=sys.stderr, flush=True)
+                model = args.fallback_model
+            else:
+                break
         candidate.write_text(rust)
         try:
             try:
@@ -199,6 +211,7 @@ def main():
     parser.add_argument("--planner-max-tokens", type=positive,
                         help="cap the planner's output, including any reasoning tokens")
     parser.add_argument("--model", default="hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M")
+    parser.add_argument("--fallback-model", help="use this model after a translator request times out")
     parser.add_argument("--endpoint", default=os.environ.get("TRANSLATOR_ENDPOINT", "http://127.0.0.1:11434/v1"))
     parser.add_argument("--attempts", type=positive, default=3)
     parser.add_argument("--model-timeout", type=positive, default=600)

@@ -38,6 +38,11 @@ tags with `--planner-model` and `--model`. Both requests use the same
 brief request. The existing `--reasoning-effort` and `--max-tokens` apply
 to Rust generation. Use a reasoning setting supported by the selected model.
 
+Use `--fallback-model MODEL` to switch translators if a Rust request times
+out. The fallback receives the same brief and handles the remaining Rust
+attempts for that example. Both translators use the same
+`--reasoning-effort`, `--max-tokens`, and `--model-timeout` settings.
+
 The agent first confirms each C program matches a baseline case and
 reproduces the bug on another case. It then asks Qwen to read the C code
 and write a separate brief for each example. It collects the briefs

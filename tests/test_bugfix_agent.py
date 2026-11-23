@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import URLError
 
 from examples.bugfixes import agent, check
 
@@ -37,6 +38,28 @@ def model_replies(*texts):
 
 
 class BugfixAgentTest(unittest.TestCase):
+    def test_translation_timeout_reuses_brief_and_repairs_on_fallback(self):
+        brief, wrong, fixed = model_replies("Preserve the whole input line.", "fn main() {}", LINE_FIX)
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "line_capacity", "--output-dir", directory, "--attempts", "2",
+                    "--planner-model", "planner", "--model", "primary", "--fallback-model", "fallback"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=[
+                    brief, URLError(TimeoutError("timed out")), wrong, fixed,
+                ]) as send,
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 0)
+            calls = [json.loads(call.args[0].data) for call in send.call_args_list]
+            self.assertEqual([call["model"] for call in calls],
+                             ["planner", "primary", "fallback", "fallback"])
+            self.assertEqual(calls[1]["messages"], calls[2]["messages"])
+            self.assertEqual(calls[2]["messages"], calls[3]["messages"][:2])
+            self.assertIn("primary timed out. Switching to fallback", stderr.getvalue())
+            self.assertEqual((Path(directory) / "line_capacity" / "line_capacity.rs").read_text(), LINE_FIX)
+
     def test_hardening_mode_preserves_a_working_c_baseline(self):
         candidate = """use std::io::{self, Read};
 
