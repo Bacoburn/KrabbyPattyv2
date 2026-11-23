@@ -8,7 +8,19 @@ behavior to make the logical errors observable.
 
 ## Generate and verify Rust fixes
 
-From the repo root in WSL, with Ollama running and both models installed:
+From the repo root in WSL, with Ollama running:
+
+```sh
+./bugfix.sh batch_index
+./bugfix.sh batch_index overlap_copy
+```
+
+The shortcut uses Ornith 1.5 9B for the brief and Qwen 3.8 27B for Rust. It
+reuses passing results under `examples/bugfixes/generated-ornith-qwen38/`
+and generates missing ones. Omit the example names to run all ten. Pass
+an extra flag such as `--output-dir` to override a preset value.
+
+Run the agent directly to use its built-in model and output defaults:
 
 ```sh
 python3 -m examples.bugfixes.agent --reasoning-effort none --max-tokens 2048
