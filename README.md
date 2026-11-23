@@ -48,7 +48,7 @@ and a Qwen 3.8 translation:
 ```
 
 Use `./bugfix.sh --hardening` for the ten
-[working C programs](examples/bugfixes/hardening/) that exercise bounds,
+[working C programs](examples/hardening/) that exercise bounds,
 ownership, and synchronization during translation.
 
 ## xv6 x86

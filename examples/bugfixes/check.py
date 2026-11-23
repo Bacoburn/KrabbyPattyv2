@@ -10,7 +10,7 @@ from translator import CandidateError, TranslationError, load_cases, run
 
 
 ROOT = Path(__file__).resolve().parent
-HARDENING_ROOT = ROOT / "hardening"
+HARDENING_ROOT = ROOT.parent / "hardening"
 DEFAULT_OUTPUT_DIR = ROOT / "generated"
 
 

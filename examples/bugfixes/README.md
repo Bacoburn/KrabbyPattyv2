@@ -6,7 +6,7 @@ cases exercise failures such as overlapping copies, stale buffer contents,
 missing cleanup, and UTF-8 truncation. The included C runs use defined
 behavior to make the logical errors observable.
 
-The [hardening set](hardening/) contains ten additional C programs with
+The [hardening set](../hardening/) contains ten additional C programs with
 working baselines and manual safety obligations. Select it with `--hardening`
 to generate Rust that preserves the tested behavior.
 
