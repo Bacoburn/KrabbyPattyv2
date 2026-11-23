@@ -98,15 +98,27 @@ def suggested_source(candidate, errors):
     # spans, so leave them for the model rather than applying part of one.
     source = candidate.read_bytes()
     for diagnostic in errors:
+        code = (diagnostic.get("code") or {}).get("code")
         for child in diagnostic.get("children", []):
             if len(child["spans"]) != 1:
                 continue
             span = child["spans"][0]
             replacement = span.get("suggested_replacement")
-            if (span.get("suggestion_applicability") != "MachineApplicable"
-                    or span["file_name"] != str(candidate) or replacement is None):
+            if span["file_name"] != str(candidate) or replacement is None:
                 continue
             start, end = span["byte_start"], span["byte_end"]
+            # rustc marks missing trait imports as MaybeIncorrect even when
+            # the proposed edit just brings a standard I/O trait into scope.
+            io_trait_import = (
+                code == "E0599" and start == end
+                and span.get("suggestion_applicability") == "MaybeIncorrect"
+                and replacement.strip() in (
+                    "use std::io::BufRead;", "use std::io::Read;",
+                    "use std::io::Seek;", "use std::io::Write;",
+                )
+            )
+            if span.get("suggestion_applicability") != "MachineApplicable" and not io_trait_import:
+                continue
             if 0 <= start <= end <= len(source) and source[start:end] != replacement.encode():
                 return (source[:start] + replacement.encode() + source[end:]).decode()
     return None

@@ -38,6 +38,40 @@ def model_replies(*texts):
 
 
 class BugfixAgentTest(unittest.TestCase):
+    def test_missing_bufread_import_is_fixed_before_test_cases(self):
+        candidate = r"""use std::io::{self, Read};
+
+fn main() {
+    let mut bytes = Vec::new();
+    if !matches!(io::stdin().lock().read_until(b'\n', &mut bytes), Ok(len) if len > 0) {
+        println!("invalid");
+        return;
+    }
+    let Ok(line) = std::str::from_utf8(&bytes) else {
+        println!("invalid");
+        return;
+    };
+    let preview: String = line.trim_end_matches(['\r', '\n']).chars().take(2).collect();
+    for byte in preview.bytes() {
+        print!("{byte:02x}");
+    }
+    println!();
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "utf8_preview", "--output-dir", directory, "--attempts", "1"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", candidate)) as send,
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertEqual(send.call_count, 2)
+            self.assertIn("applying a rustc suggestion", stdout.getvalue())
+            self.assertIn("passed 3 cases", stdout.getvalue())
+            result = Path(directory) / "utf8_preview" / "utf8_preview.rs"
+            self.assertEqual(result.read_text(), "use std::io::BufRead;\n" + candidate)
+
     def test_translation_timeout_reuses_brief_and_repairs_on_fallback(self):
         brief, wrong, fixed = model_replies("Preserve the whole input line.", "fn main() {}", LINE_FIX)
         with tempfile.TemporaryDirectory() as directory:
