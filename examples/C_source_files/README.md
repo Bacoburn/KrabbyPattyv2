@@ -44,7 +44,13 @@ printf '6\n' | ./producer_consumer
 
 ## Translate an example
 
-With Ollama running and `rustc` and Kani available, select an example by directory name.
+Install Clippy in the Rust toolchain used to run the script.
+
+```sh
+rustup component add clippy
+```
+
+With Ollama running and Kani available, select an example by directory name.
 
 ```sh
 ./translate.sh parallel_sum
@@ -72,8 +78,10 @@ script. For example, `OLLAMA_HOST=127.0.0.1:11435` selects
 `http://127.0.0.1:11435/v1`. `--endpoint` and `TRANSLATOR_ENDPOINT` take
 precedence over `OLLAMA_HOST`.
 
-The agent compiles each Rust translation with unsafe code forbidden and runs
-its Kani harness. A passing translation saves the source, brief, and report
+The script uses `clippy-driver` to compile and lint each Rust translation with
+unsafe code forbidden. Candidates that pass compilation and lint checks proceed
+to Kani. A blocking lint on a new candidate uses one translation attempt.
+A passing translation saves the source, brief, and report
 under `examples/C_source_files/generated-kani/<example>/`. Run the same command
 again to recheck an existing candidate locally. Use `--output-dir` to select
 another location.

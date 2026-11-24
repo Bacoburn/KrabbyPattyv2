@@ -4,7 +4,7 @@ KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its 
 
 ## Run a hardening example
 
-With Ollama, Rust, and Kani installed, translate the atomic worker example from the [C corpus](examples/C_source_files/README.md).
+With Ollama, Rust, Clippy, and Kani installed, translate the atomic worker example from the [C corpus](examples/C_source_files/README.md).
 
 ```sh
 ./translate.sh --kani atomic_work_index
