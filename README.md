@@ -8,10 +8,9 @@ With Ollama and Kani installed, run the [hardening workflow](examples/C_source_f
 
 ```sh
 ./translate.sh range_window
-./kani-report.sh range_window
 ```
 
-The translation, brief, and proof report are saved under `examples/C_source_files/generated-kani/range_window/`.
+The translation, brief, and proof report are saved under `examples/C_source_files/generated-kani/range_window/`. Run the same command again to recheck the saved translation and refresh the report.
 
 ## Run the standalone translator with your own cases
 

@@ -55,13 +55,7 @@ After a successful proof, the agent saves the Rust source,
 `examples/C_source_files/generated-kani/<example>/` by default. The report
 includes each check's status and Kani's final verdict.
 
-Recheck a saved candidate and refresh its report without calling the models.
-
-```sh
-./kani-report.sh range_window
-```
-
-Omit the example names to recheck all hardening examples with proof harnesses.
-Pass `--output-dir` if the translations were saved elsewhere. The script
-saves the report for a failed recheck too, including any counterexamples Kani
-produces, and returns a nonzero exit status if any selected check fails.
+When the selected translation already exists, rerun `./translate.sh range_window`
+to recheck it and refresh `kani-report.log` without Ollama. Pass `--output-dir`
+if you saved the translation elsewhere. A failed recheck also saves its report,
+including any counterexamples Kani produces, and exits with a nonzero status.
