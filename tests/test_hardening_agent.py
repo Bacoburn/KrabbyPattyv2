@@ -79,6 +79,8 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertIn("pub fn sample_window", calls[0]["messages"][1]["content"])
             self.assertEqual(calls[1]["messages"], calls[2]["messages"])
             self.assertEqual(calls[2]["messages"], calls[3]["messages"][:2])
+            self.assertIn("Preserve the public Rust interface", calls[3]["messages"][-1]["content"])
+            self.assertIn("## Diagnostics", calls[3]["messages"][-1]["content"])
             self.assertIn("window differs from specification", calls[3]["messages"][-1]["content"])
             self.assertIn("primary timed out. Switching to fallback", stderr.getvalue())
             self.assertEqual(self.kani_sources, ["fn main() {}\n", WINDOW])
@@ -172,9 +174,15 @@ class HardeningAgentTest(unittest.TestCase):
                 patch("sys.stdout", new_callable=StringIO),
             ):
                 self.assertEqual(agent.main(), 0)
-            requests = [json.loads(call.args[0].data) for call in send.call_args_list]
-            for request in requests:
-                self.assertIn("pub fn claim_square", request["messages"][1]["content"])
+            planner, translator = [json.loads(call.args[0].data) for call in send.call_args_list]
+            example = check.ROOT / "atomic_work_index"
+            contract = (example / "contract.md").read_text(encoding="utf-8").rstrip()
+            source = (example / "atomic_work_index.c").read_text(encoding="utf-8").rstrip()
+            planner_input = planner["messages"][1]["content"]
+            self.assertEqual(planner_input, f"## Rust contract\n{contract}\n\n## Original C\n{source}")
+            self.assertEqual(translator["messages"][1]["content"], f"{planner_input}\n\n## Translation brief\nPlan.")
+            self.assertIn("Boundary cases", planner["messages"][0]["content"])
+            self.assertIn("Use the Rust contract for exact public signatures", translator["messages"][0]["content"])
             self.assertEqual(self.kani_sources, [ATOMIC_CLAIM])
             report = Path(directory) / "atomic_work_index" / "kani-report.log"
             self.assertEqual(report.read_bytes(), PASSED.stdout)

@@ -54,6 +54,12 @@ Pass multiple names to select a subset or omit the name to run all examples.
 The script defaults to `qwen3.6:35b-a3b` for the brief and `qwen3.8:27b` for the Rust.
 Override them with `--planner-model` and `--model`.
 
+The planner writes a short brief covering the required Rust interface,
+observable behavior, implementation choices, and boundary cases. The
+translator uses the Rust contract for signatures and helper behavior, the C
+source for command-line behavior, and the brief for implementation guidance.
+Inspect the saved `translation-brief.md` to see what the planner supplied.
+
 For Ollama on a custom port, export `OLLAMA_HOST` in the shell running the
 script. For example, `OLLAMA_HOST=127.0.0.1:11435` selects
 `http://127.0.0.1:11435/v1`. `--endpoint` and `TRANSLATOR_ENDPOINT` take
