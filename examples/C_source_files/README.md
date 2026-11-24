@@ -100,7 +100,7 @@ Kani runs by default. The `--kani` flag remains accepted in existing commands.
 
 A failed proof, a Kani timeout, or a run with no proof verdict uses one
 translation attempt. The agent sends the diagnostics to the model for repair
-while attempts remain. Set the budget with `--attempts` (default three).
+while attempts remain. Set the budget with `--attempts` (default five).
 Exhausting it exits with an error.
 
 The repository's [proof harness](range_window/proof.rs) checks the translated

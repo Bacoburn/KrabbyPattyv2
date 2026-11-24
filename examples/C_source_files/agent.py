@@ -279,8 +279,8 @@ def main():
     parser.add_argument("--model", default="hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M")
     parser.add_argument("--fallback-model", help="use this model after a translator request times out")
     parser.add_argument("--endpoint", default=os.environ.get("TRANSLATOR_ENDPOINT", "http://127.0.0.1:11434/v1"))
-    parser.add_argument("--attempts", type=positive, default=3,
-                        help="maximum Rust candidates to try per example (default: 3)")
+    parser.add_argument("--attempts", type=positive, default=5,
+                        help="maximum Rust candidates to try per example (default: %(default)s)")
     parser.add_argument("--model-timeout", type=positive, default=600)
     parser.add_argument("--reasoning-effort", choices=("none", "low", "medium", "high"))
     parser.add_argument("--max-tokens", type=positive)

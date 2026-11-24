@@ -109,21 +109,22 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertEqual(candidate.read_text(), self.kani_sources[0])
             self.assertIn("use std::io::BufRead;", candidate.read_text())
 
-    def test_proof_failures_exhaust_attempts_without_saving_a_bundle(self):
-        self.kani_results = [FAILED, FAILED]
+    def test_proof_failures_exhaust_five_default_attempts_without_saving_a_bundle(self):
+        candidates = [WINDOW] * 5
+        self.kani_results = [FAILED] * len(candidates)
         with tempfile.TemporaryDirectory() as directory:
-            argv = ["agent", "range_window", "--output-dir", directory, "--attempts", "2"]
+            argv = ["agent", "range_window", "--output-dir", directory]
             with (
                 patch("sys.argv", argv),
-                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW, WINDOW)) as send,
+                patch("translator.urlopen", side_effect=model_replies("Plan.", *candidates)) as send,
                 patch("sys.stdout", new_callable=StringIO),
                 patch("sys.stderr", new_callable=StringIO) as stderr,
             ):
                 self.assertEqual(agent.main(), 1)
-            self.assertEqual(send.call_count, 3)
-            self.assertEqual(self.kani_sources, [WINDOW, WINDOW])
-            self.assertIn("attempt 1/2 failed. Requesting a repair.", stderr.getvalue())
-            self.assertIn("attempt 2/2 failed. Translation attempts exhausted.", stderr.getvalue())
+            self.assertEqual(send.call_count, 6)
+            self.assertEqual(self.kani_sources, candidates)
+            self.assertIn("attempt 1/5 failed. Requesting a repair.", stderr.getvalue())
+            self.assertIn("attempt 5/5 failed. Translation attempts exhausted.", stderr.getvalue())
             self.assertIn("window differs from specification", stderr.getvalue())
             self.assertFalse((Path(directory) / "range_window").exists())
 
