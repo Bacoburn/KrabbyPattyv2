@@ -121,17 +121,59 @@ class HardeningAgentTest(unittest.TestCase):
                 self.assertEqual(check.main(), 0)
             self.assertEqual((bundle / "kani-report.log").read_bytes(), PASSED.stdout)
 
-    def test_example_without_proof_is_rejected(self):
-        for command, operation in ((agent, "run_batch"), (check, "recheck_kani")):
+    def test_source_only_example_compiles_and_rechecks_without_kani(self):
+        source = "fn main() { std::thread::spawn(|| {}).join().unwrap(); }\n"
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "atomic_work_index", "--output-dir", directory]
+            with (
+                patch("sys.argv", argv),
+                patch.object(check.shutil, "which", return_value=None),
+                patch("translator.urlopen", side_effect=model_replies("Use a scoped worker.", source)) as send,
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
+            requests = [json.loads(call.args[0].data) for call in send.call_args_list]
+            self.assertIn("atomic_fetch_add_explicit", requests[0]["messages"][1]["content"])
+            self.assertNotIn("Rust interface for Kani", requests[1]["messages"][1]["content"])
+            self.assertIn("passed Rust compilation only", stdout.getvalue())
+            bundle = Path(directory) / "atomic_work_index"
+            self.assertEqual((bundle / "atomic_work_index.rs").read_text(), source)
+            self.assertEqual((bundle / "translation-brief.md").read_text(), "Use a scoped worker.\n")
+            self.assertFalse((bundle / "kani-report.log").exists())
+
+            with (
+                patch("sys.argv", argv),
+                patch.object(check.shutil, "which", return_value=None),
+                patch("translator.urlopen", side_effect=AssertionError("unexpected model request")),
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertIn("existing candidate passed Rust compilation only", stdout.getvalue())
+            self.assertEqual(self.kani_sources, [])
+
+    def test_source_only_example_still_rejects_unsafe_rust(self):
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "atomic_work_index", "--output-dir", directory, "--attempts", "1"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", "fn main() { unsafe {} }")),
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 1)
+            self.assertIn("unsafe", stderr.getvalue())
+            self.assertFalse((Path(directory) / "atomic_work_index").exists())
+
+    def test_explicit_proof_requirement_rejects_sources_without_harnesses(self):
+        for command, operation in ((agent, "run_batch"), (check, "recheck_example")):
             with self.subTest(command=command.__name__):
                 with (
-                    patch("sys.argv", ["hardening", "range_window", "growing_queue"]),
+                    patch("sys.argv", ["hardening", "--kani", "range_window", "growing_queue"]),
                     patch.object(command, operation) as run_examples,
                     patch("sys.stderr", new_callable=StringIO) as stderr,
                     self.assertRaises(SystemExit) as error,
                 ):
                     command.main()
                 self.assertEqual(error.exception.code, 2)
-                self.assertIn("unknown example names: growing_queue", stderr.getvalue())
-                self.assertIn("Examples with Kani proofs: range_window", stderr.getvalue())
+                self.assertIn("no Kani proof harness for growing_queue", stderr.getvalue())
                 run_examples.assert_not_called()

@@ -42,11 +42,29 @@ cc -std=c11 -Wall -Wextra -Werror -pthread \
 printf '6\n' | ./producer_consumer
 ```
 
+## Translate an example
+
+With Ollama running and `rustc` available, select an example by directory name.
+
+```sh
+./translate.sh atomic_work_index
+```
+
+Pass multiple names to select a subset or omit the name to run all examples.
+The script defaults to Ornith for the brief and Qwen 3.8 for the Rust.
+Override them with `--planner-model` and `--model`.
+
+The agent compiles each Rust translation with unsafe code forbidden and saves
+the source and `translation-brief.md` under
+`examples/C_source_files/generated-kani/<example>/` by default. A candidate
+without a proof harness gets a compilation-only result. Run the same command
+again to recheck an existing candidate locally. Use `--output-dir` to select
+another location.
+
 ## Static verification with Kani
 
-The hardening runner selects examples with Kani proof harnesses.
-`range_window` currently has a harness. Install Kani on the machine running
-the translation agent.
+Examples with proof harnesses also run Kani. `range_window` currently has a
+harness. Install Kani on the machine running the translation agent.
 
 ```sh
 cargo install --locked kani-verifier --version 0.68.0
@@ -57,15 +75,13 @@ With Ollama running, generate a candidate with the function signature in
 [the contract](range_window/contract.md).
 
 ```sh
-./translate.sh range_window
+./translate.sh --kani range_window
 ```
 
-The shortcut defaults to Ornith for the brief and Qwen 3.8 for the Rust.
-Override them with `--planner-model` and `--model`. Omit the example name to
-run every example with a proof harness.
+Pass `--kani` to require a proof harness for every named example. Run
+`./translate.sh --kani` to select all examples with proof harnesses.
 
-The agent forbids unsafe code when compiling the standalone Rust and runs
-the repository's [proof harness](range_window/proof.rs) against its
+The repository's [proof harness](range_window/proof.rs) checks the translated
 `sample_window` function.
 Kani checks the returned slice, rejection of invalid ranges, and arithmetic
 and bounds safety for every pair of signed 64-bit `start` and `count` values.
@@ -73,12 +89,10 @@ The harness checks loop unwinding up to its configured bound. A failed proof
 can supply counterexamples for translation repair. This proof covers range
 selection logic.
 
-After a successful proof, the agent saves the Rust source,
-`translation-brief.md`, and `kani-report.log` under
-`examples/C_source_files/generated-kani/<example>/` by default. The report
-includes each check's status and Kani's final verdict.
+After a successful proof, the agent saves `kani-report.log` beside the Rust
+source and brief. The report includes each check's status and Kani's final
+verdict.
 
-When the selected translation already exists, rerun `./translate.sh range_window`
-to recheck it and refresh `kani-report.log` without Ollama. Pass `--output-dir`
-if you saved the translation elsewhere. A failed recheck also saves its report,
-including any counterexamples Kani produces, and exits with a nonzero status.
+Rechecking a saved translation refreshes `kani-report.log`. A failed recheck
+also saves its report, including any counterexamples Kani produces, and
+exits with a nonzero status.

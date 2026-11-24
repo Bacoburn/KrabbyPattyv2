@@ -1,16 +1,16 @@
 # KrabbyPattyv2
 
-KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its hardening workflow uses two model stages and Kani to verify the generated Rust against a proof harness.
+KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its hardening workflow uses two model stages, checks that the generated Rust compiles as safe Rust, and runs Kani when an example has a proof harness.
 
 ## Run a hardening example
 
-With Ollama and Kani installed, run the [hardening workflow](examples/C_source_files/README.md) on `range_window`.
+With Ollama and Rust installed, select an example from the [C corpus](examples/C_source_files/README.md).
 
 ```sh
-./translate.sh range_window
+./translate.sh atomic_work_index
 ```
 
-The translation, brief, and proof report are saved under `examples/C_source_files/generated-kani/range_window/`. Run the same command again to recheck the saved translation and refresh the report.
+The translation and brief are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Examples with proof harnesses, such as `range_window`, also require Kani and save a proof report. Run the same command again to recheck a saved translation.
 
 ## Run the standalone translator with your own cases
 

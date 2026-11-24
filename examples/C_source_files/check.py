@@ -16,17 +16,26 @@ KANI_REPORT_NAME = "kani-report.log"
 
 
 def select_examples(names):
-    examples = {path.parent.name: path.parent for path in sorted(ROOT.glob("*/proof.rs"))}
+    examples = {
+        path.stem: path.parent
+        for path in sorted(ROOT.glob("*/*.c"))
+        if path.is_file() and path.stem == path.parent.name
+    }
     if not examples:
-        raise ValueError("no examples have a Kani proof")
+        raise ValueError("no C examples found")
     if not names:
         return list(examples.values())
     requested = list(dict.fromkeys(names))
     unknown = [name for name in requested if name not in examples]
     if unknown:
         raise ValueError(f"unknown example names: {', '.join(unknown)}. "
-                         f"Examples with Kani proofs: {', '.join(examples)}")
+                         f"Available examples: {', '.join(examples)}")
     return [examples[name] for name in requested]
+
+
+def proof_path(example):
+    proof = example / "proof.rs"
+    return proof if proof.is_file() else None
 
 
 class RustCompileError(CandidateError):
@@ -123,9 +132,14 @@ def check_kani(candidate, proof, cwd):
         raise CandidateError(f"Kani exited {result.exit_code}:\n{diagnostics[-4000:]}{stderr[-2000:]}")
 
 
-def recheck_kani(example, candidate, rustc):
+def recheck_example(example, candidate, rustc, proof):
     if not candidate.is_file():
         raise TranslationError(f"missing {candidate}. Generate it with ./translate.sh {example.name}")
+    if proof is None:
+        with tempfile.TemporaryDirectory(prefix="hardening-rust-") as directory:
+            build_rust(candidate, rustc, Path(directory))
+        return
+
     with tempfile.TemporaryDirectory(prefix=".kani-", dir=candidate.parent) as directory:
         cwd = Path(directory)
         report = cwd / KANI_REPORT_NAME
@@ -135,28 +149,40 @@ def recheck_kani(example, candidate, rustc):
             report.write_text(f"Rust compilation failed before Kani ran.\n{error}\n", encoding="utf-8")
             raise
         else:
-            check_kani(candidate, example / "proof.rs", cwd)
+            check_kani(candidate, proof, cwd)
         finally:
             if report.is_file():
                 saved_report = report.replace(candidate.with_name(KANI_REPORT_NAME))
                 print(f"{example.name}: saved {saved_report}.", flush=True)
 
 
-def add_verification_args(parser):
+def add_verification_args(parser, *, require_proof=False):
+    default = "all with Kani proofs" if require_proof else "all"
     parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
-                        help="example directory names (default: all with Kani proofs)")
+                        help=f"example directory names (default: {default})")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
-                        help="directory for verified Rust programs, briefs, and Kani reports")
+                        help="directory for Rust programs, briefs, and Kani reports")
     parser.add_argument("--rustc", default="rustc")
-    # Continue accepting flags from the former corpus and verification selectors.
-    parser.add_argument("--hardening", "--kani", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--hardening", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--kani", action="store_true", help=(
+        argparse.SUPPRESS if require_proof else "require a Kani proof for each named example"
+    ))
 
 
-def verification_examples(parser, args):
+def verification_examples(parser, args, *, require_proof=False):
     try:
         examples = select_examples(args.examples)
-        if not shutil.which("kani"):
-            raise ValueError("Kani is required. Run cargo install --locked kani-verifier and cargo kani setup.")
+        proofs = [example for example in examples if proof_path(example) is not None]
+        if require_proof or args.kani:
+            if args.examples and len(proofs) != len(examples):
+                missing = ", ".join(example.name for example in examples if example not in proofs)
+                raise ValueError(f"no Kani proof harness for {missing}")
+            if not proofs:
+                raise ValueError("no examples have a Kani proof")
+            examples = proofs
+        if proofs and not shutil.which("kani"):
+            raise ValueError("Kani is required for the selected proofs. "
+                             "Run cargo install --locked kani-verifier and cargo kani setup.")
         return examples
     except ValueError as error:
         parser.error(str(error))
@@ -164,16 +190,16 @@ def verification_examples(parser, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    add_verification_args(parser)
+    add_verification_args(parser, require_proof=True)
     args = parser.parse_intermixed_args()
-    examples = verification_examples(parser, args)
+    examples = verification_examples(parser, args, require_proof=True)
 
     passed = 0
     output_dir = args.output_dir.resolve()
     for example in examples:
         candidate = output_dir / example.name / f"{example.name}.rs"
         try:
-            recheck_kani(example, candidate, args.rustc)
+            recheck_example(example, candidate, args.rustc, example / "proof.rs")
         except (OSError, TranslationError, ValueError) as error:
             print(f"{example.name}: {error}", file=sys.stderr)
             continue
