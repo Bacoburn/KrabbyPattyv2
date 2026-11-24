@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import URLError
 
-from examples.hardening import agent, check
+from examples.C_source_files import agent, check
 from translator import Result, run
 
 

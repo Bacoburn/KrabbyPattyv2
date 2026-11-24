@@ -34,13 +34,12 @@ With Ollama running, generate a candidate with the function signature in
 [the contract](range_window/contract.md).
 
 ```sh
-./hardening.sh range_window
+./translate.sh range_window
 ```
 
 The shortcut defaults to Ornith for the brief and Qwen 3.8 for the Rust.
 Override them with `--planner-model` and `--model`. Omit the example name to
-run every example with a proof harness. Existing `./bugfix.sh` commands run
-the same workflow.
+run every example with a proof harness.
 
 The agent forbids unsafe code when compiling the standalone Rust and runs
 the repository's [proof harness](range_window/proof.rs) against its
@@ -53,7 +52,7 @@ selection logic.
 
 After a successful proof, the agent saves the Rust source,
 `translation-brief.md`, and `kani-report.log` under
-`examples/hardening/generated-kani/<example>/` by default. The report
+`examples/C_source_files/generated-kani/<example>/` by default. The report
 includes each check's status and Kani's final verdict.
 
 Recheck a saved candidate and refresh its report without calling the models.

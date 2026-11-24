@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-from examples.hardening.check import (
+from examples.C_source_files.check import (
     KANI_REPORT_NAME, RustCompileError, add_verification_args, build_rust, check_kani,
     recheck_kani, verification_examples,
 )

@@ -2,4 +2,4 @@
 set -e
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-exec python3 -m examples.hardening.check "$@"
+exec python3 -m examples.C_source_files.check "$@"

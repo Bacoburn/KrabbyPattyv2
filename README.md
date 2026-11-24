@@ -4,14 +4,14 @@ KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its 
 
 ## Run a hardening example
 
-With Ollama and Kani installed, run the [hardening workflow](examples/hardening/README.md) on `range_window`.
+With Ollama and Kani installed, run the [hardening workflow](examples/C_source_files/README.md) on `range_window`.
 
 ```sh
-./hardening.sh range_window
+./translate.sh range_window
 ./kani-report.sh range_window
 ```
 
-The translation, brief, and proof report are saved under `examples/hardening/generated-kani/range_window/`.
+The translation, brief, and proof report are saved under `examples/C_source_files/generated-kani/range_window/`.
 
 ## Run the standalone translator with your own cases
 

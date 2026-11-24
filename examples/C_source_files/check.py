@@ -125,7 +125,7 @@ def check_kani(candidate, proof, cwd):
 
 def recheck_kani(example, candidate, rustc):
     if not candidate.is_file():
-        raise TranslationError(f"missing {candidate}. Generate it with ./hardening.sh {example.name}")
+        raise TranslationError(f"missing {candidate}. Generate it with ./translate.sh {example.name}")
     with tempfile.TemporaryDirectory(prefix=".kani-", dir=candidate.parent) as directory:
         cwd = Path(directory)
         report = cwd / KANI_REPORT_NAME
