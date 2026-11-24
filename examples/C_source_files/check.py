@@ -122,14 +122,18 @@ def check_kani(candidate, proof, cwd):
             )
         except TranslationError as error:
             report.write_text(f"Kani: {error}\n", encoding="utf-8")
-            raise TranslationError(f"Kani: {error}") from error
+            raise CandidateError(f"Kani: {error}") from error
     report.write_bytes(result.stdout + result.stderr)
-    if result.exit_code:
-        stdout = result.stdout.decode(errors="replace")
-        stderr = result.stderr.decode(errors="replace")
-        _, heading, summary = stdout.rpartition("\nSUMMARY:")
-        diagnostics = heading + summary if heading else stdout
-        raise CandidateError(f"Kani exited {result.exit_code}:\n{diagnostics[-4000:]}{stderr[-2000:]}")
+    if result.exit_code == 0 and b"VERIFICATION:- SUCCESSFUL" in result.stdout.splitlines():
+        return
+
+    failure = (f"Kani exited with status {result.exit_code}." if result.exit_code
+               else "Kani finished without a successful proof verdict.")
+    stdout = result.stdout.decode(errors="replace")
+    stderr = result.stderr.decode(errors="replace")
+    _, heading, summary = stdout.rpartition("\nSUMMARY:")
+    diagnostics = heading + summary if heading else stdout
+    raise CandidateError(f"{failure}\n{diagnostics[-4000:]}{stderr[-2000:]}")
 
 
 def recheck_example(example, candidate, rustc, proof):

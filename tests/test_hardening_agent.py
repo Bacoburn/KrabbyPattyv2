@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 from examples.C_source_files import agent, check
-from translator import Result, run
+from translator import Result, TranslationError, run
 
 
 WINDOW = """pub fn sample_window(start: i64, count: i64) -> Option<&'static [i32]> {
@@ -44,7 +44,10 @@ class HardeningAgentTest(unittest.TestCase):
         if command[0] != "env":
             return run(command, cwd, **kwargs)
         self.kani_sources.append((cwd / "candidate.rs").read_text())
-        return self.kani_results.pop(0)
+        result = self.kani_results.pop(0)
+        if isinstance(result, TranslationError):
+            raise result
+        return result
 
     def test_translation_timeout_reuses_brief_and_repairs_on_fallback(self):
         brief, wrong, fixed = model_replies("Use checked slice bounds.", "fn main() {}", WINDOW)
@@ -96,19 +99,45 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertEqual(candidate.read_text(), self.kani_sources[0])
             self.assertIn("use std::io::BufRead;", candidate.read_text())
 
-    def test_failed_proof_leaves_no_translation_bundle(self):
-        self.kani_results = [FAILED]
+    def test_proof_failures_exhaust_attempts_without_saving_a_bundle(self):
+        self.kani_results = [FAILED, FAILED]
         with tempfile.TemporaryDirectory() as directory:
-            argv = ["agent", "range_window", "--output-dir", directory, "--attempts", "1"]
+            argv = ["agent", "range_window", "--output-dir", directory, "--attempts", "2"]
             with (
                 patch("sys.argv", argv),
-                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW)),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW, WINDOW)) as send,
                 patch("sys.stdout", new_callable=StringIO),
                 patch("sys.stderr", new_callable=StringIO) as stderr,
             ):
                 self.assertEqual(agent.main(), 1)
+            self.assertEqual(send.call_count, 3)
+            self.assertEqual(self.kani_sources, [WINDOW, WINDOW])
+            self.assertIn("attempt 1/2 failed. Requesting a repair.", stderr.getvalue())
+            self.assertIn("attempt 2/2 failed. Translation attempts exhausted.", stderr.getvalue())
             self.assertIn("window differs from specification", stderr.getvalue())
             self.assertFalse((Path(directory) / "range_window").exists())
+
+    def test_kani_timeout_and_missing_success_verdict_consume_attempts(self):
+        self.kani_results = [
+            TranslationError("timed out after 120s"),
+            Result(0, b"No proof harnesses found.\n", b""),
+            PASSED,
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "--kani", "range_window", "--output-dir", directory, "--attempts", "3"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW, WINDOW, WINDOW)) as send,
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertEqual(self.kani_sources, [WINDOW, WINDOW, WINDOW])
+            requests = [json.loads(call.args[0].data) for call in send.call_args_list]
+            self.assertIn("Kani: timed out after 120s", requests[2]["messages"][-1]["content"])
+            self.assertIn("Kani finished without a successful proof verdict", requests[3]["messages"][-1]["content"])
+            report = Path(directory) / "range_window" / "kani-report.log"
+            self.assertEqual(report.read_bytes(), PASSED.stdout)
 
     def test_recheck_updates_existing_reports(self):
         self.kani_results = [PASSED]

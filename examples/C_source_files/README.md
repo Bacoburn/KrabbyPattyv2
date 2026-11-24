@@ -86,6 +86,11 @@ With Ollama running, generate a candidate with the function signature in
 Pass `--kani` to require a proof harness for every named example. Run
 `./translate.sh --kani` to select all examples with proof harnesses.
 
+A failed proof, a Kani timeout, or a run with no proof verdict uses one
+translation attempt. The agent sends the diagnostics to the model for repair
+while attempts remain. Set the budget with `--attempts` (default three).
+Exhausting it exits with an error.
+
 The repository's [proof harness](range_window/proof.rs) checks the translated
 `sample_window` function.
 Kani checks the returned slice, rejection of invalid ranges, and arithmetic

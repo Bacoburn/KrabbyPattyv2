@@ -104,9 +104,10 @@ def translate(planned, args, cwd):
             if planned.proof is not None:
                 check_kani(candidate, planned.proof, cwd)
         except CandidateError as error:
+            failure = f"attempt {attempt}/{args.attempts} failed"
             if attempt == args.attempts:
-                raise
-            print(f"{planned.name}: requesting a repair.\n{error}", file=sys.stderr)
+                raise CandidateError(f"{failure}. Translation attempts exhausted.\n{error}") from error
+            print(f"{planned.name}: {failure}. Requesting a repair.\n{error}", file=sys.stderr)
             feedback = f"Return the complete corrected Rust program.\n{error}"
             if "error[E0308]" in str(error) and "found `()`" in str(error):
                 feedback += (
@@ -190,7 +191,8 @@ def main():
     parser.add_argument("--model", default="hf.co/ornith-ai/Ornith-1.5-9B-GGUF:Q5_K_M")
     parser.add_argument("--fallback-model", help="use this model after a translator request times out")
     parser.add_argument("--endpoint", default=os.environ.get("TRANSLATOR_ENDPOINT", "http://127.0.0.1:11434/v1"))
-    parser.add_argument("--attempts", type=positive, default=3)
+    parser.add_argument("--attempts", type=positive, default=3,
+                        help="maximum Rust candidates to try per example (default: 3)")
     parser.add_argument("--model-timeout", type=positive, default=600)
     parser.add_argument("--reasoning-effort", choices=("none", "low", "medium", "high"))
     parser.add_argument("--max-tokens", type=positive)
