@@ -44,7 +44,7 @@ printf '6\n' | ./producer_consumer
 
 ## Translate an example
 
-With Ollama running and `rustc` available, select an example by directory name.
+With Ollama running and `rustc` and Kani available, select an example by directory name.
 
 ```sh
 ./translate.sh parallel_sum
@@ -59,18 +59,17 @@ script. For example, `OLLAMA_HOST=127.0.0.1:11435` selects
 `http://127.0.0.1:11435/v1`. `--endpoint` and `TRANSLATOR_ENDPOINT` take
 precedence over `OLLAMA_HOST`.
 
-The agent compiles each Rust translation with unsafe code forbidden and saves
-the source and `translation-brief.md` under
-`examples/C_source_files/generated-kani/<example>/` by default. A candidate
-without a proof harness gets a compilation-only result. Run the same command
+The agent compiles each Rust translation with unsafe code forbidden and runs
+its Kani harness. A passing translation saves the source, brief, and report
+under `examples/C_source_files/generated-kani/<example>/`. Run the same command
 again to recheck an existing candidate locally. Use `--output-dir` to select
 another location.
 
 ## Static verification with Kani
 
-Examples with proof harnesses also run Kani. `range_window` and
-`atomic_work_index` have harnesses. Install Kani on the machine running the
-translation agent.
+Each bundled example has a `contract.md` and `proof.rs`. The contract states
+the Rust interface and what the harness checks. Install Kani on the machine
+running the translation agent.
 
 ```sh
 cargo install --locked kani-verifier --version 0.68.0
@@ -84,8 +83,7 @@ With Ollama running, generate a candidate with the function signature in
 ./translate.sh --kani range_window
 ```
 
-Pass `--kani` to require a proof harness for every named example. Run
-`./translate.sh --kani` to select all examples with proof harnesses.
+Kani runs by default. The `--kani` flag remains accepted in existing commands.
 
 A failed proof, a Kani timeout, or a run with no proof verdict uses one
 translation attempt. The agent sends the diagnostics to the model for repair
@@ -106,8 +104,8 @@ every supported count and reachable counter value for one counter increment,
 the expected index and square, and exhaustion. Its scope is one call at a
 time. Thread scheduling and stdout are outside the proof.
 
-If you already have a compilation-only translation of `atomic_work_index`,
-use a fresh output directory to generate one with the worker interface.
+For a saved translation that predates its contract, use a fresh output
+directory to generate code with the expected interface.
 
 ```sh
 ./translate.sh --kani atomic_work_index \
@@ -121,3 +119,16 @@ verdict.
 Rechecking a saved translation refreshes `kani-report.log`. A failed recheck
 also saves its report, including any counterexamples Kani produces, and
 exits with a nonzero status.
+
+## Add a C example
+
+Put the source at `examples/C_source_files/<name>/<name>.c` and add a comment
+describing its intended behavior. Run `./translate.sh <name>`. If `proof.rs`
+is missing, the planning model drafts any missing `contract.md` and writes a
+harness beside the source before requesting a Rust translation. The harness
+stays fixed across all translation attempts. Supply a `contract.md` yourself
+to control the interface and the behavior the generated harness should check.
+
+Generated drafts are marked in the source files and Kani report. Review the
+draft contract, its assertions, and the proof bounds before relying on the
+result. A passing report establishes the properties expressed in the harness.

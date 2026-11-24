@@ -155,7 +155,7 @@ class HardeningAgentTest(unittest.TestCase):
                 bundle = Path(directory) / name
                 bundle.mkdir()
                 (bundle / f"{name}.rs").write_text(source)
-            argv = ["check", "--output-dir", directory]
+            argv = ["check", *examples, "--output-dir", directory]
             with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO):
                 self.assertEqual(check.main(), 0)
             for name in examples:
@@ -179,37 +179,61 @@ class HardeningAgentTest(unittest.TestCase):
             report = Path(directory) / "atomic_work_index" / "kani-report.log"
             self.assertEqual(report.read_bytes(), PASSED.stdout)
 
-    def test_source_only_example_compiles_and_rechecks_without_kani(self):
-        source = "fn main() { std::thread::spawn(|| {}).join().unwrap(); }\n"
+    def test_all_bundled_c_examples_have_proofs_and_contracts(self):
+        for example in check.select_examples([]):
+            with self.subTest(example=example.name):
+                self.assertTrue((example / "contract.md").is_file())
+                self.assertIsNotNone(check.proof_path(example))
+
+    def test_new_example_drafts_proof_before_translation_and_reuses_it(self):
+        source = "pub fn identity(value: i32) -> i32 { value }\nfn main() {}\n"
+        contract = "Expose pub fn identity(value: i32) -> i32 and return its argument."
+        proof = """#![forbid(unsafe_code)]
+#[path = "candidate.rs"]
+mod candidate;
+#[kani::proof]
+fn verify() {
+    let value: i32 = kani::any();
+    assert_eq!(candidate::identity(value), value);
+}
+"""
+        self.kani_results = [PASSED, PASSED]
         with tempfile.TemporaryDirectory() as directory:
-            argv = ["agent", "parallel_sum", "--output-dir", directory]
+            root = Path(directory)
+            example = root / "identity"
+            example.mkdir()
+            (example / "identity.c").write_text("int identity(int value) { return value; }\n")
+            output = root / "generated"
+            argv = ["agent", "identity", "--kani", "--output-dir", str(output)]
             with (
                 patch("sys.argv", argv),
-                patch.object(check.shutil, "which", return_value=None),
-                patch("translator.urlopen", side_effect=model_replies("Use a scoped worker.", source)) as send,
+                patch.object(check, "ROOT", root),
+                patch("translator.urlopen", side_effect=model_replies(contract, proof, "Use the identity.", source)) as send,
                 patch("sys.stdout", new_callable=StringIO) as stdout,
             ):
                 self.assertEqual(agent.main(), 0)
             requests = [json.loads(call.args[0].data) for call in send.call_args_list]
-            self.assertIn("sum_chunk", requests[0]["messages"][1]["content"])
-            self.assertNotIn("Rust interface for Kani", requests[1]["messages"][1]["content"])
-            self.assertIn("passed Rust compilation only", stdout.getvalue())
-            bundle = Path(directory) / "parallel_sum"
-            self.assertEqual((bundle / "parallel_sum.rs").read_text(), source)
-            self.assertEqual((bundle / "translation-brief.md").read_text(), "Use a scoped worker.\n")
-            self.assertFalse((bundle / "kani-report.log").exists())
+            self.assertEqual(len(requests), 4)
+            self.assertIn("kani::any()", requests[1]["messages"][0]["content"])
+            self.assertIn(contract, requests[3]["messages"][1]["content"])
+            self.assertIn("using model-drafted proof", stdout.getvalue())
+            self.assertIn(contract, (example / "contract.md").read_text())
+            self.assertIn(proof.rstrip(), (example / "proof.rs").read_text())
+            bundle = output / "identity"
+            self.assertEqual((bundle / "identity.rs").read_text(), source)
+            self.assertIn(b"drafted by the planning model", (bundle / "kani-report.log").read_bytes())
 
             with (
                 patch("sys.argv", argv),
-                patch.object(check.shutil, "which", return_value=None),
+                patch.object(check, "ROOT", root),
                 patch("translator.urlopen", side_effect=AssertionError("unexpected model request")),
                 patch("sys.stdout", new_callable=StringIO) as stdout,
             ):
                 self.assertEqual(agent.main(), 0)
-            self.assertIn("existing candidate passed Rust compilation only", stdout.getvalue())
-            self.assertEqual(self.kani_sources, [])
+            self.assertIn("existing candidate passed the Kani proof", stdout.getvalue())
+            self.assertEqual(self.kani_sources, [source, source])
 
-    def test_source_only_example_still_rejects_unsafe_rust(self):
+    def test_translation_with_harness_still_rejects_unsafe_rust(self):
         with tempfile.TemporaryDirectory() as directory:
             argv = ["agent", "parallel_sum", "--output-dir", directory, "--attempts", "1"]
             with (
@@ -222,16 +246,20 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertIn("unsafe", stderr.getvalue())
             self.assertFalse((Path(directory) / "parallel_sum").exists())
 
-    def test_explicit_proof_requirement_rejects_sources_without_harnesses(self):
-        for command, operation in ((agent, "run_batch"), (check, "recheck_example")):
-            with self.subTest(command=command.__name__):
-                with (
-                    patch("sys.argv", ["hardening", "--kani", "range_window", "growing_queue"]),
-                    patch.object(command, operation) as run_examples,
-                    patch("sys.stderr", new_callable=StringIO) as stderr,
-                    self.assertRaises(SystemExit) as error,
-                ):
-                    command.main()
-                self.assertEqual(error.exception.code, 2)
-                self.assertIn("no Kani proof harness for growing_queue", stderr.getvalue())
-                run_examples.assert_not_called()
+    def test_report_only_command_rejects_a_source_without_a_harness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = root / "new_example"
+            example.mkdir()
+            (example / "new_example.c").write_text("int main(void) { return 0; }\n")
+            with (
+                patch("sys.argv", ["check", "new_example"]),
+                patch.object(check, "ROOT", root),
+                patch.object(check, "recheck_example") as recheck,
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+                self.assertRaises(SystemExit) as error,
+            ):
+                check.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("no Kani proof harness for new_example", stderr.getvalue())
+            recheck.assert_not_called()

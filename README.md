@@ -1,6 +1,6 @@
 # KrabbyPattyv2
 
-KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its hardening workflow uses two model stages, checks that the generated Rust compiles as safe Rust, and runs Kani when an example has a proof harness.
+KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its hardening workflow uses two model stages, checks that the generated Rust compiles as safe Rust, and requires a passing Kani proof. For new C examples, it can draft the contract and harness before translation.
 
 ## Run a hardening example
 

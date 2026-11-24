@@ -13,6 +13,7 @@ from translator import CandidateError, TranslationError, run
 ROOT = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = ROOT / "generated-kani"
 KANI_REPORT_NAME = "kani-report.log"
+DRAFT_PROOF_HEADER = "// Drafted by the planning model from the C source and contract.\n"
 
 
 def select_examples(names):
@@ -108,10 +109,13 @@ def build_rust(candidate, rustc, cwd):
 
 def check_kani(candidate, proof, cwd):
     report = cwd / KANI_REPORT_NAME
+    proof_source = proof.read_bytes()
+    provenance = (b"Proof harness drafted by the planning model.\n\n"
+                  if proof_source.startswith(DRAFT_PROOF_HEADER.encode("utf-8")) else b"")
     with tempfile.TemporaryDirectory(prefix="kani-", dir=cwd) as directory:
         workspace = Path(directory)
         shutil.copyfile(candidate, workspace / "candidate.rs")
-        shutil.copyfile(proof, workspace / "proof.rs")
+        (workspace / "proof.rs").write_bytes(proof_source)
         try:
             # Match the edition used to build the standalone translation.
             result = run(
@@ -121,9 +125,9 @@ def check_kani(candidate, proof, cwd):
                 workspace, timeout=120,
             )
         except TranslationError as error:
-            report.write_text(f"Kani: {error}\n", encoding="utf-8")
+            report.write_bytes(provenance + f"Kani: {error}\n".encode("utf-8"))
             raise CandidateError(f"Kani: {error}") from error
-    report.write_bytes(result.stdout + result.stderr)
+    report.write_bytes(provenance + result.stdout + result.stderr)
     if result.exit_code == 0 and b"VERIFICATION:- SUCCESSFUL" in result.stdout.splitlines():
         return
 
@@ -139,11 +143,6 @@ def check_kani(candidate, proof, cwd):
 def recheck_example(example, candidate, rustc, proof):
     if not candidate.is_file():
         raise TranslationError(f"missing {candidate}. Generate it with ./translate.sh {example.name}")
-    if proof is None:
-        with tempfile.TemporaryDirectory(prefix="hardening-rust-") as directory:
-            build_rust(candidate, rustc, Path(directory))
-        return
-
     with tempfile.TemporaryDirectory(prefix=".kani-", dir=candidate.parent) as directory:
         cwd = Path(directory)
         report = cwd / KANI_REPORT_NAME
@@ -168,24 +167,22 @@ def add_verification_args(parser, *, require_proof=False):
                         help="directory for Rust programs, briefs, and Kani reports")
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--hardening", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--kani", action="store_true", help=(
-        argparse.SUPPRESS if require_proof else "require a Kani proof for each named example"
-    ))
+    parser.add_argument("--kani", action="store_true", help=argparse.SUPPRESS)
 
 
 def verification_examples(parser, args, *, require_proof=False):
     try:
         examples = select_examples(args.examples)
-        proofs = [example for example in examples if proof_path(example) is not None]
-        if require_proof or args.kani:
+        if require_proof:
+            proofs = [example for example in examples if proof_path(example) is not None]
             if args.examples and len(proofs) != len(examples):
                 missing = ", ".join(example.name for example in examples if example not in proofs)
                 raise ValueError(f"no Kani proof harness for {missing}")
             if not proofs:
                 raise ValueError("no examples have a Kani proof")
             examples = proofs
-        if proofs and not shutil.which("kani"):
-            raise ValueError("Kani is required for the selected proofs. "
+        if not shutil.which("kani"):
+            raise ValueError("Kani is required. "
                              "Run cargo install --locked kani-verifier and cargo kani setup.")
         return examples
     except ValueError as error:
