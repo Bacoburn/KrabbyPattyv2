@@ -51,7 +51,7 @@ With Ollama running and `rustc` available, select an example by directory name.
 ```
 
 Pass multiple names to select a subset or omit the name to run all examples.
-The script defaults to Ornith for the brief and Qwen 3.8 for the Rust.
+The script defaults to `qwen3.6:35b-a3b` for the brief and `qwen3.8:27b` for the Rust.
 Override them with `--planner-model` and `--model`.
 
 The agent compiles each Rust translation with unsafe code forbidden and saves
