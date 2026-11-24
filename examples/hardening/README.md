@@ -34,13 +34,13 @@ With Ollama running, generate a candidate with the function signature in
 [the contract](range_window/contract.md).
 
 ```sh
-./bugfix.sh range_window
+./hardening.sh range_window
 ```
 
 The shortcut defaults to Ornith for the brief and Qwen 3.8 for the Rust.
 Override them with `--planner-model` and `--model`. Omit the example name to
-run every example with a proof harness. The earlier `--hardening --kani`
-command continues to work.
+run every example with a proof harness. Existing `./bugfix.sh` commands run
+the same workflow.
 
 The agent forbids unsafe code when compiling the standalone Rust and runs
 the repository's [proof harness](range_window/proof.rs) against its
