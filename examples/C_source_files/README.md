@@ -50,7 +50,14 @@ With Ollama running and `rustc` and Kani available, select an example by directo
 ./translate.sh parallel_sum
 ```
 
-Pass multiple names to select a subset or omit the name to run all examples.
+Pass multiple names to run a subset in one batch. Separate them with spaces
+or commas. To run the whole corpus except for specific examples, use `--exclude`.
+
+```sh
+./translate.sh parallel_sum bitmap_flags
+./translate.sh --exclude range_window,atomic_work_index
+```
+
 The script defaults to `qwen3.6:35b-a3b` for the brief and `qwen3.8:27b` for the Rust.
 Override them with `--planner-model` and `--model`.
 

@@ -193,6 +193,32 @@ class HardeningAgentTest(unittest.TestCase):
                 self.assertTrue((example / "contract.md").is_file())
                 self.assertIsNotNone(check.proof_path(example))
 
+    def test_batch_selection_accepts_spaces_commas_and_repeated_exclusions(self):
+        argv = ["agent", "range_window, atomic_work_index", "--exclude", "range_window",
+                "parallel_sum", "atomic_work_index", "--exclude", "bitmap_flags,csv_field_count"]
+        with patch("sys.argv", argv), patch.object(agent, "run_batch", return_value=0) as batch:
+            self.assertEqual(agent.main(), 0)
+        selected = batch.call_args.args[0]
+        self.assertEqual([example.name for example in selected], ["atomic_work_index", "parallel_sum"])
+
+    def test_default_batch_skips_excluded_examples(self):
+        names = {example.name for example in check.select_examples([])}
+        argv = ["agent", "--exclude", "atomic_work_index,range_window"]
+        with patch("sys.argv", argv), patch.object(agent, "run_batch", return_value=0) as batch:
+            self.assertEqual(agent.main(), 0)
+        selected = batch.call_args.args[0]
+        self.assertEqual({example.name for example in selected}, names - {"atomic_work_index", "range_window"})
+
+    def test_batch_selection_rejects_empty_or_unknown_names(self):
+        for names, exclude, message in (
+            (["range_window,"], [], "empty example name"),
+            ([], ["typo"], "unknown example names"),
+            (["range_window"], ["range_window"], "no examples left"),
+        ):
+            with self.subTest(names=names, exclude=exclude):
+                with self.assertRaisesRegex(ValueError, message):
+                    check.select_examples(names, exclude=exclude)
+
     def test_new_example_drafts_proof_before_translation_and_reuses_it(self):
         source = "pub fn identity(value: i32) -> i32 { value }\nfn main() {}\n"
         contract = "Expose pub fn identity(value: i32) -> i32 and return its argument."

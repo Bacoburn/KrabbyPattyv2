@@ -16,7 +16,14 @@ KANI_REPORT_NAME = "kani-report.log"
 DRAFT_PROOF_HEADER = "// Drafted by the planning model from the C source and contract.\n"
 
 
-def select_examples(names):
+def split_example_names(values):
+    names = [name.strip() for value in values for name in value.split(",")]
+    if "" in names:
+        raise ValueError("empty example name in a comma-separated list")
+    return list(dict.fromkeys(names))
+
+
+def select_examples(names, *, exclude=()):
     examples = {
         path.stem: path.parent
         for path in sorted(ROOT.glob("*/*.c"))
@@ -24,14 +31,17 @@ def select_examples(names):
     }
     if not examples:
         raise ValueError("no C examples found")
-    if not names:
-        return list(examples.values())
-    requested = list(dict.fromkeys(names))
-    unknown = [name for name in requested if name not in examples]
+    requested = split_example_names(names)
+    excluded = split_example_names(exclude)
+    unknown = [name for name in dict.fromkeys(requested + excluded) if name not in examples]
     if unknown:
         raise ValueError(f"unknown example names: {', '.join(unknown)}. "
                          f"Available examples: {', '.join(examples)}")
-    return [examples[name] for name in requested]
+    skipped = set(excluded)
+    selected = [examples[name] for name in (requested or examples) if name not in skipped]
+    if not selected:
+        raise ValueError("no examples left after applying --exclude")
+    return selected
 
 
 def proof_path(example):
@@ -162,7 +172,9 @@ def recheck_example(example, candidate, rustc, proof):
 def add_verification_args(parser, *, require_proof=False):
     default = "all with Kani proofs" if require_proof else "all"
     parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
-                        help=f"example directory names (default: {default})")
+                        help=f"space- or comma-separated example names (default: {default})")
+    parser.add_argument("--exclude", action="append", default=[], metavar="EXAMPLE[,EXAMPLE...]",
+                        help="skip examples by name (repeatable)")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help="directory for Rust programs, briefs, and Kani reports")
     parser.add_argument("--rustc", default="rustc")
@@ -172,7 +184,7 @@ def add_verification_args(parser, *, require_proof=False):
 
 def verification_examples(parser, args, *, require_proof=False):
     try:
-        examples = select_examples(args.examples)
+        examples = select_examples(args.examples, exclude=args.exclude)
         if require_proof:
             proofs = [example for example in examples if proof_path(example) is not None]
             if args.examples and len(proofs) != len(examples):
