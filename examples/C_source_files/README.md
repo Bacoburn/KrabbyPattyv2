@@ -1,6 +1,6 @@
 # C-to-Rust hardening examples
 
-Each of these ten standalone C programs illustrates an obligation the C code manages
+Each standalone C program illustrates an obligation the C code manages
 manually, such as preserving ownership across reallocation or tracking which
 bytes were received. The translation brief asks how Rust can enforce more of
 that obligation through its types or standard library while preserving the
@@ -18,6 +18,29 @@ specified behavior.
 | [Tagged reading](tagged_reading/) | Keep the union member consistent with the status tag. | Define an enum whose variants carry their own payloads. |
 | [Typed callback](typed_callback/) | Pair each callback with a compatible raw context. | Carry the configuration in a typed closure or enum variant. |
 | [Locked counter](locked_counter/) | Protect shared writes and keep the mutex alive until both workers join. | Use scoped threads and a `Mutex` guard or an atomic counter. |
+| [Parallel sum](parallel_sum/) | Keep borrowed array halves and per-worker results valid until join. | Use scoped threads with slices and return each subtotal from its worker. |
+| [Atomic work index](atomic_work_index/) | Assign each array slot to exactly one worker and join before reading it. | Use `AtomicUsize` for work claims and collect results through worker returns or a channel. |
+| [Producer and consumer](producer_consumer/) | Maintain a ring buffer and wait on condition variables with the mutex held. | Use a bounded `sync_channel`. |
+| [Remove span](remove_span/) | Validate a byte range and shift the overlapping suffix, including the NUL. | Use a byte vector and remove a checked range with `drain`. |
+| [Bitmap flags](bitmap_flags/) | Bound each ID before shifting a bit into a 64-bit mask. | Validate the ID or use a checked shift before modifying the bitset. |
+| [Byte-order record](byte_order_record/) | Read the entire header and decode fields in the correct byte order. | Use `read_exact`, `u16::from_be_bytes`, and `u32::from_le_bytes`. |
+| [CSV field count](csv_field_count/) | Keep quoting state consistent across commas, doubled quotes, and line endings. | Use a state enum and match on each input byte. |
+| [Run-length encoding](run_length_encode/) | Distinguish EOF from all byte values and keep each run count within 255. | Use a buffered byte reader and track the pending run with `Option`. |
+| [Checked invoice](checked_invoice/) | Validate decimal arguments and guard multiplication before formatting cents. | Parse integers and use `checked_mul`. |
+| [File line statistics](file_line_stats/) | Close the file on every path and distinguish read errors from EOF. | Use an owned `File` and buffered reads returning `Result`. |
+| [Word frequency](word_frequency/) | Bound word storage and keep counts in first-seen order. | Use owned words, a lookup table, and a vector for insertion order. |
+| [Stable scores](stable_scores/) | Compare records without subtraction overflow and preserve tie order. | Use stable sorting by a descending score key. |
+| [Owned playlist](owned_playlist/) | Track and free every initialized string after a partial read or allocation failure. | Use a `Vec<String>` and let ownership handle cleanup. |
+| [Finite mean](finite_mean/) | Detect conversion errors and keep nonfinite values out of the calculation. | Parse with `Result` and check that each value is finite and in range. |
+| [UTF-8 scalar count](utf8_scalar_count/) | Validate continuation bytes and Unicode scalar ranges. | Validate UTF-8 and count `char` values. |
+
+Compile and run an example directly in C from the repository root.
+
+```sh
+cc -std=c11 -Wall -Wextra -Werror -pthread \
+  examples/C_source_files/producer_consumer/producer_consumer.c -o producer_consumer
+printf '6\n' | ./producer_consumer
+```
 
 ## Static verification with Kani
 
