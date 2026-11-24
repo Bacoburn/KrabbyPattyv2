@@ -8,8 +8,8 @@ import sys
 import tempfile
 
 from examples.bugfixes.check import (
-    DEFAULT_OUTPUT_DIR, RustCompileError, build_rust, check_c, check_example, check_rust,
-    select_examples,
+    DEFAULT_OUTPUT_DIR, RustCompileError, add_verification_args, build_rust, check_c,
+    check_example, check_kani, check_rust, recheck_kani, verification_examples,
 )
 from translator import (
     CandidateError, Case, ModelTimeoutError, TranslationError, load_cases, positive, request_completion,
@@ -56,28 +56,37 @@ class PlannedExample:
     brief: str
     repair_cases: tuple[Case, ...]
     held_back_cases: tuple[Case, ...]
+    proof: Path | None = None
+    contract: str = ""
 
 
 def plan(example, args):
-    cases = list(load_cases(example / "cases.json"))
-    if len(cases) < 3:
-        raise TranslationError("need two repair cases and at least one held-back case")
     source_path = example / f"{example.name}.c"
-    with tempfile.TemporaryDirectory(prefix="bugfix-c-") as directory:
-        reproduced = check_c(source_path, cases, args.cc, Path(directory),
-                             hardening=args.hardening)
-    if args.hardening:
-        repair = {0, 1}
-        planner_prompt = HARDENING_PLANNER_PROMPT
-    else:
-        passing = next(index for index in range(len(cases)) if index not in reproduced)
-        repair = {passing, reproduced[0]}
-        planner_prompt = PLANNER_PROMPT
     source = source_path.read_text()
+    planner_prompt = HARDENING_PLANNER_PROMPT if args.hardening else PLANNER_PROMPT
+    planner_input = source
+    cases, repair = [], set()
+    proof, contract = None, ""
+    if args.kani:
+        proof = example / "proof.rs"
+        contract = (example / "contract.md").read_text()
+        planner_input += f"\n\nRust interface for Kani:\n{contract}"
+    else:
+        cases = list(load_cases(example / "cases.json"))
+        if len(cases) < 3:
+            raise TranslationError("need two repair cases and at least one held-back case")
+        with tempfile.TemporaryDirectory(prefix="bugfix-c-") as directory:
+            reproduced = check_c(source_path, cases, args.cc, Path(directory),
+                                 hardening=args.hardening)
+        if args.hardening:
+            repair = {0, 1}
+        else:
+            passing = next(index for index in range(len(cases)) if index not in reproduced)
+            repair = {passing, reproduced[0]}
 
     print(f"{example.name}: requesting a brief from {args.planner_model}.", flush=True)
     brief = request_completion(
-        args, [{"role": "system", "content": planner_prompt}, {"role": "user", "content": source}],
+        args, [{"role": "system", "content": planner_prompt}, {"role": "user", "content": planner_input}],
         model=args.planner_model, reasoning_effort=args.planner_reasoning_effort,
         max_tokens=args.planner_max_tokens,
     )
@@ -85,15 +94,19 @@ def plan(example, args):
         example.name, source, brief,
         tuple(case for index, case in enumerate(cases) if index in repair),
         tuple(case for index, case in enumerate(cases) if index not in repair),
+        proof, contract,
     )
 
 
 def translate(planned, args, cwd):
     prompt = HARDENING_TRANSLATOR_PROMPT if args.hardening else TRANSLATOR_PROMPT
+    user_input = f"Original C:\n{planned.source}\n\nTranslation brief:\n{planned.brief}"
+    if planned.proof is not None:
+        prompt += "\nImplement the required Rust interface. Kani will check it with a separate proof harness."
+        user_input += f"\n\nRust interface for Kani:\n{planned.contract}"
     initial_messages = [
         {"role": "system", "content": prompt},
-        {"role": "user", "content": f"Original C:\n{planned.source}\n\n"
-                                   f"Translation brief:\n{planned.brief}"},
+        {"role": "user", "content": user_input},
     ]
     messages = initial_messages
     model = args.model
@@ -125,7 +138,10 @@ def translate(planned, args, cwd):
                 rust = error.suggested_source
                 candidate.write_text(rust)
                 binary = build_rust(candidate, args.rustc, cwd)
-            check_rust(binary, planned.repair_cases, cwd)
+            if planned.proof is not None:
+                check_kani(candidate, planned.proof, cwd)
+            else:
+                check_rust(binary, planned.repair_cases, cwd)
         except CandidateError as error:
             if attempt == args.attempts:
                 raise
@@ -144,10 +160,11 @@ def translate(planned, args, cwd):
                 {"role": "user", "content": feedback},
             ]
         else:
-            try:
-                check_rust(binary, planned.held_back_cases, cwd)
-            except CandidateError as error:
-                raise CandidateError(f"held-back validation failed: {error}") from error
+            if planned.held_back_cases:
+                try:
+                    check_rust(binary, planned.held_back_cases, cwd)
+                except CandidateError as error:
+                    raise CandidateError(f"held-back validation failed: {error}") from error
             return rust
 
 
@@ -172,9 +189,14 @@ def run_batch(examples, args):
         try:
             if os.path.lexists(destination):
                 candidate = destination / f"{example.name}.rs"
-                total, _ = check_example(example, candidate, args.cc, args.rustc,
-                                         hardening=args.hardening)
-                print(f"{example.name}: existing candidate passed {total} cases.", flush=True)
+                if args.kani:
+                    recheck_kani(example, candidate, args.rustc)
+                    status = "passed the Kani proof"
+                else:
+                    total, _ = check_example(example, candidate, args.cc, args.rustc,
+                                             hardening=args.hardening)
+                    status = f"passed {total} cases"
+                print(f"{example.name}: existing candidate {status}.", flush=True)
                 passed += 1
             else:
                 plans.append(plan(example, args))
@@ -191,10 +213,12 @@ def run_batch(examples, args):
             print(f"{planned.name}: {error}", file=sys.stderr)
             continue
         total = len(planned.repair_cases) + len(planned.held_back_cases)
-        print(f"{planned.name}: passed {total} cases. Saved {destination}.", flush=True)
+        status = "passed the Kani proof" if args.kani else f"passed {total} cases"
+        print(f"{planned.name}: {status}. Saved {destination}.", flush=True)
         passed += 1
     result = "hardened Rust translations" if args.hardening else "Rust fixes"
-    print(f"Verified {passed}/{len(examples)} {result}.")
+    method = " with Kani" if args.kani else ""
+    print(f"Verified {passed}/{len(examples)} {result}{method}.")
     return int(passed != len(examples))
 
 
@@ -219,12 +243,10 @@ def main():
     parser.add_argument("--max-tokens", type=positive)
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
+    add_verification_args(parser)
     args = parser.parse_intermixed_args()
     args.output_dir = args.output_dir.resolve()
-    try:
-        examples = select_examples(args.examples, hardening=args.hardening)
-    except ValueError as error:
-        parser.error(str(error))
+    examples = verification_examples(parser, args)
     try:
         return run_batch(examples, args)
     except KeyboardInterrupt:

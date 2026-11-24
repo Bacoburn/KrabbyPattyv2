@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 
@@ -14,11 +15,12 @@ HARDENING_ROOT = ROOT.parent / "hardening"
 DEFAULT_OUTPUT_DIR = ROOT / "generated"
 
 
-def select_examples(names, *, hardening=False):
+def select_examples(names, *, hardening=False, kani=False):
     root = HARDENING_ROOT if hardening else ROOT
-    examples = {path.parent.name: path.parent for path in sorted(root.glob("*/cases.json"))}
+    check_file = "proof.rs" if kani else "cases.json"
+    examples = {path.parent.name: path.parent for path in sorted(root.glob(f"*/{check_file}"))}
     if not examples:
-        raise ValueError("no examples found")
+        raise ValueError("no examples have a Kani proof" if kani else "no examples found")
     if not names:
         return list(examples.values())
     requested = list(dict.fromkeys(names))
@@ -153,6 +155,51 @@ def check_rust(binary, cases, cwd):
             )
 
 
+def check_kani(candidate, proof, cwd):
+    with tempfile.TemporaryDirectory(prefix="kani-", dir=cwd) as directory:
+        workspace = Path(directory)
+        shutil.copyfile(candidate, workspace / "candidate.rs")
+        shutil.copyfile(proof, workspace / "proof.rs")
+        try:
+            # Match the edition used to build the standalone translation.
+            result = run(
+                ["env", "RUSTFLAGS=--edition=2021", "kani", "proof.rs", "--harness", "verify",
+                 "--exact", "--output-format=terse",
+                 "-Z", "concrete-playback", "--concrete-playback=print"],
+                workspace, timeout=120,
+            )
+        except TranslationError as error:
+            raise TranslationError(f"Kani: {error}") from error
+    if result.exit_code:
+        stdout = result.stdout.decode(errors="replace")
+        stderr = result.stderr.decode(errors="replace")
+        raise CandidateError(f"Kani exited {result.exit_code}:\n{stdout[-4000:]}{stderr[-2000:]}")
+
+
+def recheck_kani(example, candidate, rustc):
+    if not candidate.is_file():
+        raise TranslationError(f"missing {candidate}; generate it with examples.bugfixes.agent --kani")
+    with tempfile.TemporaryDirectory(prefix="krabbypatty-proof-") as directory:
+        cwd = Path(directory)
+        build_rust(candidate, rustc, cwd)
+        check_kani(candidate, example / "proof.rs", cwd)
+
+
+def add_verification_args(parser):
+    parser.add_argument("--kani", action="store_true",
+                        help="verify examples with Kani proof harnesses instead of running cases")
+
+
+def verification_examples(parser, args):
+    try:
+        examples = select_examples(args.examples, hardening=args.hardening, kani=args.kani)
+        if args.kani and not shutil.which("kani"):
+            raise ValueError("Kani is required. Run cargo install --locked kani-verifier and cargo kani setup.")
+        return examples
+    except ValueError as error:
+        parser.error(str(error))
+
+
 def check_example(example, candidate, cc, rustc, *, hardening=False):
     if not candidate.is_file():
         raise TranslationError(f"missing {candidate}; generate it with examples.bugfixes.agent")
@@ -175,16 +222,19 @@ def main():
                         help="directory of generated examples")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
+    add_verification_args(parser)
     args = parser.parse_intermixed_args()
-    try:
-        examples = select_examples(args.examples, hardening=args.hardening)
-    except ValueError as error:
-        parser.error(str(error))
+    examples = verification_examples(parser, args)
 
     count = passed = 0
     for example in examples:
         candidate = args.output_dir.resolve() / example.name / f"{example.name}.rs"
         try:
+            if args.kani:
+                recheck_kani(example, candidate, args.rustc)
+                print(f"{example.name}: Kani proof passed.")
+                count += 1
+                continue
             total, reproduced = check_example(example, candidate, args.cc, args.rustc,
                                               hardening=args.hardening)
         except (OSError, TranslationError, ValueError) as error:
@@ -196,7 +246,8 @@ def main():
             print(f"{example.name}: Rust passed {total} cases. C differed on {reproduced}.")
         count += 1
         passed += total
-    print(f"Verified {count}/{len(examples)} examples on {passed} cases.")
+    method = "with Kani" if args.kani else f"on {passed} cases"
+    print(f"Verified {count}/{len(examples)} examples {method}.")
     return int(count != len(examples))
 
 

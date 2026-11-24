@@ -48,3 +48,38 @@ synchronization choices.
 | [Tagged reading](tagged_reading/) | Keep the union member consistent with the status tag. | Define an enum whose variants carry their own payloads. |
 | [Typed callback](typed_callback/) | Pair each callback with a compatible raw context. | Carry the configuration in a typed closure or enum variant. |
 | [Locked counter](locked_counter/) | Protect shared writes and keep the mutex alive until both workers join. | Use scoped threads and a `Mutex` guard or an atomic counter. |
+
+## Static verification with Kani
+
+`range_window` supports a Kani proof in place of running the JSON cases.
+Install Kani on the machine running the translation agent.
+
+```sh
+cargo install --locked kani-verifier --version 0.68.0
+cargo kani setup
+```
+
+Use a separate output directory to generate a candidate with the function
+signature in [the contract](range_window/contract.md).
+
+```sh
+./bugfix.sh --hardening --kani range_window \
+  --output-dir examples/hardening/generated-kani
+```
+
+The agent compiles the standalone Rust program and runs the repository's
+[proof harness](range_window/proof.rs) against its `sample_window` function.
+Kani checks the returned slice, rejection of invalid ranges, and arithmetic
+and bounds safety for every pair of signed 64-bit `start` and `count` values.
+The harness checks loop unwinding up to its configured bound. A failed proof
+can supply counterexamples for translation repair. The proof covers the
+function, while input parsing, formatting, and process exit behavior remain
+the CLI's responsibility. Run the fixture checker separately to cover those
+behaviors.
+
+Recheck an existing candidate with Kani without calling the models.
+
+```sh
+python3 -m examples.bugfixes.check --hardening --kani range_window \
+  --output-dir examples/hardening/generated-kani
+```
