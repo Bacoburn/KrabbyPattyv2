@@ -51,9 +51,10 @@ def matches(result, expected):
 
 def check_c(source, cases, cc, cwd, *, hardening=False):
     binary = cwd / "c_reference"
+    # Trap on undefined behavior so the build can run without libubsan.
     build(
         [cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-         "-fno-sanitize-recover=undefined", "-pthread", source, "-o", binary],
+         "-fsanitize-undefined-trap-on-error", "-pthread", source, "-o", binary],
         cwd,
     )
     reproduced = []

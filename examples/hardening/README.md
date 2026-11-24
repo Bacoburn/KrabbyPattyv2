@@ -17,8 +17,9 @@ Use `./bugfix.sh --hardening` for all ten. The shortcut uses Ornith for the
 brief and Qwen 3.8 for the Rust. Model flags and `--output-dir` can be
 overridden in the same way as the bug-fix examples.
 
-The agent validates the C baseline with UBSan, requests the brief and
-translation, and forbids unsafe code when compiling the Rust. It uses the
+The agent validates the C baseline with UBSan in trap mode, which catches
+undefined behavior without linking `libubsan`. It then requests the brief and
+translation and forbids unsafe code when compiling the Rust. It uses the
 first two cases for repair feedback and holds the remaining cases back
 until final validation. It saves passing Rust and its brief under
 `examples/bugfixes/generated-ornith-qwen38/<example>/` when using the
