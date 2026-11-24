@@ -77,9 +77,17 @@ function, while input parsing, formatting, and process exit behavior remain
 the CLI's responsibility. Run the fixture checker separately to cover those
 behaviors.
 
-Recheck an existing candidate with Kani without calling the models.
+The agent saves `kani-report.log` beside the Rust source and
+`translation-brief.md` after a successful proof. The report includes each
+check's status and Kani's final verdict.
+
+Recheck a saved candidate and refresh its report without calling the models.
 
 ```sh
-python3 -m examples.bugfixes.check --hardening --kani range_window \
-  --output-dir examples/hardening/generated-kani
+./kani-report.sh range_window
 ```
+
+Omit the example names to recheck all hardening examples with proof harnesses.
+Pass `--output-dir` if the translations were saved elsewhere. The script
+saves the report for a failed recheck too, including any counterexamples Kani
+produces, and returns a nonzero exit status if any selected check fails.

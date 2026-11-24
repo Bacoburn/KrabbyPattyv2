@@ -13,6 +13,7 @@ from translator import CandidateError, TranslationError, load_cases, run
 ROOT = Path(__file__).resolve().parent
 HARDENING_ROOT = ROOT.parent / "hardening"
 DEFAULT_OUTPUT_DIR = ROOT / "generated"
+KANI_REPORT_NAME = "kani-report.log"
 
 
 def select_examples(names, *, hardening=False, kani=False):
@@ -156,6 +157,7 @@ def check_rust(binary, cases, cwd):
 
 
 def check_kani(candidate, proof, cwd):
+    report = cwd / KANI_REPORT_NAME
     with tempfile.TemporaryDirectory(prefix="kani-", dir=cwd) as directory:
         workspace = Path(directory)
         shutil.copyfile(candidate, workspace / "candidate.rs")
@@ -164,25 +166,39 @@ def check_kani(candidate, proof, cwd):
             # Match the edition used to build the standalone translation.
             result = run(
                 ["env", "RUSTFLAGS=--edition=2021", "kani", "proof.rs", "--harness", "verify",
-                 "--exact", "--output-format=terse",
+                 "--exact", "--output-format=regular",
                  "-Z", "concrete-playback", "--concrete-playback=print"],
                 workspace, timeout=120,
             )
         except TranslationError as error:
+            report.write_text(f"Kani: {error}\n", encoding="utf-8")
             raise TranslationError(f"Kani: {error}") from error
+    report.write_bytes(result.stdout + result.stderr)
     if result.exit_code:
         stdout = result.stdout.decode(errors="replace")
         stderr = result.stderr.decode(errors="replace")
-        raise CandidateError(f"Kani exited {result.exit_code}:\n{stdout[-4000:]}{stderr[-2000:]}")
+        _, heading, summary = stdout.rpartition("\nSUMMARY:")
+        diagnostics = heading + summary if heading else stdout
+        raise CandidateError(f"Kani exited {result.exit_code}:\n{diagnostics[-4000:]}{stderr[-2000:]}")
 
 
 def recheck_kani(example, candidate, rustc):
     if not candidate.is_file():
         raise TranslationError(f"missing {candidate}; generate it with examples.bugfixes.agent --kani")
-    with tempfile.TemporaryDirectory(prefix="krabbypatty-proof-") as directory:
+    with tempfile.TemporaryDirectory(prefix=".kani-", dir=candidate.parent) as directory:
         cwd = Path(directory)
-        build_rust(candidate, rustc, cwd)
-        check_kani(candidate, example / "proof.rs", cwd)
+        report = cwd / KANI_REPORT_NAME
+        try:
+            build_rust(candidate, rustc, cwd)
+        except (OSError, TranslationError) as error:
+            report.write_text(f"Rust compilation failed before Kani ran.\n{error}\n", encoding="utf-8")
+            raise
+        else:
+            check_kani(candidate, example / "proof.rs", cwd)
+        finally:
+            if report.is_file():
+                saved_report = report.replace(candidate.with_name(KANI_REPORT_NAME))
+                print(f"{example.name}: saved {saved_report}.", flush=True)
 
 
 def add_verification_args(parser):

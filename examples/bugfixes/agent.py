@@ -4,13 +4,14 @@ import argparse
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 from typing import Optional
 
 from examples.bugfixes.check import (
-    DEFAULT_OUTPUT_DIR, RustCompileError, add_verification_args, build_rust, check_c,
-    check_example, check_kani, check_rust, recheck_kani, verification_examples,
+    DEFAULT_OUTPUT_DIR, KANI_REPORT_NAME, RustCompileError, add_verification_args, build_rust,
+    check_c, check_example, check_kani, check_rust, recheck_kani, verification_examples,
 )
 from translator import (
     CandidateError, Case, ModelTimeoutError, TranslationError, load_cases, positive, request_completion,
@@ -169,15 +170,17 @@ def translate(planned, args, cwd):
             return rust
 
 
-def save(planned, rust, output_dir):
+def save(planned, rust, output_dir, cwd):
     output_dir.mkdir(parents=True, exist_ok=True)
     destination = output_dir / planned.name
-    # Publish the brief and source together after validation.
+    # Publish the verified artifacts together.
     with tempfile.TemporaryDirectory(prefix=f".{planned.name}-", dir=output_dir) as directory:
         bundle = Path(directory) / "verified"
         bundle.mkdir()
         (bundle / f"{planned.name}.rs").write_text(rust)
         (bundle / "translation-brief.md").write_text(planned.brief + "\n")
+        if planned.proof is not None:
+            shutil.copyfile(cwd / KANI_REPORT_NAME, bundle / KANI_REPORT_NAME)
         bundle.rename(destination)
     return destination
 
@@ -208,8 +211,9 @@ def run_batch(examples, args):
     for planned in plans:
         try:
             with tempfile.TemporaryDirectory(prefix="bugfix-rust-") as directory:
-                rust = translate(planned, args, Path(directory))
-            destination = save(planned, rust, args.output_dir)
+                cwd = Path(directory)
+                rust = translate(planned, args, cwd)
+                destination = save(planned, rust, args.output_dir, cwd)
         except (OSError, TranslationError, ValueError) as error:
             print(f"{planned.name}: {error}", file=sys.stderr)
             continue
@@ -229,7 +233,7 @@ def main():
                         help="example directory names (default: all)")
     parser.add_argument("--hardening", action="store_true", help="select the hardening examples")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
-                        help="directory for verified Rust programs and briefs")
+                        help="directory for verified Rust programs, briefs, and Kani reports")
     parser.add_argument("--planner-model", default="qwen2.5-coder:14b")
     parser.add_argument("--planner-reasoning-effort", choices=("none", "low", "medium", "high"),
                         help="reasoning effort for the planner, if supported")
