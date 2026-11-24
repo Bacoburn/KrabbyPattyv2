@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from typing import Optional
 
 from examples.bugfixes.check import (
     DEFAULT_OUTPUT_DIR, RustCompileError, add_verification_args, build_rust, check_c,
@@ -56,7 +57,7 @@ class PlannedExample:
     brief: str
     repair_cases: tuple[Case, ...]
     held_back_cases: tuple[Case, ...]
-    proof: Path | None = None
+    proof: Optional[Path] = None
     contract: str = ""
 
 
