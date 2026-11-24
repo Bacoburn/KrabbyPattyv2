@@ -1,17 +1,28 @@
 # KrabbyPattyv2
 
-An AI-assisted translator for standalone C11 command-line programs that read stdin. The agent generates one Rust 2021 source file using the standard library, then uses compiler diagnostics and explicit-case failures to repair it. A successful candidate must also pass any requested seeded differential tests before the CLI writes the Rust source.
+KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its hardening workflow uses two model stages and Kani to verify the generated Rust against a proof harness.
 
-## Run a translation
+## Run a hardening example
+
+With Ollama and Kani installed, run the [hardening workflow](examples/hardening/README.md) on `range_window`.
+
+```sh
+./bugfix.sh range_window
+./kani-report.sh range_window
+```
+
+The translation, brief, and proof report are saved under `examples/hardening/generated-kani/range_window/`.
+
+## Run the standalone translator with your own cases
 
 Use Linux with Python 3.10+, a C compiler with UBSan support such as GCC, and a recent stable Rust compiler. No Python packages are required.
 
 Start an OpenAI-compatible chat-completions server with the model you want to use. Set `TRANSLATOR_ENDPOINT` to its API base, including `/v1` if required. It defaults to `http://127.0.0.1:11434/v1`. If the provider requires authentication, set `TRANSLATOR_API_KEY` securely in your shell. Use the model ID advertised by your server for the model you called `orithn9B`.
 
 ```sh
-python3 translator.py examples/sum.c \
+python3 translator.py input.c \
   --model '<exact-model-id>' \
-  --cases examples/sum-cases.json --output sum.rs \
+  --cases input-cases.json --output input.rs \
   --fuzz-count 100 --seed 42 \
   --int-range -2147483648 2147483647 \
   --int-range -2147483648 2147483647
@@ -36,20 +47,6 @@ python3 -m unittest discover -v
 ```
 
 The integration suite uses a local stub model server to exercise requests, repairs, and rejection of a candidate that fails seeded testing.
-
-## C-to-Rust bug-fix examples
-
-The [bug-fix examples](examples/bugfixes/) contain standalone C programs and
-expected results. With Ollama running, use the shortcut for an Ornith brief
-and a Qwen 3.8 translation:
-
-```sh
-./bugfix.sh batch_index overlap_copy
-```
-
-Use `./bugfix.sh --hardening` for the ten
-[working C programs](examples/hardening/) that exercise bounds,
-ownership, and synchronization during translation.
 
 ## xv6 x86
 

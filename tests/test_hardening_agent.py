@@ -1,0 +1,137 @@
+from io import BytesIO, StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.error import URLError
+
+from examples.hardening import agent, check
+from translator import Result, run
+
+
+WINDOW = """pub fn sample_window(start: i64, count: i64) -> Option<&'static [i32]> {
+    static SAMPLES: [i32; 6] = [10, 20, 30, 40, 50, 60];
+    let start = usize::try_from(start).ok()?;
+    let count = usize::try_from(count).ok()?;
+    SAMPLES.get(start..start.checked_add(count)?)
+}
+fn main() {}
+"""
+PASSED = Result(0, b"VERIFICATION:- SUCCESSFUL\n", b"")
+FAILED = Result(1, b"SUMMARY:\nFailed Checks: window differs from specification\n", b"")
+
+
+def model_replies(*texts):
+    return [
+        BytesIO(json.dumps({"choices": [{"message": {"content": text}}]}).encode())
+        for text in texts
+    ]
+
+
+class HardeningAgentTest(unittest.TestCase):
+    def setUp(self):
+        self.kani_results = []
+        self.kani_sources = []
+        installed = patch.object(check.shutil, "which", return_value="/usr/bin/kani")
+        tools = patch.object(check, "run", side_effect=self.run_tool)
+        installed.start()
+        tools.start()
+        self.addCleanup(installed.stop)
+        self.addCleanup(tools.stop)
+
+    def run_tool(self, command, cwd, **kwargs):
+        if command[0] != "env":
+            return run(command, cwd, **kwargs)
+        self.kani_sources.append((cwd / "candidate.rs").read_text())
+        return self.kani_results.pop(0)
+
+    def test_translation_timeout_reuses_brief_and_repairs_on_fallback(self):
+        brief, wrong, fixed = model_replies("Use checked slice bounds.", "fn main() {}", WINDOW)
+        self.kani_results = [FAILED, PASSED]
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "--hardening", "--kani", "range_window", "--output-dir", directory,
+                    "--attempts", "2", "--planner-model", "planner", "--model", "primary",
+                    "--fallback-model", "fallback"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=[
+                    brief, URLError(TimeoutError("timed out")), wrong, fixed,
+                ]) as send,
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 0)
+            calls = [json.loads(call.args[0].data) for call in send.call_args_list]
+            self.assertEqual([call["model"] for call in calls],
+                             ["planner", "primary", "fallback", "fallback"])
+            self.assertIn("pub fn sample_window", calls[0]["messages"][1]["content"])
+            self.assertEqual(calls[1]["messages"], calls[2]["messages"])
+            self.assertEqual(calls[2]["messages"], calls[3]["messages"][:2])
+            self.assertIn("window differs from specification", calls[3]["messages"][-1]["content"])
+            self.assertIn("primary timed out. Switching to fallback", stderr.getvalue())
+            self.assertEqual(self.kani_sources, ["fn main() {}\n", WINDOW])
+            bundle = Path(directory) / "range_window"
+            self.assertEqual((bundle / "range_window.rs").read_text(), WINDOW)
+            self.assertEqual((bundle / "translation-brief.md").read_text(), "Use checked slice bounds.\n")
+            self.assertEqual((bundle / "kani-report.log").read_bytes(), PASSED.stdout)
+
+    def test_missing_io_trait_import_is_fixed_before_verification(self):
+        source = WINDOW.replace("fn main() {}", r"""fn main() {
+    let mut bytes = Vec::new();
+    let _ = std::io::stdin().lock().read_until(b'\n', &mut bytes);
+}""")
+        self.kani_results = [PASSED]
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "range_window", "--output-dir", directory, "--attempts", "1"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", source)) as send,
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertEqual(send.call_count, 2)
+            self.assertIn("applying a rustc suggestion", stdout.getvalue())
+            candidate = Path(directory) / "range_window" / "range_window.rs"
+            self.assertEqual(candidate.read_text(), self.kani_sources[0])
+            self.assertIn("use std::io::BufRead;", candidate.read_text())
+
+    def test_failed_proof_leaves_no_translation_bundle(self):
+        self.kani_results = [FAILED]
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "range_window", "--output-dir", directory, "--attempts", "1"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW)),
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 1)
+            self.assertIn("window differs from specification", stderr.getvalue())
+            self.assertFalse((Path(directory) / "range_window").exists())
+
+    def test_recheck_updates_existing_reports(self):
+        self.kani_results = [PASSED]
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory) / "range_window"
+            bundle.mkdir()
+            (bundle / "range_window.rs").write_text(WINDOW)
+            argv = ["check", "--output-dir", directory]
+            with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO):
+                self.assertEqual(check.main(), 0)
+            self.assertEqual((bundle / "kani-report.log").read_bytes(), PASSED.stdout)
+
+    def test_example_without_proof_is_rejected(self):
+        for command, operation in ((agent, "run_batch"), (check, "recheck_kani")):
+            with self.subTest(command=command.__name__):
+                with (
+                    patch("sys.argv", ["hardening", "range_window", "growing_queue"]),
+                    patch.object(command, operation) as run_examples,
+                    patch("sys.stderr", new_callable=StringIO) as stderr,
+                    self.assertRaises(SystemExit) as error,
+                ):
+                    command.main()
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("unknown example names: growing_queue", stderr.getvalue())
+                self.assertIn("Examples with Kani proofs: range_window", stderr.getvalue())
+                run_examples.assert_not_called()

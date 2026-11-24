@@ -1,40 +1,10 @@
 # C-to-Rust hardening examples
 
-These ten standalone C programs already pass their intended normal, boundary,
-and invalid-input cases. Each illustrates an obligation the C code manages
+Each of these ten standalone C programs illustrates an obligation the C code manages
 manually, such as preserving ownership across reallocation or tracking which
 bytes were received. The translation brief asks how Rust can enforce more of
 that obligation through its types or standard library while preserving the
 specified behavior.
-
-Run selected examples from the repository root with Ollama running:
-
-```sh
-./bugfix.sh --hardening range_window growing_queue
-```
-
-Use `./bugfix.sh --hardening` for all ten. The shortcut uses Ornith for the
-brief and Qwen 3.8 for the Rust. Model flags and `--output-dir` can be
-overridden in the same way as the bug-fix examples.
-
-The agent validates the C baseline with UBSan in trap mode, which catches
-undefined behavior without linking `libubsan`. It then requests the brief and
-translation and forbids unsafe code when compiling the Rust. It uses the
-first two cases for repair feedback and holds the remaining cases back
-until final validation. It saves passing Rust and its brief under
-`examples/bugfixes/generated-ornith-qwen38/<example>/` when using the
-shortcut.
-
-To recheck a saved translation without model calls:
-
-```sh
-python3 -m examples.bugfixes.check --hardening range_window \
-  --output-dir examples/bugfixes/generated-ornith-qwen38
-```
-
-The fixtures check observable behavior, including boundary handling. Use
-the saved brief and Rust source to review ownership, representation, and
-synchronization choices.
 
 | Program | Manual C obligation | Safe Rust approach |
 | --- | --- | --- |
@@ -51,35 +21,40 @@ synchronization choices.
 
 ## Static verification with Kani
 
-`range_window` supports a Kani proof in place of running the JSON cases.
-Install Kani on the machine running the translation agent.
+The hardening runner selects examples with Kani proof harnesses.
+`range_window` currently has a harness. Install Kani on the machine running
+the translation agent.
 
 ```sh
 cargo install --locked kani-verifier --version 0.68.0
 cargo kani setup
 ```
 
-Use a separate output directory to generate a candidate with the function
-signature in [the contract](range_window/contract.md).
+With Ollama running, generate a candidate with the function signature in
+[the contract](range_window/contract.md).
 
 ```sh
-./bugfix.sh --hardening --kani range_window \
-  --output-dir examples/hardening/generated-kani
+./bugfix.sh range_window
 ```
 
-The agent compiles the standalone Rust program and runs the repository's
-[proof harness](range_window/proof.rs) against its `sample_window` function.
+The shortcut defaults to Ornith for the brief and Qwen 3.8 for the Rust.
+Override them with `--planner-model` and `--model`. Omit the example name to
+run every example with a proof harness. The earlier `--hardening --kani`
+command continues to work.
+
+The agent forbids unsafe code when compiling the standalone Rust and runs
+the repository's [proof harness](range_window/proof.rs) against its
+`sample_window` function.
 Kani checks the returned slice, rejection of invalid ranges, and arithmetic
 and bounds safety for every pair of signed 64-bit `start` and `count` values.
 The harness checks loop unwinding up to its configured bound. A failed proof
-can supply counterexamples for translation repair. The proof covers the
-function, while input parsing, formatting, and process exit behavior remain
-the CLI's responsibility. Run the fixture checker separately to cover those
-behaviors.
+can supply counterexamples for translation repair. This proof covers range
+selection logic.
 
-The agent saves `kani-report.log` beside the Rust source and
-`translation-brief.md` after a successful proof. The report includes each
-check's status and Kani's final verdict.
+After a successful proof, the agent saves the Rust source,
+`translation-brief.md`, and `kani-report.log` under
+`examples/hardening/generated-kani/<example>/` by default. The report
+includes each check's status and Kani's final verdict.
 
 Recheck a saved candidate and refresh its report without calling the models.
 

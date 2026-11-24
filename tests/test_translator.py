@@ -14,7 +14,20 @@ from translator import TranslationError, fuzz_cases, request_translation
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SUM = """use std::io::{self, Read};
+SUBTRACTION_C = r"""#include <stdio.h>
+
+int main(void) {
+    int left, right;
+    if (scanf("%d %d", &left, &right) != 2) {
+        fputs("expected two integers\n", stderr);
+        return 2;
+    }
+    printf("%lld\n", (long long) left - right);
+    return 0;
+}
+"""
+
+SUBTRACTION_RUST = """use std::io::{self, Read};
 
 fn main() {
     let mut input = String::new();
@@ -23,7 +36,7 @@ fn main() {
     let left = fields.next().and_then(|s| s.parse::<i32>().ok());
     let right = fields.next().and_then(|s| s.parse::<i32>().ok());
     match (left, right) {
-        (Some(left), Some(right)) => println!("{}", i64::from(left) + i64::from(right)),
+        (Some(left), Some(right)) => println!("{}", i64::from(left) - i64::from(right)),
         _ => {
             eprintln!("expected two integers");
             std::process::exit(2);
@@ -64,14 +77,23 @@ class TranslatorTest(unittest.TestCase):
                 pass
 
         with HTTPServer(("127.0.0.1", 0), Handler) as server, tempfile.TemporaryDirectory() as directory:
+            cwd = Path(directory)
+            source, cases, output = cwd / "input.c", cwd / "cases.json", cwd / "output.rs"
+            source.write_text(SUBTRACTION_C)
+            cases.write_text(json.dumps([
+                {"stdin": "4 3\n", "stdout": "1\n"},
+                {"stdin": "-2 -4\n", "stdout": "2\n"},
+                {"stdin": "0 0\n", "stdout": "0\n"},
+                {"stdin": "2147483647 -2147483648\n", "stdout": "4294967295\n"},
+                {"stdin": "", "stdout": "", "stderr": "expected two integers\n", "exit_code": 2},
+            ]))
             serving = threading.Thread(target=server.serve_forever)
             serving.start()
             try:
-                output = Path(directory) / "sum.rs"
                 process = subprocess.run(
                     [
-                        sys.executable, str(ROOT / "translator.py"), str(ROOT / "examples/sum.c"),
-                        "--cases", str(ROOT / "examples/sum-cases.json"), "--output", str(output),
+                        sys.executable, str(ROOT / "translator.py"), str(source),
+                        "--cases", str(cases), "--output", str(output),
                         "--model", "stub-model", "--endpoint", f"http://127.0.0.1:{server.server_port}/v1",
                         *options,
                     ],
@@ -85,13 +107,13 @@ class TranslatorTest(unittest.TestCase):
     def test_agent_repairs_forbidden_unsafe_and_passes_cases(self):
         process, requests, output = self.invoke(
             ["fn main() { unsafe {} }", "fn main() {}",
-             f"Here's the corrected Rust source:\n\n```rust\n{SUM}```\n\nThis handles the empty input case."],
+             f"Here's the corrected Rust source:\n\n```rust\n{SUBTRACTION_RUST}```\n\nThis handles the empty input case."],
             "--fuzz-count", "25", "--seed", "42",
             "--int-range", "-2147483648", "2147483647", "--int-range", "-100", "100",
         )
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertIn("Passed 5 explicit cases and 25 seeded cases", process.stdout)
-        self.assertEqual(output, SUM)
+        self.assertEqual(output, SUBTRACTION_RUST)
         self.assertEqual(len(requests), 3)
         self.assertEqual(requests[0][0], "/v1/chat/completions")
         self.assertEqual(requests[0][1]["model"], "stub-model")
@@ -99,8 +121,10 @@ class TranslatorTest(unittest.TestCase):
         self.assertIn("case 1", requests[2][1]["messages"][-1]["content"])
 
     def test_fuzz_only_mismatch_does_not_write_result(self):
-        broken = SUM.replace("i64::from(left) + i64::from(right)",
-                             "i64::from(left) + i64::from(right) + i64::from(left == 1)")
+        broken = SUBTRACTION_RUST.replace(
+            "i64::from(left) - i64::from(right)",
+            "i64::from(left) - i64::from(right) + i64::from(left == 1)",
+        )
         process, requests, output = self.invoke(
             [broken], "--fuzz-count", "1", "--seed", "17",
             "--int-range", "1", "1", "--int-range", "2", "2",
