@@ -47,7 +47,7 @@ printf '6\n' | ./producer_consumer
 With Ollama running and `rustc` available, select an example by directory name.
 
 ```sh
-./translate.sh atomic_work_index
+./translate.sh parallel_sum
 ```
 
 Pass multiple names to select a subset or omit the name to run all examples.
@@ -68,8 +68,9 @@ another location.
 
 ## Static verification with Kani
 
-Examples with proof harnesses also run Kani. `range_window` currently has a
-harness. Install Kani on the machine running the translation agent.
+Examples with proof harnesses also run Kani. `range_window` and
+`atomic_work_index` have harnesses. Install Kani on the machine running the
+translation agent.
 
 ```sh
 cargo install --locked kani-verifier --version 0.68.0
@@ -98,6 +99,20 @@ and bounds safety for every pair of signed 64-bit `start` and `count` values.
 The harness checks loop unwinding up to its configured bound. A failed proof
 can supply counterexamples for translation repair. This proof covers range
 selection logic.
+
+The [atomic work index harness](atomic_work_index/proof.rs) checks a single
+claim against the [worker contract](atomic_work_index/contract.md). It checks
+every supported count and reachable counter value for one counter increment,
+the expected index and square, and exhaustion. Its scope is one call at a
+time. Thread scheduling and stdout are outside the proof.
+
+If you already have a compilation-only translation of `atomic_work_index`,
+use a fresh output directory to generate one with the worker interface.
+
+```sh
+./translate.sh --kani atomic_work_index \
+  --output-dir examples/C_source_files/generated-kani-atomic
+```
 
 After a successful proof, the agent saves `kani-report.log` beside the Rust
 source and brief. The report includes each check's status and Kani's final

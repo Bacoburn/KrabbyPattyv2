@@ -18,6 +18,14 @@ WINDOW = """pub fn sample_window(start: i64, count: i64) -> Option<&'static [i32
 }
 fn main() {}
 """
+ATOMIC_CLAIM = """use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub fn claim_square(next: &AtomicUsize, count: usize) -> Option<(usize, usize)> {
+    let index = next.fetch_add(1, Ordering::Relaxed);
+    (index < count).then(|| (index, index * index))
+}
+fn main() {}
+"""
 PASSED = Result(0, b"VERIFICATION:- SUCCESSFUL\n", b"")
 FAILED = Result(1, b"SUMMARY:\nFailed Checks: window differs from specification\n", b"")
 
@@ -140,20 +148,41 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertEqual(report.read_bytes(), PASSED.stdout)
 
     def test_recheck_updates_existing_reports(self):
-        self.kani_results = [PASSED]
+        examples = {"atomic_work_index": ATOMIC_CLAIM, "range_window": WINDOW}
+        self.kani_results = [PASSED] * len(examples)
         with tempfile.TemporaryDirectory() as directory:
-            bundle = Path(directory) / "range_window"
-            bundle.mkdir()
-            (bundle / "range_window.rs").write_text(WINDOW)
+            for name, source in examples.items():
+                bundle = Path(directory) / name
+                bundle.mkdir()
+                (bundle / f"{name}.rs").write_text(source)
             argv = ["check", "--output-dir", directory]
             with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO):
                 self.assertEqual(check.main(), 0)
-            self.assertEqual((bundle / "kani-report.log").read_bytes(), PASSED.stdout)
+            for name in examples:
+                report = Path(directory) / name / "kani-report.log"
+                self.assertEqual(report.read_bytes(), PASSED.stdout)
+
+    def test_atomic_work_index_accepts_kani_and_supplies_the_contract(self):
+        self.kani_results = [PASSED]
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "atomic_work_index", "--kani", "--output-dir", directory]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", ATOMIC_CLAIM)) as send,
+                patch("sys.stdout", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+            requests = [json.loads(call.args[0].data) for call in send.call_args_list]
+            for request in requests:
+                self.assertIn("pub fn claim_square", request["messages"][1]["content"])
+            self.assertEqual(self.kani_sources, [ATOMIC_CLAIM])
+            report = Path(directory) / "atomic_work_index" / "kani-report.log"
+            self.assertEqual(report.read_bytes(), PASSED.stdout)
 
     def test_source_only_example_compiles_and_rechecks_without_kani(self):
         source = "fn main() { std::thread::spawn(|| {}).join().unwrap(); }\n"
         with tempfile.TemporaryDirectory() as directory:
-            argv = ["agent", "atomic_work_index", "--output-dir", directory]
+            argv = ["agent", "parallel_sum", "--output-dir", directory]
             with (
                 patch("sys.argv", argv),
                 patch.object(check.shutil, "which", return_value=None),
@@ -162,11 +191,11 @@ class HardeningAgentTest(unittest.TestCase):
             ):
                 self.assertEqual(agent.main(), 0)
             requests = [json.loads(call.args[0].data) for call in send.call_args_list]
-            self.assertIn("atomic_fetch_add_explicit", requests[0]["messages"][1]["content"])
+            self.assertIn("sum_chunk", requests[0]["messages"][1]["content"])
             self.assertNotIn("Rust interface for Kani", requests[1]["messages"][1]["content"])
             self.assertIn("passed Rust compilation only", stdout.getvalue())
-            bundle = Path(directory) / "atomic_work_index"
-            self.assertEqual((bundle / "atomic_work_index.rs").read_text(), source)
+            bundle = Path(directory) / "parallel_sum"
+            self.assertEqual((bundle / "parallel_sum.rs").read_text(), source)
             self.assertEqual((bundle / "translation-brief.md").read_text(), "Use a scoped worker.\n")
             self.assertFalse((bundle / "kani-report.log").exists())
 
@@ -182,7 +211,7 @@ class HardeningAgentTest(unittest.TestCase):
 
     def test_source_only_example_still_rejects_unsafe_rust(self):
         with tempfile.TemporaryDirectory() as directory:
-            argv = ["agent", "atomic_work_index", "--output-dir", directory, "--attempts", "1"]
+            argv = ["agent", "parallel_sum", "--output-dir", directory, "--attempts", "1"]
             with (
                 patch("sys.argv", argv),
                 patch("translator.urlopen", side_effect=model_replies("Plan.", "fn main() { unsafe {} }")),
@@ -191,7 +220,7 @@ class HardeningAgentTest(unittest.TestCase):
             ):
                 self.assertEqual(agent.main(), 1)
             self.assertIn("unsafe", stderr.getvalue())
-            self.assertFalse((Path(directory) / "atomic_work_index").exists())
+            self.assertFalse((Path(directory) / "parallel_sum").exists())
 
     def test_explicit_proof_requirement_rejects_sources_without_harnesses(self):
         for command, operation in ((agent, "run_batch"), (check, "recheck_example")):

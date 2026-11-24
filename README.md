@@ -4,13 +4,13 @@ KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its 
 
 ## Run a hardening example
 
-With Ollama and Rust installed, select an example from the [C corpus](examples/C_source_files/README.md).
+With Ollama, Rust, and Kani installed, translate the atomic worker example from the [C corpus](examples/C_source_files/README.md).
 
 ```sh
-./translate.sh atomic_work_index
+./translate.sh --kani atomic_work_index
 ```
 
-The translation and brief are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Examples with proof harnesses, such as `range_window`, also require Kani and save a proof report. Run the same command again to recheck a saved translation.
+The translation, brief, and Kani report are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Run the same command again to recheck a saved translation.
 
 ## Run the standalone translator with your own cases
 
