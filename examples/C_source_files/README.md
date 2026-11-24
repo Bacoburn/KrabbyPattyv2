@@ -54,6 +54,11 @@ Pass multiple names to select a subset or omit the name to run all examples.
 The script defaults to `qwen3.6:35b-a3b` for the brief and `qwen3.8:27b` for the Rust.
 Override them with `--planner-model` and `--model`.
 
+For Ollama on a custom port, export `OLLAMA_HOST` in the shell running the
+script. For example, `OLLAMA_HOST=127.0.0.1:11435` selects
+`http://127.0.0.1:11435/v1`. `--endpoint` and `TRANSLATOR_ENDPOINT` take
+precedence over `OLLAMA_HOST`.
+
 The agent compiles each Rust translation with unsafe code forbidden and saves
 the source and `translation-brief.md` under
 `examples/C_source_files/generated-kani/<example>/` by default. A candidate
