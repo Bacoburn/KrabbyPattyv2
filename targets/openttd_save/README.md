@@ -25,13 +25,22 @@ of scope for this slice.
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only targets/openttd_save/save_scan.c
 python3 targets/openttd_save/generate_fixtures.py
 python3 targets/openttd_save/prepare_target.py
+python3 targets/openttd_save/run_ghidra_export.py --docker
+python3 targets/openttd_save/verify_proof.py
 python3 targets/openttd_save/evaluate.py --suite dev
 python3 targets/openttd_save/evaluate.py --suite hidden
 ```
 
-`prepare_target.py` writes `build/save_scan_stripped`, `build/save_scan_oracle`
-and `build/target-manifest.json`. The stripped binary is the model-visible
-artifact; the oracle and original source stay evaluation-side.
+`prepare_target.py` writes `build/save_scan_stripped`, `build/save_scan_oracle`,
+`build/save_scan_x86_64` and `build/target-manifest.json`. The stripped binary
+is the model-visible artifact; the oracle and original source stay
+evaluation-side. The x86_64 build exists only for analysis tooling.
+
+Ghidra 12.2 ships no native ARM decompiler on macOS, and its Linux release has
+no ARM decompiler either. Use `--docker` with an x86_64 target and an AMD64
+`eclipse-temurin:25-jdk` container. That path exports decompiled functions to
+`build/ghidra-evidence.txt`. Running without `--docker` on this host analyzes
+the ARM binary but cannot decompile it.
 
 `evaluate.py` writes `results-dev.jsonl` or `results-hidden.jsonl` beside
 itself. It exits nonzero if any fixture receives an unexpected verdict.
@@ -58,7 +67,8 @@ Format facts come from the OpenTTD repository documentation and saveload
 source, not from a running OpenTTD instance. `save_scan.c` is an isolated
 reference modeled on that documented format, so the binary handed to the
 model is this component, not an unmodified OpenTTD binary. That distinction
-must be stated in the report. Kani is not installed locally, so `proof.rs`
-is checked structurally until a verifier run is available. The human-written
+must be stated in the report. Kani 0.68.0 is installed under `~/.cargo/bin` with its toolchain under
+`~/.kani`; `verify_proof.py` writes `build/kani-report.log`. The verified run
+reported `VERIFICATION:- SUCCESSFUL` for the human-written control. The human
 `candidate.rs` proves the harness works; it is not a model reconstruction and
 must not be reported as one.

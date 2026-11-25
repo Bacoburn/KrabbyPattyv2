@@ -30,7 +30,8 @@ public class AnalyzeSaveScan extends GhidraScript {
             if (results.decompileCompleted()) {
                 report.append(results.getDecompiledFunction().getC()).append("\n");
             } else {
-                report.append("decompilation failed\n");
+                report.append("decompilation failed: ")
+                      .append(results.getErrorMessage()).append("\n");
             }
         }
         report.insert(0, "functions: " + count + "\n");

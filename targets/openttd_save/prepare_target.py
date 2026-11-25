@@ -68,6 +68,11 @@ def main():
     build(stripped_command)
     build(oracle_command)
 
+    x86 = output_dir / "save_scan_x86_64"
+    x86_command = [args.cc, "-arch", "x86_64", "-std=c11", "-O2", "-g0",
+                   "-fno-inline", str(SOURCE), "-o", str(x86)]
+    build(x86_command)
+
     strip_tool = shutil.which("strip")
     strip_error = None
     if strip_tool:
@@ -102,6 +107,13 @@ def main():
             "bytes": oracle.stat().st_size,
             "command": oracle_command,
         },
+        "x86_analysis_target": {
+            "path": str(x86.relative_to(output_dir)),
+            "sha256": sha256(x86),
+            "bytes": x86.stat().st_size,
+            "command": x86_command,
+            "note": "used with Ghidra --docker for the prebuilt x86_64 decompiler",
+        },
         "evidence_strings": printable_strings(stripped.read_bytes()),
         "note": ("The stripped target is model-visible. The instrumented "
                  "oracle and this source are evaluation-side only."),
@@ -111,7 +123,7 @@ def main():
                              encoding="utf-8")
 
     print(f"{'artifact':28} {'bytes':>10} sha256")
-    for key in ("stripped_target", "instrumented_oracle"):
+    for key in ("stripped_target", "instrumented_oracle", "x86_analysis_target"):
         item = manifest[key]
         print(f"{Path(item['path']).name:28} {item['bytes']:10d} {item['sha256']}")
     print(f"Manifest: {manifest_path}")
