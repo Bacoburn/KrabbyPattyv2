@@ -1,0 +1,19 @@
+[package]
+name = "translation-concurrency-model"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+loom = ["dep:loom"]
+shuttle = ["dep:shuttle"]
+
+[dependencies]
+loom = { version = "=0.7.2", optional = true }
+shuttle = { version = "=0.9.10", optional = true }
+
+[[test]]
+name = "model"
+path = "model.rs"
+
+[workspace]

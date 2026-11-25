@@ -23,10 +23,11 @@ def split_example_names(values):
     return list(dict.fromkeys(names))
 
 
-def select_examples(names, *, exclude=()):
+def select_examples(names, *, exclude=(), root=None):
+    root = ROOT if root is None else root
     examples = {
         path.stem: path.parent
-        for path in sorted(ROOT.glob("*/*.c"))
+        for path in sorted(root.glob("*/*.c"))
         if path.is_file() and path.stem == path.parent.name
     }
     if not examples:
@@ -169,15 +170,19 @@ def recheck_example(example, candidate, rustc, proof):
                 print(f"{example.name}: saved {saved_report}.", flush=True)
 
 
-def add_verification_args(parser, *, require_proof=False):
-    default = "all with Kani proofs" if require_proof else "all"
+def add_example_args(parser, *, output_dir, default="all"):
     parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
                         help=f"space- or comma-separated example names (default: {default})")
     parser.add_argument("--exclude", action="append", default=[], metavar="EXAMPLE[,EXAMPLE...]",
                         help="skip examples by name (repeatable)")
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
-                        help="directory for Rust programs, briefs, and Kani reports")
+    parser.add_argument("--output-dir", type=Path, default=output_dir,
+                        help="directory for Rust programs, briefs, and verification reports")
     parser.add_argument("--rustc", default="rustc")
+
+
+def add_verification_args(parser, *, require_proof=False):
+    default = "all with Kani proofs" if require_proof else "all"
+    add_example_args(parser, output_dir=DEFAULT_OUTPUT_DIR, default=default)
     parser.add_argument("--hardening", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--kani", action="store_true", help=argparse.SUPPRESS)
 
