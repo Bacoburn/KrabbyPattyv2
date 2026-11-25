@@ -3,8 +3,8 @@
 Purpose: one durable record of the project work in this repository. Read this
 before resuming; verify live git state rather than trusting the table alone.
 
-Last verified: 2026-11-25 by local git read-back, 32/32 unittest run, 9/9 dev
-verdicts and 5/5 hidden verdicts.
+Last verified: 2026-11-25 by local git read-back, 33/33 unittest run, 9/9 dev
+verdicts, 5/5 hidden verdicts, Kani proof success and 11 decompiled functions.
 
 ## Decisions and their evidence
 
@@ -28,6 +28,8 @@ verdicts and 5/5 hidden verdicts.
 | 2026-11-25 | `vansh/pak-reader` | `08b1cc3` | PAK reader target scaffolding | strict C compile, deterministic fixtures | local only |
 | 2026-11-25 | `vansh/openttd-saveload` | `541eaf5` | OpenTTD save-container target, 9 fixtures, bipartite harness, contract, Kani shape | strict C, 9/9 verdicts, 31/31 suite, ad-hoc script | local only |
 | 2026-11-25 | `vansh/openttd-saveload` | `36bfb9d` | Dev/hidden split to 14 fixtures, target preparation script, expanded regression tests | 9/9 dev, 5/5 hidden, 32/32 suite | local only |
+| 2026-11-25 | `vansh/openttd-saveload` | `36b3742` | Kani proof runner and Ghidra evidence export | Kani `VERIFICATION:- SUCCESSFUL`, 33/33 suite | local only |
+| 2026-11-25 | `vansh/openttd-saveload` | `2c1b9d3` | AMD64 container path, x86_64 analysis target, toolchain docs | 11 functions decompiled, 0 failures, 33/33 suite | local only |
 
 ## Current artifacts
 
@@ -56,11 +58,24 @@ Earlier evidence lives outside this repo:
 | `/Users/vansh/.hermes/attachments/Cybersecurity Course Project Plan.pdf` | Broader architecture research |
 | `/Users/vansh/.hermes/attachments/pasted_content_2026-11-25_08-11-13-119_530889.txt` | Pasted Discord conversation with Ron |
 
+## Installed toolchain
+
+| Tool | Version or build | Location |
+| --- | --- | --- |
+| Kani | 0.68.0, nightly-2026-08-21 toolchain | `~/.cargo/bin`, `~/.kani` |
+| JDK | Temurin 25.0.5.1 | `/opt/homebrew/opt/openjdk@25` |
+| Ghidra | 12.2 PUBLIC 2026-10-16 | `/Users/vansh/Development/open/infra/tools/ghidra_12.2_PUBLIC` |
+| Docker image | `eclipse-temurin:25-jdk`, AMD64 | local Docker cache |
+
+Ghidra's release has no ARM decompiler on macOS or Linux. `run_ghidra_export.py
+--docker` therefore analyzes an x86_64 build of the same component in an AMD64
+container and writes `build/ghidra-evidence.txt`.
+
 ## Held work
 
 1. Push `vansh/openttd-saveload` and `vansh/pak-reader` only with explicit approval. No PR has been opened.
-2. Run Kani on a generated candidate. `kani` is not installed locally; `proof.rs` has only been checked structurally.
-3. Run the binary-first analysis step: load `build/save_scan_stripped` into Ghidra or REA and save decompiled evidence for the model-visible workspace.
+2. Run Kani on each generated candidate. The control proof passes; model outputs still need their own runs.
+3. Feed `build/ghidra-evidence.txt` into the model-visible workspace for an actual reconstruction run. The export itself is done.
 4. Run paired A/B model experiments with frozen dev and hidden suites, retained failures, model versions, tool calls and cost records.
 5. Interpret MAP chunk tile data if the scope extends beyond the container front end.
 6. State in the report that `save_scan.c` is an isolated component modeled on the documented OpenTTD format, not an unmodified OpenTTD binary.
