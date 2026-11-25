@@ -1,0 +1,73 @@
+# CS 487 final project work log
+
+Purpose: one durable record of the project work in this repository. Read this
+before resuming; verify live git state rather than trusting the table alone.
+
+Last verified: 2026-11-25 by local git read-back, 32/32 unittest run, 9/9 dev
+verdicts and 5/5 hidden verdicts.
+
+## Decisions and their evidence
+
+| Decision | Evidence | Outcome |
+| --- | --- | --- |
+| Keep one bounded archive/container reader as the core | Submitted proposal and both research PDFs | One Rust reconstruction, differential testing, malformed-input analysis |
+| Use OpenTTD save and map loading | Pasted Discord conversation with Ron: save and map loading assigned to Vansh, basic binaries to Ron | OpenTTD save-container slice is the active target |
+| Start with the save-container and chunk-directory front end | OpenTTD `docs/savegame_format.md` and `src/saveload/saveload.cpp` | MAP tile interpretation and save-game state loading deferred |
+| Treat C undefined behavior as non-goal behavior | Both research PDFs | Bipartite verdicts in `evaluate.py`; Rust rejection of a C-faulting input is `security_win` |
+| Keep a Quake PAK fallback | Research plan recommended PAK first | `vansh/pak-reader` branch, not pushed |
+| Keep the human-written Rust control separate | Contract and README | `candidate.rs` proves the harness only; it is never a model result |
+
+## Commit record
+
+| Date | Branch | Commit | Work | Verification | Remote |
+| --- | --- | --- | --- | --- | --- |
+| 2026-10-08 | artifact only | n/a | One-page proposal PDF and LaTeX | 13 content checks passed | submitted by user |
+| 2026-11-24 | `vansh/contributions` | `f856b82` | `checked_product` C-to-Rust hardening example | strict C compile, 8 boundary cases, suite green | pushed |
+| 2026-11-25 | `vansh/contributions` | `4e0fa1c` | `checked_divide` example with Kani proof shape | strict C, 9 cases, Rust semantics matched C | pushed |
+| 2026-11-25 | `vansh/contributions` | `be9262c` | Corpus structure regression test | 28/28 suite, ad-hoc positive and negative controls | pushed, remote HEAD verified |
+| 2026-11-25 | `vansh/pak-reader` | `08b1cc3` | PAK reader target scaffolding | strict C compile, deterministic fixtures | local only |
+| 2026-11-25 | `vansh/openttd-saveload` | `541eaf5` | OpenTTD save-container target, 9 fixtures, bipartite harness, contract, Kani shape | strict C, 9/9 verdicts, 31/31 suite, ad-hoc script | local only |
+| 2026-11-25 | `vansh/openttd-saveload` | `36bfb9d` | Dev/hidden split to 14 fixtures, target preparation script, expanded regression tests | 9/9 dev, 5/5 hidden, 32/32 suite | local only |
+
+## Current artifacts
+
+All paths are absolute under `/Users/vansh/Development/open/projects/krabbypattyv2`.
+
+| Path | Role |
+| --- | --- |
+| `targets/openttd_save/save_scan.c` | Isolated C save-container reference |
+| `targets/openttd_save/generate_fixtures.py` | 9 dev and 5 hidden fixtures |
+| `targets/openttd_save/evaluate.py` | Bipartite harness, `--suite dev|hidden|all` |
+| `targets/openttd_save/prepare_target.py` | Stripped target, sanitized oracle, hash manifest |
+| `targets/openttd_save/candidate.rs` | Human-written safe Rust control |
+| `targets/openttd_save/contract.md` | Reconstruction interface and policy |
+| `targets/openttd_save/proof.rs` | Kani proof shape |
+| `targets/openttd_save/README.md` | Scope, verdicts, evidence limits |
+| `tests/test_openttd_target.py` | Target regression tests |
+| `targets/openttd_save/build/` | Generated binaries and manifest, gitignored |
+| `targets/openttd_save/results-*.jsonl` | Generated verdict receipts, gitignored |
+
+Earlier evidence lives outside this repo:
+
+| Path | Role |
+| --- | --- |
+| `/Users/vansh/Development/_hermes-artifacts/2026-10-08-cs487-project-proposal/` | Submitted proposal, notes, verification receipt |
+| `/Users/vansh/.hermes/attachments/CS 487 Final Project — Research Direction and Execution Plan.pdf` | Nov 4 research plan |
+| `/Users/vansh/.hermes/attachments/Cybersecurity Course Project Plan.pdf` | Broader architecture research |
+| `/Users/vansh/.hermes/attachments/pasted_content_2026-11-25_08-11-13-119_530889.txt` | Pasted Discord conversation with Ron |
+
+## Held work
+
+1. Push `vansh/openttd-saveload` and `vansh/pak-reader` only with explicit approval. No PR has been opened.
+2. Run Kani on a generated candidate. `kani` is not installed locally; `proof.rs` has only been checked structurally.
+3. Run the binary-first analysis step: load `build/save_scan_stripped` into Ghidra or REA and save decompiled evidence for the model-visible workspace.
+4. Run paired A/B model experiments with frozen dev and hidden suites, retained failures, model versions, tool calls and cost records.
+5. Interpret MAP chunk tile data if the scope extends beyond the container front end.
+6. State in the report that `save_scan.c` is an isolated component modeled on the documented OpenTTD format, not an unmodified OpenTTD binary.
+
+## Evidence boundaries
+
+- `candidate.rs` is a human-written control. Passing it proves the harness works, not that a model reconstructed anything.
+- Generated binary hashes in `target-manifest.json` are per-build and can change with the output path.
+- Discord DMs were not directly readable through the managed bot. The pasted conversation is the source for the OpenTTD decision.
+- The PAK branch is an alternative, not the active target.
