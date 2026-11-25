@@ -1,4 +1,9 @@
-"""Deterministic OpenTTD save-container fixtures."""
+"""Deterministic OpenTTD save-container fixtures.
+
+Dev fixtures are visible to the reconstruction model. Hidden fixtures are
+scored only after the candidate is frozen; using them for repair turns them
+into dev data and requires a fresh held-out set.
+"""
 
 import struct
 
@@ -38,39 +43,69 @@ def table_chunk(tag, fields, record_sizes):
 TERMINATOR = bytes(4)
 
 
-def build_fixtures():
-    """Return (name, bytes, expected_verdict) triples."""
+def build_fixtures(suite=None):
+    """Return (name, bytes, expected_verdict, suite) tuples.
+
+    The optional suite value is "dev" or "hidden". With no value, both suites
+    are returned for inventory and regression purposes.
+    """
     fixtures = []
 
     fixtures.append(("valid_empty", container(blob=TERMINATOR),
-                     "true_equivalence"))
+                     "true_equivalence", "dev"))
 
     blob = riff_chunk(b"MAP ", b"\xde\xad\xbe\xef") + TERMINATOR
-    fixtures.append(("valid_riff", container(blob=blob), "true_equivalence"))
+    fixtures.append(("valid_riff", container(blob=blob), "true_equivalence", "dev"))
 
     blob = table_chunk(b"PLYR", [(b"foo", 0x02)], [3]) + TERMINATOR
-    fixtures.append(("valid_table", container(blob=blob), "true_equivalence"))
+    fixtures.append(("valid_table", container(blob=blob), "true_equivalence", "dev"))
 
     fixtures.append(("bad_tag", container(tag=b"NOPE", blob=TERMINATOR),
-                     "true_equivalence"))
+                     "true_equivalence", "dev"))
     fixtures.append(("compressed_out_of_scope", container(tag=b"OTTZ", blob=b""),
-                     "true_equivalence"))
-    fixtures.append(("truncated_header", b"OTT", "true_equivalence"))
+                     "true_equivalence", "dev"))
+    fixtures.append(("truncated_header", b"OTT", "true_equivalence", "dev"))
 
     blob = b"MAP " + bytes([0x00, 0x00, 0x64]) + b"\x00" * 4
     fixtures.append(("riff_length_out_of_bounds", container(blob=blob),
-                     "security_win"))
+                     "security_win", "dev"))
 
     bad_header = b"PLYR" + bytes([0x03]) + gamma(8) + bytes([0x02]) + gamma(60) + b"ab"
     fixtures.append(("table_key_overread", container(blob=bad_header),
-                     "security_win"))
+                     "security_win", "dev"))
 
     fixtures.append(("missing_terminator", container(blob=b"MAP " + bytes([0])),
-                     "security_win"))
+                     "security_win", "dev"))
 
-    return fixtures
+    blob = (riff_chunk(b"MAP ", b"\x01\x02")
+            + table_chunk(b"PLYR", [(b"owner", 0x04)], [2]) + TERMINATOR)
+    fixtures.append(("hidden_multi_chunk", container(blob=blob),
+                     "true_equivalence", "hidden"))
+
+    blob = b"ABCD" + bytes([0x01]) + TERMINATOR
+    fixtures.append(("hidden_unsupported_chunk", container(blob=blob),
+                     "true_equivalence", "hidden"))
+
+    blob = table_chunk(b"PLYR", [(b"k" * 200, 0x02)], [1]) + TERMINATOR
+    fixtures.append(("hidden_multibyte_gamma", container(blob=blob),
+                     "true_equivalence", "hidden"))
+
+    blob = b"DATA" + bytes([0x00, 0x01, 0x00, 0x00])
+    fixtures.append(("hidden_riff_out_of_bounds", container(blob=blob),
+                     "security_win", "hidden"))
+
+    bad_header = (b"PLYR" + bytes([0x03]) + gamma(8) + bytes([0x02])
+                  + gamma(5000) + b"xy")
+    fixtures.append(("hidden_gamma_overread", container(blob=bad_header),
+                     "security_win", "hidden"))
+
+    if suite is None:
+        return fixtures
+    if suite not in ("dev", "hidden"):
+        raise ValueError("suite must be dev or hidden")
+    return [fixture for fixture in fixtures if fixture[3] == suite]
 
 
 if __name__ == "__main__":
-    for name, payload, expected in build_fixtures():
-        print(f"{name}\t{len(payload)} bytes\t{expected}")
+    for name, payload, expected, suite in build_fixtures():
+        print(f"{name}\t{suite}\t{len(payload)} bytes\t{expected}")

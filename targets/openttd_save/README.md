@@ -12,7 +12,8 @@ of scope for this slice.
 | File | Role |
 | --- | --- |
 | `save_scan.c` | Isolated C reference scanner, compiled stripped for binary-first analysis and instrumented for the oracle. |
-| `generate_fixtures.py` | Ten deterministic valid and malformed savegame fixtures. |
+| `prepare_target.py` | Builds the stripped target and instrumented oracle, then records hashes and binary evidence. |
+| `generate_fixtures.py` | 14 deterministic fixtures, split into 9 dev and 5 hidden. |
 | `evaluate.py` | Bipartite differential harness with binary stdin and JSONL results. |
 | `candidate.rs` | Human-written safe Rust control used to prove the harness works, not a model result. |
 | `contract.md` | Interface and acceptance policy handed to the reconstruction model. |
@@ -23,11 +24,20 @@ of scope for this slice.
 ```sh
 cc -std=c11 -Wall -Wextra -Werror -fsyntax-only targets/openttd_save/save_scan.c
 python3 targets/openttd_save/generate_fixtures.py
-python3 targets/openttd_save/evaluate.py
+python3 targets/openttd_save/prepare_target.py
+python3 targets/openttd_save/evaluate.py --suite dev
+python3 targets/openttd_save/evaluate.py --suite hidden
 ```
 
-`evaluate.py` writes `results.jsonl` beside itself. It exits nonzero if any
-fixture receives an unexpected verdict.
+`prepare_target.py` writes `build/save_scan_stripped`, `build/save_scan_oracle`
+and `build/target-manifest.json`. The stripped binary is the model-visible
+artifact; the oracle and original source stay evaluation-side.
+
+`evaluate.py` writes `results-dev.jsonl` or `results-hidden.jsonl` beside
+itself. It exits nonzero if any fixture receives an unexpected verdict.
+Development fixtures may be shown to the reconstruction model. Hidden
+fixtures are scored only after the candidate is frozen; using them for repair
+turns them into development data and requires a fresh held-out set.
 
 ## Verdict policy
 
@@ -49,4 +59,6 @@ source, not from a running OpenTTD instance. `save_scan.c` is an isolated
 reference modeled on that documented format, so the binary handed to the
 model is this component, not an unmodified OpenTTD binary. That distinction
 must be stated in the report. Kani is not installed locally, so `proof.rs`
-is checked structurally until a verifier run is available.
+is checked structurally until a verifier run is available. The human-written
+`candidate.rs` proves the harness works; it is not a model reconstruction and
+must not be reported as one.

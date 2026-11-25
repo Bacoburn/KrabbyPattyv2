@@ -16,12 +16,12 @@ HERE = Path(__file__).resolve().parent
 SANITIZER_MARKERS = ("AddressSanitizer", "runtime error:", "AddressSanitizer: ")
 
 
-def load_fixtures(path):
+def load_fixtures(path, suite=None):
     spec = importlib.util.spec_from_file_location("fixtures", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.build_fixtures()
+    return module.build_fixtures(suite)
 
 
 def run(binary, payload, timeout):
@@ -69,13 +69,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=HERE / "candidate.rs")
     parser.add_argument("--fixtures", type=Path, default=HERE / "generate_fixtures.py")
-    parser.add_argument("--output", type=Path, default=HERE / "results.jsonl")
+    parser.add_argument("--suite", choices=("dev", "hidden", "all"), default="dev",
+                        help="dev fixtures are visible; hidden fixtures are scored only")
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--timeout", type=int, default=10)
     args = parser.parse_args()
 
-    fixtures = load_fixtures(args.fixtures.resolve())
+    output = args.output or HERE / f"results-{args.suite}.jsonl"
+    selected = None if args.suite == "all" else args.suite
+    fixtures = load_fixtures(args.fixtures.resolve(), selected)
     rows = []
     with __import__("tempfile").TemporaryDirectory(prefix="kp-bipartite-") as directory:
         cwd = Path(directory)
@@ -83,12 +87,13 @@ def main():
         candidate = cwd / "candidate"
         build(oracle, HERE / "save_scan.c", args.cc, args.rustc, cwd)
         build(candidate, args.candidate.resolve(), args.cc, args.rustc, cwd)
-        for name, payload, expected in fixtures:
+        for name, payload, expected, suite in fixtures:
             c_result = run(oracle, payload, args.timeout)
             r_result = run(candidate, payload, args.timeout)
             actual = classify(c_result, r_result)
             rows.append({
                 "fixture": name,
+                "suite": suite,
                 "expected": expected,
                 "actual": actual,
                 "match": expected == actual,
@@ -99,7 +104,7 @@ def main():
                 "r_stdout": r_result["stdout"].decode("utf-8", "replace"),
             })
 
-    with args.output.open("w", encoding="utf-8") as stream:
+    with output.open("w", encoding="utf-8") as stream:
         for row in rows:
             stream.write(json.dumps(row, sort_keys=True) + "\n")
 
@@ -107,7 +112,7 @@ def main():
     for row in rows:
         print(f"{row['fixture']:28} {row['expected']:20} {row['actual']:22} "
               f"{'yes' if row['match'] else 'NO'}")
-    print(f"Results: {args.output}")
+    print(f"Results: {output}")
     return 0 if all(row["match"] for row in rows) else 1
 
 
