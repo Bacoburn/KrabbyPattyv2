@@ -29,8 +29,8 @@ def load_fixture_module(name="fixtures"):
 class OpenTTDTargetTest(unittest.TestCase):
     def test_target_files_are_present(self):
         for name in ("save_scan.c", "generate_fixtures.py", "evaluate.py",
-                     "prepare_target.py", "candidate.rs", "contract.md",
-                     "proof.rs", "README.md"):
+                     "prepare_target.py", "verify_proof.py", "candidate.rs",
+                     "contract.md", "proof.rs", "README.md"):
             with self.subTest(name=name):
                 self.assertTrue((TARGET / name).is_file())
 
@@ -74,3 +74,14 @@ class OpenTTDTargetTest(unittest.TestCase):
                 self.assertEqual(len(manifest[key]["sha256"]), 64)
             self.assertTrue((Path(directory) / "save_scan_stripped").is_file())
             self.assertTrue((Path(directory) / "save_scan_oracle").is_file())
+
+    def test_kani_proof_verifies_control_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="kp-kani-test-") as directory:
+            report = Path(directory) / "kani-report.log"
+            result = subprocess.run(
+                [sys.executable, str(TARGET / "verify_proof.py"),
+                 "--output", str(report)],
+                capture_output=True, text=True, timeout=600)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("VERIFICATION:- SUCCESSFUL", text)
