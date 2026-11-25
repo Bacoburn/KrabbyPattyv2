@@ -34,6 +34,7 @@ specified behavior.
 | [Finite mean](finite_mean/) | Detect conversion errors and keep nonfinite values out of the calculation. | Parse with `Result` and check that each value is finite and in range. |
 | [UTF-8 scalar count](utf8_scalar_count/) | Validate continuation bytes and Unicode scalar ranges. | Validate UTF-8 and count `char` values. |
 | [Checked product](checked_product/) | Guard multiplication overflow before computing it. | Use checked multiplication and return `None` when the product does not fit. |
+| [Checked divide](checked_divide/) | Reject a zero divisor and `INT_MIN / -1` before dividing. | Use checked division and remainder and return `None` when either traps. |
 
 Compile and run an example directly in C from the repository root.
 
