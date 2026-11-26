@@ -30,6 +30,8 @@ verdicts, 5/5 hidden verdicts, Kani proof success and 11 decompiled functions.
 | 2026-11-25 | `vansh/openttd-saveload` | `36bfb9d` | Dev/hidden split to 14 fixtures, target preparation script, expanded regression tests | 9/9 dev, 5/5 hidden, 32/32 suite | local only |
 | 2026-11-25 | `vansh/openttd-saveload` | `36b3742` | Kani proof runner and Ghidra evidence export | Kani `VERIFICATION:- SUCCESSFUL`, 33/33 suite | local only |
 | 2026-11-25 | `vansh/openttd-saveload` | `2c1b9d3` | AMD64 container path, x86_64 analysis target, toolchain docs | 11 functions decompiled, 0 failures, 33/33 suite | local only |
+| 2026-11-25 | `vansh/openttd-saveload` | `40eee22` | Record installed toolchain and verification evidence | source-of-truth update | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `980cd45` | Paired A/B runner, score-only evaluation, first local oMLX run | A compiled in 2 attempts; hidden: 2 functional bugs, 2 Rust robustness bugs, 1 oracle fault unmatched; B exhausted 4 attempts without compiling; 33/33 suite | local only |
 
 ## Current artifacts
 
@@ -76,7 +78,7 @@ container and writes `build/ghidra-evidence.txt`.
 1. Push `vansh/openttd-saveload` and `vansh/pak-reader` only with explicit approval. No PR has been opened.
 2. Run Kani on each generated candidate. The control proof passes; model outputs still need their own runs.
 3. Feed `build/ghidra-evidence.txt` into the model-visible workspace for an actual reconstruction run. The export itself is done.
-4. Run paired A/B model experiments with frozen dev and hidden suites, retained failures, model versions, tool calls and cost records.
+4. A/B runner and first run are complete. Rerun with a stronger model if approved; `Qwen3.8-Flash-Next-UD-Q2_K_XL` failed to load under the 10.9 GB Metal budget and the fallback `LFM3-1.7B-calibrated-oQ8e` produced no correct hidden verdict.
 5. Interpret MAP chunk tile data if the scope extends beyond the container front end.
 6. State in the report that `save_scan.c` is an isolated component modeled on the documented OpenTTD format, not an unmodified OpenTTD binary.
 
@@ -86,3 +88,6 @@ container and writes `build/ghidra-evidence.txt`.
 - Generated binary hashes in `target-manifest.json` are per-build and can change with the output path.
 - Discord DMs were not directly readable through the managed bot. The pasted conversation is the source for the OpenTTD decision.
 - The PAK branch is an alternative, not the active target.
+
+- The requested model `Qwen3.8-Flash-Next-UD-Q2_K_XL` needs 15.3 GB against a 10.9 GB Metal budget. No replacement model ID was confirmed before the clarification timed out; `LFM3-1.7B-calibrated-oQ8e` was used as a labeled fallback, not as the user's choice.
+- The A/B result is a failed reconstruction run, not evidence that feedback is useless. The model's first attempts spent about 7k reasoning tokens and produced truncated source.
