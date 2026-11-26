@@ -73,9 +73,10 @@ class MultiThreadAgentTest(unittest.TestCase):
             self.assertIn("assertion failed under Loom", calls[2]["messages"][-1]["content"])
             self.assertEqual(calls[3]["messages"][:-1], calls[2]["messages"])
             self.assertIn("counterexample on the third attempt", calls[4]["messages"][-1]["content"])
-            self.assertEqual(calls[5]["messages"][:-1], calls[4]["messages"])
+            self.assertEqual(calls[5]["messages"][:-1], calls[1]["messages"])
+            self.assertNotIn("assistant", [message["role"] for message in calls[5]["messages"]])
             self.assertIn("attempt 2/5 failed. Retrying the model request.\nmodel reply must contain", stderr.getvalue())
-            self.assertIn("attempt 4/5 failed. Retrying the model request.\nmodel reached the token limit", stderr.getvalue())
+            self.assertIn("attempt 4/5 failed. Requesting a fresh translation after truncation.", stderr.getvalue())
             self.assertIn("(5/5)", stdout.getvalue())
             bundle = Path(directory) / "atomic_counter"
             self.assertEqual((bundle / "atomic_counter.rs").read_text(), RUST)
@@ -84,6 +85,24 @@ class MultiThreadAgentTest(unittest.TestCase):
             self.assertIn("== Loom ==\nLoom passed", report)
             self.assertIn("== Shuttle ==\nShuttle passed", report)
             self.assertNotIn("assertion failed", report)
+
+    def test_missing_sync_import_is_fixed_without_requesting_a_repair(self):
+        source = RUST.replace("sync::Arc", "Arc")
+        with TemporaryDirectory() as directory:
+            argv = ["translate-multi", "atomic_counter", "--attempts", "1", "--output-dir", directory]
+            replies = model_replies("Share the atomic counter.", f"```rust\n{source}```")
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=replies) as model,
+                patch.object(agent, "run", return_value=Result(0, b"Loom passed\n", b"")) as cargo,
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertEqual(model.call_count, 2)
+            self.assertEqual(cargo.call_count, 1)
+            self.assertIn("applying a rustc suggestion", stdout.getvalue())
+            saved_rust = (Path(directory) / "atomic_counter" / "atomic_counter.rs").read_text()
+            self.assertEqual(saved_rust.count("use self::sync::Arc;"), 1)
 
     def test_recheck_records_failure_without_requesting_a_translation(self):
         with TemporaryDirectory() as directory:

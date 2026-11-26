@@ -13,7 +13,7 @@ from examples.C_source_files.check import (
     proof_path, recheck_example, verification_examples,
 )
 from translator import (
-    CandidateError, ModelOutputError, ModelTimeoutError, TranslationError, positive,
+    CandidateError, ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError, positive,
     request_completion, request_translation,
 )
 
@@ -196,7 +196,11 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, requ
         except ModelOutputError as error:
             if attempt == args.attempts:
                 raise CandidateError(f"{failure}. Translation attempts exhausted.\n{error}") from error
-            print(f"{planned.name}: {failure}. Retrying the model request.\n{error}", file=sys.stderr)
+            retry = "Retrying the model request."
+            if isinstance(error, ModelTokenLimitError) and messages is not initial_messages:
+                messages = initial_messages
+                retry = "Requesting a fresh translation after truncation."
+            print(f"{planned.name}: {failure}. {retry}\n{error}", file=sys.stderr)
             output_hint = [{"role": "user", "content": (
                 "The last reply contained no usable Rust file. Return a concise, complete "
                 "Rust file in the requested format. Omit explanations and analysis."
@@ -234,7 +238,7 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, requ
                 )
             messages = [
                 *initial_messages,
-                {"role": "assistant", "content": rust},
+                {"role": "assistant", "content": f"```rust\n{rust}```" if require_rust_fence else rust},
                 {"role": "user", "content": f"{feedback}\n\n## Diagnostics\n{error}"},
             ]
         else:

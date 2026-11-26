@@ -73,12 +73,30 @@ def rust_diagnostics(stderr):
 
 
 def suggested_source(candidate, errors):
-    # Apply one self-contained edit. Multipart suggestions need all their
-    # spans, so leave them for the model rather than applying part of one.
+    # The multithreaded candidate is a module in the checker build. Its
+    # local sync import resolves to the selected runtime in either build.
     source = candidate.read_bytes()
+    uses_checker_runtime = b"use crate::runtime::" in source
+    sync_imports = {}
     for diagnostic in errors:
         code = (diagnostic.get("code") or {}).get("code")
         for child in diagnostic.get("children", []):
+            if uses_checker_runtime and code in ("E0412", "E0433"):
+                for span in child["spans"]:
+                    offset = span["byte_start"]
+                    replacement = span.get("suggested_replacement") or ""
+                    if (
+                        span["file_name"] == str(candidate)
+                        and 0 <= offset == span["byte_end"] <= len(source)
+                        and span.get("suggestion_applicability") == "MaybeIncorrect"
+                        and replacement.strip() in (
+                            "use crate::sync::Arc;", "use crate::sync::Mutex;", "use crate::sync::Condvar;",
+                        )
+                    ):
+                        import_line = (replacement.strip().replace("crate::sync", "self::sync", 1) + "\n").encode()
+                        sync_imports.setdefault(offset, set()).add(import_line)
+            # Keep applying ordinary suggestions only when they describe
+            # a single, self-contained edit.
             if len(child["spans"]) != 1:
                 continue
             span = child["spans"][0]
@@ -100,6 +118,10 @@ def suggested_source(candidate, errors):
                 continue
             if 0 <= start <= end <= len(source) and source[start:end] != replacement.encode():
                 return (source[:start] + replacement.encode() + source[end:]).decode()
+    if sync_imports:
+        for offset, imports in sorted(sync_imports.items(), reverse=True):
+            source = source[:offset] + b"".join(sorted(imports)) + source[offset:]
+        return source.decode()
     return None
 
 

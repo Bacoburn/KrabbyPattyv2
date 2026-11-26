@@ -31,6 +31,10 @@ class ModelOutputError(TranslationError):
     pass
 
 
+class ModelTokenLimitError(ModelOutputError):
+    pass
+
+
 @dataclass(frozen=True)
 class Result:
     exit_code: int
@@ -152,7 +156,7 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise TranslationError("model response did not contain a chat completion") from error
     if choice.get("finish_reason") == "length":
-        raise ModelOutputError(
+        raise ModelTokenLimitError(
             "model reached the token limit before finishing; increase the token budget "
             "or reduce reasoning effort if your endpoint supports it"
         )
