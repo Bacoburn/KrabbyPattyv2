@@ -75,6 +75,8 @@ def main():
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--timeout", type=int, default=10)
+    parser.add_argument("--score-only", action="store_true",
+                        help="score a model candidate without failing on expected verdicts")
     args = parser.parse_args()
 
     output = args.output or HERE / f"results-{args.suite}.jsonl"
@@ -113,6 +115,8 @@ def main():
         print(f"{row['fixture']:28} {row['expected']:20} {row['actual']:22} "
               f"{'yes' if row['match'] else 'NO'}")
     print(f"Results: {output}")
+    if args.score_only:
+        return 0
     return 0 if all(row["match"] for row in rows) else 1
 
 
