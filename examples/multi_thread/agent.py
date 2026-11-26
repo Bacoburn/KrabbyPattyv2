@@ -34,7 +34,10 @@ use std::{sync, thread};
 Use thread::spawn with owned data, join the workers, and use sync paths such
 as sync::Arc, sync::Mutex, sync::Condvar, and sync::atomic. Use the identical
 worker algorithm in normal and test builds. Keep I/O in main so compute can
-run under either scheduler. The test harness supplies crate::runtime."""
+run under either scheduler. The test harness supplies crate::runtime.
+
+Return the complete source inside a single ```rust code block. Omit reasoning
+and commentary from the reply."""
 
 
 def check_schedules(candidate, harness, cwd, *, args):
@@ -110,7 +113,10 @@ def run_batch(examples, args):
         try:
             with tempfile.TemporaryDirectory(prefix="multi-thread-rust-") as directory:
                 cwd = Path(directory)
-                rust = translate(planned, args, cwd, prompt=RUST_TRANSLATION_PROMPT + MODEL_INTERFACE, verify=verify)
+                rust = translate(
+                    planned, args, cwd, prompt=RUST_TRANSLATION_PROMPT + MODEL_INTERFACE,
+                    verify=verify, require_rust_fence=True,
+                )
                 destination = save(planned, rust, args.output_dir, cwd, report_name=REPORT)
         except (OSError, TranslationError, ValueError) as error:
             print(f"{planned.name}: {error}", file=sys.stderr)

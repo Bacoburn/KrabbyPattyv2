@@ -13,7 +13,8 @@ from examples.C_source_files.check import (
     proof_path, recheck_example, verification_examples,
 )
 from translator import (
-    CandidateError, ModelTimeoutError, TranslationError, positive, request_completion, request_translation,
+    CandidateError, ModelOutputError, ModelTimeoutError, TranslationError, positive,
+    request_completion, request_translation,
 )
 
 
@@ -161,7 +162,7 @@ def plan(example, args):
     return PlannedExample(example.name, source, brief, proof, contract)
 
 
-def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None):
+def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, require_rust_fence=False):
     verify = check_kani if verify is None else verify
     user_input = (f"{translation_inputs(planned.source, planned.contract)}"
                   f"\n\n## Translation brief\n{planned.brief}")
@@ -170,24 +171,38 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None):
         {"role": "user", "content": user_input},
     ]
     messages = initial_messages
+    output_hint = []
     model = args.model
     candidate = cwd / f"{planned.name}.rs"
     for attempt in range(1, args.attempts + 1):
-        while True:
-            print(f"{planned.name}: requesting Rust from {model} ({attempt}/{args.attempts}).",
-                  flush=True)
-            try:
-                rust = request_translation(args, messages, model=model,
-                                           reasoning_effort=args.reasoning_effort,
-                                           max_tokens=args.max_tokens)
-            except ModelTimeoutError:
-                if not args.fallback_model or model == args.fallback_model:
-                    raise
-                print(f"{planned.name}: {model} timed out. Switching to {args.fallback_model}.",
-                      file=sys.stderr, flush=True)
-                model = args.fallback_model
-            else:
-                break
+        failure = f"attempt {attempt}/{args.attempts} failed"
+        try:
+            while True:
+                print(f"{planned.name}: requesting Rust from {model} ({attempt}/{args.attempts}).",
+                      flush=True)
+                try:
+                    rust = request_translation(args, messages + output_hint, model=model,
+                                               reasoning_effort=args.reasoning_effort,
+                                               max_tokens=args.max_tokens,
+                                               require_rust_fence=require_rust_fence)
+                except ModelTimeoutError:
+                    if not args.fallback_model or model == args.fallback_model:
+                        raise
+                    print(f"{planned.name}: {model} timed out. Switching to {args.fallback_model}.",
+                          file=sys.stderr, flush=True)
+                    model = args.fallback_model
+                else:
+                    break
+        except ModelOutputError as error:
+            if attempt == args.attempts:
+                raise CandidateError(f"{failure}. Translation attempts exhausted.\n{error}") from error
+            print(f"{planned.name}: {failure}. Retrying the model request.\n{error}", file=sys.stderr)
+            output_hint = [{"role": "user", "content": (
+                "The last reply contained no usable Rust file. Return a concise, complete "
+                "Rust file in the requested format. Omit explanations and analysis."
+            )}]
+            continue
+        output_hint = []
         candidate.write_text(rust)
         try:
             try:
@@ -201,7 +216,6 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None):
                 build_rust(candidate, args.rustc, cwd)
             verify(candidate, planned.proof, cwd)
         except CandidateError as error:
-            failure = f"attempt {attempt}/{args.attempts} failed"
             if attempt == args.attempts:
                 raise CandidateError(f"{failure}. Translation attempts exhausted.\n{error}") from error
             print(f"{planned.name}: {failure}. Requesting a repair.\n{error}", file=sys.stderr)

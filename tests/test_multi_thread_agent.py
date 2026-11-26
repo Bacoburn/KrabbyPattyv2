@@ -1,4 +1,4 @@
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -37,27 +37,46 @@ fn main() {}
 class MultiThreadAgentTest(unittest.TestCase):
     def test_both_checkers_gate_publication_and_retry_failed_translations(self):
         wrong = RUST.replace("fetch_add(1,", "fetch_add(2,")
+        brief, first, prose, third, fixed = model_replies(
+            "Share an atomic counter.",
+            f"```rust\n{wrong}```",
+            "The writer updates the counter with `fetch_add`.",
+            f"```rust\n{wrong}```",
+            f"Here's the corrected file.\n\n```rust\n{RUST}```",
+        )
+        truncated = BytesIO(json.dumps({"choices": [{
+            "message": {"content": "```rust\nfn main() {"},
+            "finish_reason": "length",
+        }]}).encode())
         with TemporaryDirectory() as directory:
             argv = ["translate-multi", "atomic_counter", "--checker", "both",
-                    "--attempts", "2", "--output-dir", directory]
+                    "--output-dir", directory]
             with (
                 patch("sys.argv", argv),
-                patch("translator.urlopen", side_effect=model_replies("Share an atomic counter.", wrong, RUST)) as model,
+                patch("translator.urlopen", side_effect=[brief, first, prose, third, truncated, fixed]) as model,
                 patch.object(agent, "run", side_effect=[
                     Result(1, b"assertion failed under Loom\n", b""),
+                    Result(1, b"counterexample on the third attempt\n", b""),
                     Result(0, b"Loom passed\n", b""),
                     Result(0, b"Shuttle passed\n", b""),
                 ]) as cargo,
-                patch("sys.stdout", new_callable=StringIO),
-                patch("sys.stderr", new_callable=StringIO),
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+                patch("sys.stderr", new_callable=StringIO) as stderr,
             ):
                 self.assertEqual(agent.main(), 0)
             commands = [call.args[0] for call in cargo.call_args_list]
             self.assertEqual([command[command.index("--features") + 1] for command in commands],
-                             ["loom", "loom", "shuttle"])
+                             ["loom", "loom", "loom", "shuttle"])
             calls = [json.loads(call.args[0].data) for call in model.call_args_list]
             self.assertIn("crate::runtime", calls[1]["messages"][0]["content"])
+            self.assertIn("single ```rust code block", calls[1]["messages"][0]["content"])
             self.assertIn("assertion failed under Loom", calls[2]["messages"][-1]["content"])
+            self.assertEqual(calls[3]["messages"][:-1], calls[2]["messages"])
+            self.assertIn("counterexample on the third attempt", calls[4]["messages"][-1]["content"])
+            self.assertEqual(calls[5]["messages"][:-1], calls[4]["messages"])
+            self.assertIn("attempt 2/5 failed. Retrying the model request.\nmodel reply must contain", stderr.getvalue())
+            self.assertIn("attempt 4/5 failed. Retrying the model request.\nmodel reached the token limit", stderr.getvalue())
+            self.assertIn("(5/5)", stdout.getvalue())
             bundle = Path(directory) / "atomic_counter"
             self.assertEqual((bundle / "atomic_counter.rs").read_text(), RUST)
             self.assertEqual((bundle / "translation-brief.md").read_text(), "Share an atomic counter.\n")

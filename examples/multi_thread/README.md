@@ -59,7 +59,9 @@ The agent compiles with Clippy, then checks the candidate against the
 repository's harness. Each harness calls the same `compute` function used by
 the generated program and checks its result and the number of workers it
 starts through the test runtime. A checker failure on new code consumes an
-attempt and sends diagnostics back to the translation model.
+attempt and sends diagnostics back to the translation model. Incomplete or
+misformatted model replies also consume an attempt. The script allows
+4,096 output tokens per Rust reply, adjustable with `--max-tokens`.
 
 Passing candidates are saved as `<example>.rs`, `translation-brief.md`, and
 `concurrency-report.log` under `examples/multi_thread/generated/<example>/`.
