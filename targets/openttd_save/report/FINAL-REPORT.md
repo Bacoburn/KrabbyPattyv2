@@ -28,16 +28,16 @@ A structured Rust rejection on a malformed input that faults the sanitized C ora
 
 | Condition | Attempts used | Tokens | Hidden verdicts | Kani |
 | --- | ---: | ---: | --- | --- |
-| A | 1 | 7497 | functional_bug 1, latent_hardened 1, security_win 2, true_equivalence 1 | SUCCESSFUL |
-| B | 4 | 25799 | latent_hardened 2, security_win 2, true_equivalence 1 | SUCCESSFUL |
+| A | 1 | 7,497 | functional_bug 1, latent_hardened 1, security_win 2, true_equivalence 1 | SUCCESSFUL |
+| B | 4 | 25,799 | latent_hardened 2, security_win 2, true_equivalence 1 | SUCCESSFUL |
 
 B had 2 unresolved dev mismatches after its final attempt. A had 0 scored dev feedback by design, because condition A receives no behavioral feedback.
 
-The only hidden verdict change was `hidden_multi_chunk`: A produced `functional_bug`, B produced `latent_hardened`. No other hidden fixture changed verdict. Both final candidates compiled as safe Rust and passed the Kani proof. Candidate hashes are `60900b8215d6361a` for A and `1f83b7230dd84149` for B.
+The only hidden verdict change was `hidden_multi_chunk`: A produced `functional_bug`, B produced `latent_hardened`. No other hidden fixture changed verdict. Both final candidates compiled as safe Rust and their Kani reports contain `VERIFICATION:- SUCCESSFUL`. Candidate hashes are `60900b8215d6361a` for A and `1f83b7230dd84149` for B.
 
 ## Interpretation
 
-Feedback removed one hidden functional bug in this paired run. That is a positive but narrow observation. B used 18302 more tokens and three extra inference turns, so the result does not separate feedback quality from additional inference time. B still failed two development cases, and the hidden suite has only five fixtures. This is not evidence that the reconstruction is equivalent to the reference or that vulnerabilities were eliminated.
+Feedback removed one hidden functional bug in this paired run. That is a positive but narrow observation. B used 18,302 more tokens and three extra inference turns, so the result does not separate feedback quality from additional inference time. B still failed two development cases, and the hidden suite has only five fixtures. This is not evidence that the reconstruction is equivalent to the reference or that vulnerabilities were eliminated.
 
 The stronger result is methodological: the harness now supports binary stdin, a dev/hidden split, bipartite verdicts, per-attempt progress, saved prompts and responses, and Kani verification of generated candidates.
 

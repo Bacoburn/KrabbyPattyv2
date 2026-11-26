@@ -33,12 +33,12 @@ Open `/Users/vansh/Development/open/projects/krabbypattyv2/targets/openttd_save/
 | Item | A | B |
 | --- | --- | --- |
 | Attempts used | 1 | 4 |
-| Tokens | 7497 | 25799 |
+| Tokens | 7,497 | 25,799 |
 | Hidden functional bugs | 1 | 0 |
 | Hidden true equivalence | 1 | 1 |
 | Hidden security wins | 2 | 2 |
 
-Show the single verdict change: `hidden_multi_chunk`, `functional_bug` to `latent_hardened`. Then show the caveat: B still had 2 dev mismatches and used 18302 more tokens, so feedback is confounded with extra inference.
+Show the single verdict change: `hidden_multi_chunk`, `functional_bug` to `latent_hardened`. Then show the caveat: B still had 2 dev mismatches and used 18,302 more tokens, so feedback is confounded with extra inference.
 
 ## 5. Proof and limits (90 seconds)
 
