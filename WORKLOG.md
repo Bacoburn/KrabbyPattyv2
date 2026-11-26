@@ -43,6 +43,7 @@ verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 3
 | 2026-11-26 | `vansh/openttd-saveload` | `f36d653` | Send `reasoning_effort=none` in A/B requests | live Splash probe: 0 reasoning tokens; ad-hoc payload check; 35/35 suite | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `b869a72` | Successful Splash A/B pilot with reasoning disabled | A and B compiled; hidden: 1 true_equivalence, 2 latent_hardened, 2 security_win; both Kani proofs SUCCESSFUL | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `924399d` | Full 4-attempt A/B experiment on Splash | A: 1 functional bug, 1 true equivalence, 1 latent hardened, 2 security wins; B: 0 functional bugs, 1 true equivalence, 2 latent hardened, 2 security wins; both Kani proofs SUCCESSFUL | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `8c08a39` | Generate report and demo artifacts from experiment evidence | numbers read from `experiment.json`; paths verified | local only |
 
 ## Current artifacts
 
