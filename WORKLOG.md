@@ -40,6 +40,7 @@ verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 3
 | 2026-11-26 | `vansh/openttd-saveload` | `56a7ac6` | Record A/B regression test coverage | work log update | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `648311b` | Record Splash A/B HTTP timeout | work log update | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `e87f002` | Per-attempt progress checkpoints in A/B runner | ad-hoc stub: 2 no-answer and 1 compiled checkpoints; 35/35 suite | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `f36d653` | Send `reasoning_effort=none` in A/B requests | live Splash probe: 0 reasoning tokens; ad-hoc payload check; 35/35 suite | local only |
 
 ## Current artifacts
 
@@ -86,7 +87,7 @@ container and writes `build/ghidra-evidence.txt`.
 1. Push `vansh/openttd-saveload` and `vansh/pak-reader` only with explicit approval. No PR has been opened.
 2. Run Kani on each generated candidate. The control proof passes; model outputs still need their own runs.
 3. Feed `build/ghidra-evidence.txt` into the model-visible workspace for an actual reconstruction run. The export itself is done.
-4. A/B runner and two LFM3 runs are complete. Neither condition produced a correct hidden verdict, and feedback did not change the outcome. Bigger models could not load under oMLX: `Qwen3.8-Flash-Next-UD-Q2_K_XL` needed 15.3 GB and `Inkling-2-Mini-oQ4e-mtp` needed 17.16 GB. Splash now serves the original Flash model at `http://127.0.0.1:8000/v1` with an 18 GB cap; three earlier Splash starts failed for missing draft, memory pressure, and a 16 GB cap short by about 200 MB. The first Splash A/B attempt aborted because a reasoning-only response had no final content; the runner now logs such responses as failed attempts. The rerun (`proc_100d22fc60de`) exited with `socket.timeout` after a 900 s HTTP request and wrote no new artifacts; Splash itself stayed healthy at `http://127.0.0.1:8000/v1`.
+4. A/B runner and two LFM3 runs are complete. Neither condition produced a correct hidden verdict, and feedback did not change the outcome. Bigger models could not load under oMLX: `Qwen3.8-Flash-Next-UD-Q2_K_XL` needed 15.3 GB and `Inkling-2-Mini-oQ4e-mtp` needed 17.16 GB. Splash now serves the original Flash model at `http://127.0.0.1:8000/v1` with an 18 GB cap; three earlier Splash starts failed for missing draft, memory pressure, and a 16 GB cap short by about 200 MB. The first Splash A/B attempt aborted because a reasoning-only response had no final content; the runner now logs such responses as failed attempts. The rerun (`proc_100d22fc60de`) exited with `socket.timeout` after a 900 s HTTP request and wrote no new artifacts; Splash itself stayed healthy at `http://127.0.0.1:8000/v1`. The 1-attempt pilot (`proc_ff3cb7050372`) then spent all 8192 tokens on reasoning in both conditions and emitted no Rust source; a live probe showed `reasoning_effort=none` reduces that to 0 reasoning tokens.
 5. Interpret MAP chunk tile data if the scope extends beyond the container front end.
 6. State in the report that `save_scan.c` is an isolated component modeled on the documented OpenTTD format, not an unmodified OpenTTD binary.
 
