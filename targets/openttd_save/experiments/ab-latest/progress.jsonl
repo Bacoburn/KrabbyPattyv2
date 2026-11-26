@@ -1,0 +1,2 @@
+{"at": "2026-11-26T05:36:11.468687+00:00", "attempt": 1, "condition": "A", "detail": "", "status": "compiled"}
+{"at": "2026-11-26T05:38:28.257137+00:00", "attempt": 1, "condition": "B", "detail": "warning: value assigned to `num_extra` is never read\n   --> /Users/vansh/Development/open/projects/krabbypattyv2/targets/openttd_save/experiments/ab-latest/candidate_B.rs:154:25\n    |\n154 |     let mu", "status": "compiled"}
