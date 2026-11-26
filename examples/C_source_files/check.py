@@ -97,7 +97,7 @@ def suggested_source(candidate, errors):
     for diagnostic in errors:
         code = (diagnostic.get("code") or {}).get("code")
         for child in diagnostic.get("children", []):
-            if uses_checker_runtime and code in ("E0412", "E0433"):
+            if uses_checker_runtime and code in ("E0412", "E0425", "E0433"):
                 for span in child["spans"]:
                     offset = span["byte_start"]
                     replacement = span.get("suggested_replacement") or ""

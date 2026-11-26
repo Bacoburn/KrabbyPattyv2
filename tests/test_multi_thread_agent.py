@@ -89,8 +89,12 @@ class MultiThreadAgentTest(unittest.TestCase):
             self.assertIn("== Shuttle ==\nShuttle passed", report)
             self.assertNotIn("assertion failed", report)
 
-    def test_missing_sync_import_is_fixed_without_requesting_a_repair(self):
-        source = RUST.replace("sync::Arc", "Arc")
+    def test_missing_sync_imports_are_fixed_without_requesting_a_repair(self):
+        source = RUST.replace("sync::Arc", "Arc") + """
+fn make_condvar() -> Arc<Condvar> {
+    Arc::new(sync::Condvar::new())
+}
+"""
         with TemporaryDirectory() as directory:
             argv = ["translate-multi", "atomic_counter", "--attempts", "1", "--output-dir", directory]
             replies = model_replies("Share the atomic counter.", f"```rust\n{source}```")
@@ -106,6 +110,7 @@ class MultiThreadAgentTest(unittest.TestCase):
             self.assertIn("applying a rustc suggestion", stdout.getvalue())
             saved_rust = (Path(directory) / "atomic_counter" / "atomic_counter.rs").read_text()
             self.assertEqual(saved_rust.count("use self::sync::Arc;"), 1)
+            self.assertEqual(saved_rust.count("use self::sync::Condvar;"), 1)
 
     def test_recheck_records_failure_without_requesting_a_translation(self):
         with TemporaryDirectory() as directory:
