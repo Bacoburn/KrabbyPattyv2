@@ -62,7 +62,7 @@ starts through the test runtime. A checker failure on new code consumes an
 attempt and sends diagnostics back to the translation model. Incomplete or
 misformatted model replies also consume an attempt. If a repair hits the
 token limit, the next request starts from the original source, contract,
-and brief. The script allows 8,192 output tokens per Rust reply,
+and brief. The script allows 16,384 output tokens per Rust reply,
 adjustable with `--max-tokens`.
 
 Passing candidates are saved as `<example>.rs`, `translation-brief.md`, and
