@@ -42,7 +42,7 @@ cargo fetch --locked --manifest-path examples/multi_thread/model/Cargo.toml
 ```
 
 Run from the repository root with Ollama available. The script uses the same
-model defaults, selection syntax, and attempt budget as `translate.sh`.
+models, selection syntax, and attempt budget as `translate.sh`.
 
 ```sh
 ./translate-multi.sh atomic_counter bounded_fifo
@@ -62,8 +62,9 @@ starts through the test runtime. A checker failure on new code consumes an
 attempt and sends diagnostics back to the translation model. Incomplete or
 misformatted model replies also consume an attempt. If a repair hits the
 token limit, the next request starts from the original source, contract,
-and brief. The script allows 16,384 output tokens per Rust reply,
-adjustable with `--max-tokens`.
+and brief. By default, Ollama controls generation for both model requests
+using its model settings and loaded context. Set `--planner-max-tokens`
+to cap the brief or `--max-tokens` to cap the Rust reply.
 
 Passing candidates are saved as `<example>.rs`, `translation-brief.md`, and
 `concurrency-report.log` under `examples/multi_thread/generated/<example>/`.

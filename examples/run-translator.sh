@@ -16,8 +16,8 @@ fi
 
 exec python3 -m "$module" \
     --planner-model qwen3.6:35b-a3b \
-    --planner-reasoning-effort none --planner-max-tokens 512 \
-    --model qwen3.8:27b --reasoning-effort none --max-tokens 2048 \
+    --planner-reasoning-effort none \
+    --model qwen3.8:27b --reasoning-effort none \
     --model-timeout 300 \
     --rustc clippy-driver \
     "$@"
