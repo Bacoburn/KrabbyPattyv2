@@ -32,6 +32,7 @@ verdicts, 5/5 hidden verdicts, Kani proof success and 11 decompiled functions.
 | 2026-11-25 | `vansh/openttd-saveload` | `2c1b9d3` | AMD64 container path, x86_64 analysis target, toolchain docs | 11 functions decompiled, 0 failures, 33/33 suite | local only |
 | 2026-11-25 | `vansh/openttd-saveload` | `40eee22` | Record installed toolchain and verification evidence | source-of-truth update | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `980cd45` | Paired A/B runner, score-only evaluation, first local oMLX run | A compiled in 2 attempts; hidden: 2 functional bugs, 2 Rust robustness bugs, 1 oracle fault unmatched; B exhausted 4 attempts without compiling; 33/33 suite | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `bc2c7fb` | LFM3 retry with 32768-token budget and 6000-char evidence prompt | A and B both compiled in 4 attempts; identical hidden failure distribution: 2 functional bugs, 2 Rust robustness bugs, 1 oracle fault unmatched | local only |
 
 ## Current artifacts
 
@@ -78,7 +79,7 @@ container and writes `build/ghidra-evidence.txt`.
 1. Push `vansh/openttd-saveload` and `vansh/pak-reader` only with explicit approval. No PR has been opened.
 2. Run Kani on each generated candidate. The control proof passes; model outputs still need their own runs.
 3. Feed `build/ghidra-evidence.txt` into the model-visible workspace for an actual reconstruction run. The export itself is done.
-4. A/B runner and first run are complete. Rerun with a stronger model if approved; `Qwen3.8-Flash-Next-UD-Q2_K_XL` failed to load under the 10.9 GB Metal budget and the fallback `LFM3-1.7B-calibrated-oQ8e` produced no correct hidden verdict.
+4. A/B runner and two LFM3 runs are complete. Neither condition produced a correct hidden verdict, and feedback did not change the outcome. Bigger models could not load: `Qwen3.8-Flash-Next-UD-Q2_K_XL` needed 15.3 GB and `Inkling-2-Mini-oQ4e-mtp` needed 17.16 GB, both above the live ceiling. Next step needs a different approach or an approved runtime change, not another token-budget tweak.
 5. Interpret MAP chunk tile data if the scope extends beyond the container front end.
 6. State in the report that `save_scan.c` is an isolated component modeled on the documented OpenTTD format, not an unmodified OpenTTD binary.
 
