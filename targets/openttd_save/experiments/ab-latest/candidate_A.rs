@@ -1,7 +1,8 @@
+use std::fmt;
 use std::io::{self, Read};
 
-#[derive(Debug)]
-pub enum ScanError {
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ScanError {
     TruncatedHeader,
     BadTag,
     UnsupportedCompression,
@@ -11,39 +12,39 @@ pub enum ScanError {
     UnsupportedChunkType,
 }
 
-fn scan(bytes: &[u8]) -> Result<String, ScanError> {
-    if bytes.len() < 8 {
+impl fmt::Display for ScanError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ScanError::TruncatedHeader => write!(f, "error: TruncatedHeader"),
+            ScanError::BadTag => write!(f, "error: BadTag"),
+            ScanError::UnsupportedCompression => write!(f, "error: UnsupportedCompression"),
+            ScanError::RiffOutOfBounds => write!(f, "error: RiffOutOfBounds"),
+            ScanError::BadHeader => write!(f, "error: BadHeader"),
+            ScanError::MissingTerminator => write!(f, "error: MissingTerminator"),
+            ScanError::UnsupportedChunkType => write!(f, "error: UnsupportedChunkType"),
+        }
+    }
+}
+
+pub fn scan(bytes: &[u8]) -> Result<String, ScanError> {
+    if bytes.len() < 4 {
         return Err(ScanError::TruncatedHeader);
     }
-
-    let tag_bytes = &bytes[0..4];
-    if tag_bytes == b"OTTN" {
-        // Supported compression; we cannot parse inner chunks in this stub.
-        Ok(String::from("end".to_string()))
-    } else if matches!(tag_bytes, b"OTTD" | b"OTTZ" | b"OTTX") {
-        return Err(ScanError::UnsupportedCompression);
-    } else if matches!(tag_bytes, b"OTT?") {
-        return Err(ScanError::BadHeader);
-    } else {
-        return Err(ScanError::BadTag);
+    let tag = &bytes[0..4];
+    match tag {
+        b"OTTN" => Ok("end".to_string()),
+        b"OTTD" | b"OTTZ" | b"OTTX" => Err(ScanError::UnsupportedCompression),
+        _ => Err(ScanError::BadHeader),
     }
 }
 
 fn main() {
     let mut input = String::new();
-    io::stdin().read_to_string(&mut input).expect("failed to read stdin");
+    io::stdin().read_to_string(&mut input).unwrap();
     match scan(&input.as_bytes()) {
-        Ok(line) => println!("{}", line),
+        Ok(s) => println!("{}", s),
         Err(e) => {
-            eprintln!("error {}", match e {
-                ScanError::TruncatedHeader => "truncated_header".to_string(),
-                ScanError::BadTag => "bad_tag".to_string(),
-                ScanError::UnsupportedCompression => "unsupported_compression".to_string(),
-                ScanError::RiffOutOfBounds => "riff_out_of_bounds".to_string(),
-                ScanError::BadHeader => "bad_header".to_string(),
-                ScanError::MissingTerminator => "missing_terminator".to_string(),
-                ScanError::UnsupportedChunkType => "unsupported_chunk_type".to_string(),
-            });
+            println!("error {}", e);
             std::process::exit(0);
         }
     }

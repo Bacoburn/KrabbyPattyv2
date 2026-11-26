@@ -128,7 +128,7 @@ def dev_feedback(rows, stdout_limit=300):
 
 
 def run_condition(name, endpoint, model, attempts, initial_messages, use_feedback,
-                  directory, rustc, timeout):
+                  directory, rustc, timeout, max_tokens):
     source = directory / f"candidate_{name}.rs"
     dev_output = directory / f"dev-{name}.jsonl"
     turns = []
@@ -138,7 +138,7 @@ def run_condition(name, endpoint, model, attempts, initial_messages, use_feedbac
 
     for attempt in range(1, attempts + 1):
         text, usage, served_model = request_completion(
-            endpoint, model, messages, max_tokens=16384, timeout=timeout)
+            endpoint, model, messages, max_tokens=max_tokens, timeout=timeout)
         rust = extract_code(text)
         source.write_text(rust, encoding="utf-8")
         code, diagnostics = compile_candidate(source, directory, rustc)
@@ -204,6 +204,10 @@ def main():
     parser.add_argument("--attempts", type=int, default=4)
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--max-tokens", type=int, default=32768,
+                        help="generation budget per attempt")
+    parser.add_argument("--evidence-limit", type=int, default=6000,
+                        help="characters of decompiled evidence in the prompt")
     args = parser.parse_args()
     if args.attempts < 1:
         raise SystemExit("--attempts must be at least 1")
@@ -217,7 +221,7 @@ def main():
     directory = HERE / "experiments" / "ab-latest"
     directory.mkdir(parents=True, exist_ok=True)
 
-    evidence = evidence_path.read_text(encoding="utf-8")[:20000]
+    evidence = evidence_path.read_text(encoding="utf-8")[:args.evidence_limit]
     contract = contract_path.read_text(encoding="utf-8")
     initial = [
         {"role": "system", "content": SYSTEM},
@@ -238,10 +242,12 @@ def main():
 
     started = time.time()
     condition_a = run_condition("A", args.endpoint, args.model, args.attempts,
-                                initial, False, directory, args.rustc, args.timeout)
+                                initial, False, directory, args.rustc, args.timeout,
+                                args.max_tokens)
     print(f"Condition A done: {condition_a['hidden_verdicts']}", flush=True)
     condition_b = run_condition("B", args.endpoint, args.model, args.attempts,
-                                initial, True, directory, args.rustc, args.timeout)
+                                initial, True, directory, args.rustc, args.timeout,
+                                args.max_tokens)
     print(f"Condition B done: {condition_b['hidden_verdicts']}", flush=True)
 
     record = {
@@ -253,6 +259,8 @@ def main():
         "warm_model": warm_model,
         "warm_usage": warm_usage,
         "attempt_budget": args.attempts,
+        "max_tokens_per_attempt": args.max_tokens,
+        "evidence_chars": args.evidence_limit,
         "initial_prompt_sha256": prompt_hash,
         "initial_prompt": initial,
         "conditions": [condition_a, condition_b],
