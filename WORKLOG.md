@@ -4,7 +4,7 @@ Purpose: one durable record of the project work in this repository. Read this
 before resuming; verify live git state rather than trusting the table alone.
 
 Last verified: 2026-11-25 by local git read-back, 33/33 unittest run, 9/9 dev
-verdicts, 5/5 hidden verdicts, Kani proof success and 11 decompiled functions.
+verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 35/35 unittest run.
 
 ## Decisions and their evidence
 
@@ -36,6 +36,7 @@ verdicts, 5/5 hidden verdicts, Kani proof success and 11 decompiled functions.
 | 2026-11-26 | `vansh/openttd-saveload` | `72ddda2` | Record retry result and dev feedback evidence | work log update | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `10e696f` | Raise A/B warmup to 128 tokens | ad-hoc stub verified reasoning-only warmup | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `e446314` | Log reasoning-only model responses as failed attempts | ad-hoc stub: 2 attempts logged, no abort | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `50eb460` | Regression tests for fenced code extraction and no-answer handling | 35/35 suite | local only |
 
 ## Current artifacts
 
