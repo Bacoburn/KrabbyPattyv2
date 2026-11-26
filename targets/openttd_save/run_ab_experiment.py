@@ -237,7 +237,7 @@ def main():
     print("Warming model ...", flush=True)
     _, warm_usage, warm_model = request_completion(
         args.endpoint, args.model,
-        [{"role": "user", "content": "Reply with OK."}], 8, args.timeout)
+        [{"role": "user", "content": "Reply with OK."}], 128, args.timeout)
     print(f"Warm model: {warm_model or args.model}", flush=True)
 
     started = time.time()
