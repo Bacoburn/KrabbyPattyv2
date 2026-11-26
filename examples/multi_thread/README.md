@@ -41,8 +41,10 @@ rustup component add clippy
 cargo fetch --locked --manifest-path examples/multi_thread/model/Cargo.toml
 ```
 
-Run from the repository root with Ollama available. The script uses the same
-models, selection syntax, and attempt budget as `translate.sh`.
+Run from the repository root with Ollama available. The default planner is
+`qwen3.6:35b-a3b` and the default translator is `qwen3-coder:30b`.
+Override the translator with `--model`. The script uses the same selection
+syntax and attempt budget as `translate.sh`.
 
 ```sh
 ./translate-multi.sh atomic_counter bounded_fifo
