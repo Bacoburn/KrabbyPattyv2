@@ -17,111 +17,103 @@ pub fn scan(bytes: &[u8]) -> Result<String, ScanError> {
     }
 
     let tag = &bytes[0..4];
-    if tag == b"OTTN" {
-        // Supported
-    } else if tag == b"OTTD" || tag == b"OTTZ" || tag == b"OTTX" {
-        return Err(ScanError::UnsupportedCompression);
-    } else {
+    if tag != b"OTTN" {
+        if tag == b"OTTD" || tag == b"OTTZ" || tag == b"OTTX" {
+            return Err(ScanError::UnsupportedCompression);
+        }
         return Err(ScanError::BadTag);
     }
 
     let mut output = String::new();
-    let mut pos = 8; // Skip 4-byte tag, 2-byte version, 2 legacy bytes
+    let mut pos = 8;
 
     loop {
-        // Check for terminator (4 zero bytes)
         if pos + 4 > bytes.len() {
             return Err(ScanError::MissingTerminator);
         }
-        if bytes[pos] == 0 && bytes[pos + 1] == 0 && bytes[pos + 2] == 0 && bytes[pos + 3] == 0 {
+
+        let chunk_tag = &bytes[pos..pos + 4];
+        if chunk_tag == [0, 0, 0, 0] {
             output.push_str("end\n");
             break;
         }
 
-        // Read chunk tag (4 bytes)
-        let chunk_tag = &bytes[pos..pos + 4];
-        pos += 4;
-
-        // Read type byte
-        if pos >= bytes.len() {
+        if pos + 5 > bytes.len() {
             return Err(ScanError::MissingTerminator);
         }
-        let type_byte = bytes[pos];
-        pos += 1;
 
+        let type_byte = bytes[pos + 4];
         let chunk_type = type_byte & 0x0F;
 
         if chunk_type == 0 {
             // Riff chunk
-            // Length is 24-bit big-endian from next 3 bytes, extended by high nibble of type_byte
-            if pos + 3 > bytes.len() {
+            if pos + 8 > bytes.len() {
                 return Err(ScanError::MissingTerminator);
             }
-            let len_low = ((bytes[pos] as u32) << 16)
-                | ((bytes[pos + 1] as u32) << 8)
-                | (bytes[pos + 2] as u32);
-            let len_high = ((type_byte >> 4) as u32) << 24;
-            let length = len_high | len_low;
-            pos += 3;
 
-            // Check if length is valid (not out of bounds)
-            if pos + length as usize > bytes.len() {
-                return Err(ScanError::RiffOutOfBounds);
-            }
+            let len_low = bytes[pos + 5] as u32;
+            let len_mid = bytes[pos + 6] as u32;
+            let len_high = bytes[pos + 7] as u32;
+            let len_ext = (type_byte >> 4) as u32;
+
+            let length = len_low | (len_mid << 8) | (len_high << 16) | (len_ext << 24);
 
             output.push_str(&format!(
                 "chunk {:02x}{:02x}{:02x}{:02x} riff {}\n",
                 chunk_tag[0], chunk_tag[1], chunk_tag[2], chunk_tag[3], length
             ));
 
-            // Skip payload
-            pos += length as usize;
+            pos += 8 + length as usize;
         } else if chunk_type == 3 {
             // Table chunk
+            pos += 5;
+
             output.push_str(&format!(
                 "chunk {:02x}{:02x}{:02x}{:02x} table\n",
                 chunk_tag[0], chunk_tag[1], chunk_tag[2], chunk_tag[3]
             ));
 
-            // Read fields: gamma-encoded key length, then key bytes, then type byte
+            // Read fields
             loop {
                 if pos >= bytes.len() {
                     return Err(ScanError::MissingTerminator);
                 }
+
                 let field_type = bytes[pos];
                 if field_type == 0 {
                     pos += 1;
                     break;
                 }
+
                 pos += 1;
 
-                // Read gamma-encoded key length
-                let key_len = read_gamma(bytes, &mut pos)?;
+                let (key_len, new_pos) = read_gamma(bytes, pos)?;
+                pos = new_pos;
 
-                // Read key bytes
                 if pos + key_len as usize > bytes.len() {
                     return Err(ScanError::MissingTerminator);
                 }
+
                 let key_bytes = &bytes[pos..pos + key_len as usize];
                 pos += key_len as usize;
 
-                // Output field line
                 let key_hex: String = key_bytes.iter().map(|b| format!("{:02x}", b)).collect();
                 output.push_str(&format!("field {} {:02x}\n", key_hex, field_type));
             }
 
-            // Read records: gamma-encoded lengths until 0
+            // Read records
             let mut record_count = 0u32;
             loop {
-                let rec_len = read_gamma(bytes, &mut pos)?;
+                let (rec_len, new_pos) = read_gamma(bytes, pos)?;
+                pos = new_pos;
+
                 if rec_len == 0 {
                     break;
                 }
+
                 record_count += 1;
-                // Skip record data (rec_len - 1 bytes after the gamma length itself)
-                // Actually, looking at the C code: local_38 = local_38 + (iVar4 - 1)
-                // So we skip (rec_len - 1) bytes
-                if rec_len > 0 {
+
+                if rec_len > 1 {
                     let skip = (rec_len - 1) as usize;
                     if pos + skip > bytes.len() {
                         return Err(ScanError::MissingTerminator);
@@ -129,9 +121,9 @@ pub fn scan(bytes: &[u8]) -> Result<String, ScanError> {
                     pos += skip;
                 }
             }
+
             output.push_str(&format!("records {}\n", record_count));
         } else {
-            // Array, SparseArray, SparseTable, etc.
             return Err(ScanError::UnsupportedChunkType);
         }
     }
@@ -139,48 +131,61 @@ pub fn scan(bytes: &[u8]) -> Result<String, ScanError> {
     Ok(output)
 }
 
-fn read_gamma(bytes: &[u8], pos: &mut usize) -> Result<u32, ScanError> {
-    if *pos >= bytes.len() {
+fn read_gamma(bytes: &[u8], mut pos: usize) -> Result<(u32, usize), ScanError> {
+    if pos >= bytes.len() {
         return Err(ScanError::MissingTerminator);
     }
-    let first = bytes[*pos];
-    *pos += 1;
 
-    if first < 0x80 {
-        return Ok(first as u32);
+    let first_byte = bytes[pos];
+    pos += 1;
+
+    if first_byte < 0x80 {
+        return Ok((first_byte as u32, pos));
     }
 
-    // Determine number of additional bytes based on high bits
-    let mut num_extra = 0u32;
-    let mut value = 0u32;
+    let mut length = 0u32;
+    let mut extra_bytes = 0u32;
 
-    if first & 0x40 != 0 {
-        num_extra = 2;
-        if first & 0x20 != 0 {
-            num_extra = 4;
-            if first & 0x10 == 0 {
-                num_extra = 3;
+    if first_byte & 0x40 != 0 {
+        if first_byte & 0x20 != 0 {
+            if first_byte & 0x10 != 0 {
+                length = 4;
+            } else {
+                length = 3;
             }
+        } else {
+            length = 2;
         }
     } else {
-        num_extra = 1;
+        length = 1;
     }
 
-    // Extract initial value from first byte
-    let mask = 0x7F >> (num_extra & 0x1F);
-    value = (first & mask as u8) as u32;
+    let mask = 0x7F >> length;
+    let mut value = (first_byte & mask) as u32;
 
-    // Read additional bytes
-    for _ in 0..num_extra {
-        if *pos >= bytes.len() {
+    if length == 4 {
+        // Read 4 bytes big-endian
+        if pos + 4 > bytes.len() {
             return Err(ScanError::MissingTerminator);
         }
-        let b = bytes[*pos];
-        *pos += 1;
-        value = (value << 8) | (b as u32);
+        value = ((bytes[pos] as u32) << 24)
+            | ((bytes[pos + 1] as u32) << 16)
+            | ((bytes[pos + 2] as u32) << 8)
+            | (bytes[pos + 3] as u32);
+        pos += 4;
+    } else {
+        // Read extra bytes
+        extra_bytes = length - 1;
+        if pos + extra_bytes as usize > bytes.len() {
+            return Err(ScanError::MissingTerminator);
+        }
+        for i in 0..extra_bytes {
+            value = (value << 8) | (bytes[pos + i as usize] as u32);
+        }
+        pos += extra_bytes as usize;
     }
 
-    Ok(value)
+    Ok((value, pos))
 }
 
 fn main() {
