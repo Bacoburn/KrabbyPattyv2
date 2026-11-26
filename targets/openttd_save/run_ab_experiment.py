@@ -44,6 +44,18 @@ class NoAnswerError(RuntimeError):
     """The model finished without emitting final message content."""
 
 
+def write_progress(directory, condition, attempt, status, detail=""):
+    entry = {
+        "at": datetime.now(timezone.utc).isoformat(),
+        "condition": condition,
+        "attempt": attempt,
+        "status": status,
+        "detail": detail[:400],
+    }
+    with (directory / "progress.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
 def request_completion(endpoint, model, messages, max_tokens, timeout):
     payload = {
         "model": model,
@@ -158,6 +170,7 @@ def run_condition(name, endpoint, model, attempts, initial_messages, use_feedbac
                 "compiled": False,
                 "diagnostics": reason,
             })
+            write_progress(directory, name, attempt, "no_answer", reason)
             if attempt < attempts:
                 messages = [*initial_messages,
                             {"role": "user", "content": (
@@ -187,10 +200,12 @@ def run_condition(name, endpoint, model, attempts, initial_messages, use_feedbac
             if feedback == "All development fixtures passed.":
                 stopped = "development suite passed"
                 turns.append(turn)
+                write_progress(directory, name, attempt, "dev_passed", feedback)
                 break
         elif code == 0:
             stopped = "compiled; no behavioral feedback in condition A"
             turns.append(turn)
+            write_progress(directory, name, attempt, "compiled")
             break
         else:
             feedback = "Rust compilation failed:\n" + diagnostics[:6000]
@@ -200,6 +215,9 @@ def run_condition(name, endpoint, model, attempts, initial_messages, use_feedbac
                         {"role": "assistant", "content": rust},
                         {"role": "user", "content": feedback}]
         turns.append(turn)
+        write_progress(directory, name, attempt,
+                       "compiled" if code == 0 else "compile_failed",
+                       diagnostics[:200])
 
     if not source.is_file():
         source.write_text("", encoding="utf-8")
