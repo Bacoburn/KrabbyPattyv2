@@ -236,10 +236,11 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, requ
                     "print the required message and use return; rather than assigning that "
                     "branch's result to a variable."
                 )
+            diagnostics = (error.feedback or str(error)) if isinstance(error, RustCompileError) else str(error)
             messages = [
                 *initial_messages,
                 {"role": "assistant", "content": f"```rust\n{rust}```" if require_rust_fence else rust},
-                {"role": "user", "content": f"{feedback}\n\n## Diagnostics\n{error}"},
+                {"role": "user", "content": f"{feedback}\n\n## Diagnostics\n{diagnostics}"},
             ]
         else:
             return rust

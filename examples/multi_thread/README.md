@@ -60,9 +60,10 @@ repository's harness. Each harness calls the same `compute` function used by
 the generated program and checks its result and the number of workers it
 starts through the test runtime. A checker failure on new code consumes an
 attempt and sends diagnostics back to the translation model. Incomplete or
-misformatted model replies also consume an attempt. If a repair hits the
-token limit, the next request starts from the original source, contract,
-and brief. By default, Ollama controls generation for both model requests
+misformatted model replies also consume an attempt. When a reply hits the
+token limit, a complete Rust block still goes through all checks. If a
+repair is cut off before the block ends, the next request starts from the
+original source, contract, and brief. Ollama controls generation by default
 using its model settings and loaded context. Set `--planner-max-tokens`
 to cap the brief or `--max-tokens` to cap the Rust reply.
 

@@ -37,15 +37,18 @@ fn main() {}
 class MultiThreadAgentTest(unittest.TestCase):
     def test_both_checkers_gate_publication_and_retry_failed_translations(self):
         wrong = RUST.replace("fetch_add(1,", "fetch_add(2,")
-        brief, first, prose, third, fixed = model_replies(
+        brief, first, prose, third = model_replies(
             "Share an atomic counter.",
             f"```rust\n{wrong}```",
             "The writer updates the counter with `fetch_add`.",
             f"```rust\n{wrong}```",
-            f"Here's the corrected file.\n\n```rust\n{RUST}```",
         )
         truncated = BytesIO(json.dumps({"choices": [{
             "message": {"content": "```rust\nfn main() {"},
+            "finish_reason": "length",
+        }]}).encode())
+        fixed = BytesIO(json.dumps({"choices": [{
+            "message": {"content": f"```rust\n{RUST}```\n\nThis implementation"},
             "finish_reason": "length",
         }]}).encode())
         with TemporaryDirectory() as directory:

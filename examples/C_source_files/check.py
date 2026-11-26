@@ -51,9 +51,10 @@ def proof_path(example):
 
 
 class RustCompileError(CandidateError):
-    def __init__(self, message, suggested_source):
+    def __init__(self, message, suggested_source, feedback):
         super().__init__(message)
         self.suggested_source = suggested_source
+        self.feedback = feedback
 
 
 def rust_diagnostics(stderr):
@@ -70,6 +71,21 @@ def rust_diagnostics(stderr):
             if diagnostic.get("level") == "error":
                 errors.append(diagnostic)
     return "\n".join(rendered)[:6000], errors
+
+
+def compiler_feedback(errors):
+    lines = []
+    for error in errors:
+        span = next((span for span in error.get("spans", []) if span.get("is_primary")), None)
+        if span is None:
+            continue
+        code = (error.get("code") or {}).get("code")
+        severity = f"error[{code}]" if code else "error"
+        label = span.get("label")
+        detail = error["message"] + (f" ({label})" if label else "")
+        lines.append(f"line {span['line_start']}, column {span['column_start']}: {severity}: {detail}")
+        lines.extend(child["message"] for child in error.get("children", []) if child.get("level") == "help")
+    return "\n".join(lines)[:3000]
 
 
 def suggested_source(candidate, errors):
@@ -137,7 +153,7 @@ def build_rust(candidate, rustc, cwd):
     if result.exit_code:
         rendered, errors = rust_diagnostics(result.stderr)
         raise RustCompileError(f"{rustc} exited {result.exit_code}:\n{rendered}",
-                               suggested_source(candidate, errors))
+                               suggested_source(candidate, errors), compiler_feedback(errors))
 
 
 def check_kani(candidate, proof, cwd):
