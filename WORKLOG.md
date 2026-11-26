@@ -44,6 +44,9 @@ verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 3
 | 2026-11-26 | `vansh/openttd-saveload` | `b869a72` | Successful Splash A/B pilot with reasoning disabled | A and B compiled; hidden: 1 true_equivalence, 2 latent_hardened, 2 security_win; both Kani proofs SUCCESSFUL | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `924399d` | Full 4-attempt A/B experiment on Splash | A: 1 functional bug, 1 true equivalence, 1 latent hardened, 2 security wins; B: 0 functional bugs, 1 true equivalence, 2 latent hardened, 2 security wins; both Kani proofs SUCCESSFUL | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `8c08a39` | Generate report and demo artifacts from experiment evidence | numbers read from `experiment.json`; paths verified | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `7811c1d` | Record report artifacts | work log update | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `ae08fd4` | Format evidence numbers in report artifacts | ad-hoc report verification passed | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `3c65952` | Merge `origin/main` into feature branch locally | clean ort merge, no conflicts; 38/38 suite; push held | local only |
 
 ## Current artifacts
 
