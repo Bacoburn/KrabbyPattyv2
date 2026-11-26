@@ -37,6 +37,9 @@ verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 3
 | 2026-11-26 | `vansh/openttd-saveload` | `10e696f` | Raise A/B warmup to 128 tokens | ad-hoc stub verified reasoning-only warmup | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `e446314` | Log reasoning-only model responses as failed attempts | ad-hoc stub: 2 attempts logged, no abort | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `50eb460` | Regression tests for fenced code extraction and no-answer handling | 35/35 suite | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `56a7ac6` | Record A/B regression test coverage | work log update | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `648311b` | Record Splash A/B HTTP timeout | work log update | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `e87f002` | Per-attempt progress checkpoints in A/B runner | ad-hoc stub: 2 no-answer and 1 compiled checkpoints; 35/35 suite | local only |
 
 ## Current artifacts
 
