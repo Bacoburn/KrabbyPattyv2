@@ -40,6 +40,10 @@ FAILURE_VERDICTS = {
 }
 
 
+class NoAnswerError(RuntimeError):
+    """The model finished without emitting final message content."""
+
+
 def request_completion(endpoint, model, messages, max_tokens, timeout):
     payload = {
         "model": model,
@@ -68,7 +72,10 @@ def request_completion(endpoint, model, messages, max_tokens, timeout):
     except (KeyError, IndexError, TypeError) as error:
         raise RuntimeError("model response had no chat completion") from error
     if not isinstance(content, str) or not content.strip():
-        raise RuntimeError("model returned no answer text")
+        finish = body["choices"][0].get("finish_reason")
+        raise NoAnswerError(
+            f"model returned no final answer (finish_reason={finish}, "
+            f"usage={body.get('usage')})")
     return content, body.get("usage"), body.get("model")
 
 
@@ -137,8 +144,27 @@ def run_condition(name, endpoint, model, attempts, initial_messages, use_feedbac
     stopped = None
 
     for attempt in range(1, attempts + 1):
-        text, usage, served_model = request_completion(
-            endpoint, model, messages, max_tokens=max_tokens, timeout=timeout)
+        try:
+            text, usage, served_model = request_completion(
+                endpoint, model, messages, max_tokens=max_tokens, timeout=timeout)
+        except RuntimeError as error:
+            reason = str(error)
+            turns.append({
+                "attempt": attempt,
+                "error": reason,
+                "response": None,
+                "usage": None,
+                "served_model": None,
+                "compiled": False,
+                "diagnostics": reason,
+            })
+            if attempt < attempts:
+                messages = [*initial_messages,
+                            {"role": "user", "content": (
+                                "The previous response had no final Rust code. "
+                                "Return only one complete Rust file in a rust fenced block."
+                            )}]
+            continue
         rust = extract_code(text)
         source.write_text(rust, encoding="utf-8")
         code, diagnostics = compile_candidate(source, directory, rustc)
@@ -175,6 +201,8 @@ def run_condition(name, endpoint, model, attempts, initial_messages, use_feedbac
                         {"role": "user", "content": feedback}]
         turns.append(turn)
 
+    if not source.is_file():
+        source.write_text("", encoding="utf-8")
     hidden_output = directory / f"hidden-{name}.jsonl"
     if turns[-1]["compiled"]:
         hidden_rows = score(source, "hidden", hidden_output)
