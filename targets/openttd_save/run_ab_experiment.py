@@ -56,12 +56,14 @@ def write_progress(directory, condition, attempt, status, detail=""):
         stream.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def request_completion(endpoint, model, messages, max_tokens, timeout):
+def request_completion(endpoint, model, messages, max_tokens, timeout,
+                       reasoning_effort="none"):
     payload = {
         "model": model,
         "messages": messages,
         "max_tokens": max_tokens,
         "temperature": 0,
+        "reasoning_effort": reasoning_effort,
     }
     request = Request(
         endpoint.rstrip("/") + "/chat/completions",
@@ -306,6 +308,7 @@ def main():
         "warm_usage": warm_usage,
         "attempt_budget": args.attempts,
         "max_tokens_per_attempt": args.max_tokens,
+        "reasoning_effort": "none",
         "evidence_chars": args.evidence_limit,
         "initial_prompt_sha256": prompt_hash,
         "initial_prompt": initial,
