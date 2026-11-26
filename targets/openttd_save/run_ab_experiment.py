@@ -44,6 +44,10 @@ class NoAnswerError(RuntimeError):
     """The model finished without emitting final message content."""
 
 
+def reset_progress(directory):
+    (directory / "progress.jsonl").write_text("", encoding="utf-8")
+
+
 def write_progress(directory, condition, attempt, status, detail=""):
     entry = {
         "at": datetime.now(timezone.utc).isoformat(),
@@ -268,6 +272,7 @@ def main():
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     directory = HERE / "experiments" / "ab-latest"
     directory.mkdir(parents=True, exist_ok=True)
+    reset_progress(directory)
 
     evidence = evidence_path.read_text(encoding="utf-8")[:args.evidence_limit]
     contract = contract_path.read_text(encoding="utf-8")
