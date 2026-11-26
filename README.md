@@ -12,6 +12,12 @@ With Ollama, Rust, Clippy, and Kani installed, translate the atomic worker examp
 
 The translation, brief, and Kani report are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Run the same command again to recheck a saved translation.
 
+## Translate multithreaded examples
+
+The [pthreads corpus](examples/multi_thread/README.md) includes 15 examples
+with Loom and Shuttle harnesses. Use `./translate-multi.sh atomic_counter`
+to translate one with Loom, or add `--checker both` to run both checkers.
+
 ## Run the standalone translator with your own cases
 
 Use Linux with Python 3.10+, a C compiler with UBSan support such as GCC, and a recent stable Rust compiler. No Python packages are required.

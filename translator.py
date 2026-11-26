@@ -27,6 +27,16 @@ class ModelTimeoutError(TranslationError):
     pass
 
 
+class ModelOutputError(TranslationError):
+    pass
+
+
+class ModelTokenLimitError(ModelOutputError):
+    def __init__(self, message, content):
+        super().__init__(message)
+        self.content = content
+
+
 @dataclass(frozen=True)
 class Result:
     exit_code: int
@@ -147,26 +157,42 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
         raise error_type(f"model request failed: {error}") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise TranslationError("model response did not contain a chat completion") from error
-    if choice.get("finish_reason") == "length":
-        raise TranslationError(
-            "model reached the token limit before finishing; increase the token budget "
-            "or reduce reasoning effort if your endpoint supports it"
-        )
     content = message.get("content") if isinstance(message, dict) else None
+    if choice.get("finish_reason") == "length":
+        advice = ("check the model server's generation settings and loaded context"
+                  if max_tokens is None else
+                  f"the request allowed {max_tokens} tokens; raise the cap or reduce reasoning effort")
+        raise ModelTokenLimitError(
+            f"model reached the token limit before finishing; {advice}",
+            content.strip() if isinstance(content, str) else "",
+        )
     if not isinstance(content, str) or not content.strip():
-        raise TranslationError("model returned no answer text")
+        raise ModelOutputError("model returned no answer text")
     return content.strip()
 
 
-def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None):
-    content = request_completion(args, messages, model=model, reasoning_effort=reasoning_effort,
-                                 max_tokens=max_tokens)
+def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
+                        require_rust_fence=False):
+    truncation = None
+    try:
+        content = request_completion(args, messages, model=model, reasoning_effort=reasoning_effort,
+                                     max_tokens=max_tokens)
+    except ModelTokenLimitError as error:
+        if not require_rust_fence:
+            raise
+        truncation = error
+        content = error.content
     blocks = re.findall(
         r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$",
         content.replace("\r\n", "\n"), re.MULTILINE | re.DOTALL,
     )
-    if len(blocks) == 1 and blocks[0][1].strip().lower() in ("", "rust", "rs"):
+    languages = ("rust", "rs") if require_rust_fence else ("", "rust", "rs")
+    if len(blocks) == 1 and blocks[0][1].strip().lower() in languages and blocks[0][2].strip():
         return blocks[0][2].rstrip() + "\n"
+    if truncation is not None:
+        raise truncation
+    if require_rust_fence:
+        raise ModelOutputError("model reply must contain one complete fenced Rust code block")
     return content + "\n"
 
 

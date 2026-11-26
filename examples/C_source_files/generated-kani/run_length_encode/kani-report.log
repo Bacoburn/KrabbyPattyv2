@@ -1,0 +1,80 @@
+Kani Rust Verifier 0.68.0 (standalone)
+CBMC 6.11.0
+Checking harness verify...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /tmp/hardening-rust-fh_3aotz/kani-k643l74w/proof__RNvCs31YpOb1V4xp_5proof6verify.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Runtime Symex: 0.00127813s
+size of program expression: 140 steps
+simple slicing removed 4 assignments
+Generated 2 VCC(s), 2 remaining after simplification
+Runtime Postprocess Equation: 1.014e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000275706s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 4.058e-06s
+Solving with CaDiCaL 3.0.0
+319 variables, 438 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 4.1771e-05s
+Runtime decision procedure: 0.000345412s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+320 variables, 439 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.000155352s
+Runtime decision procedure: 0.000166224s
+
+RESULTS:
+Check 1: verify.assertion.1
+	 - Status: SUCCESS
+	 - Description: "assertion failed: candidate::run_break(previous, current, count) == expected"
+	 - Location: proof.rs:16:5 in function verify
+
+
+SUMMARY:
+ ** 0 of 1 failed
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 0.014175018s
+
+WARNING: Kani could not produce a concrete playback for `verify` because there were no failing panic checks or satisfiable cover statements.
+INFO: The concrete playback feature never generated unit tests because there were no failing harnesses.
+Manual Harness Summary:
+Complete - 1 successfully verified harnesses, 0 failures, 1 total.
+warning: variable does not need to be mutable
+  --> candidate.rs:15:9
+   |
+15 |     let mut out = io::stdout();
+   |         ----^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `main` is never used
+  --> candidate.rs:11:4
+   |
+11 | fn main() {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+warning: 3 warnings emitted
+

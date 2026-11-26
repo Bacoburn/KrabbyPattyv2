@@ -23,10 +23,11 @@ def split_example_names(values):
     return list(dict.fromkeys(names))
 
 
-def select_examples(names, *, exclude=()):
+def select_examples(names, *, exclude=(), root=None):
+    root = ROOT if root is None else root
     examples = {
         path.stem: path.parent
-        for path in sorted(ROOT.glob("*/*.c"))
+        for path in sorted(root.glob("*/*.c"))
         if path.is_file() and path.stem == path.parent.name
     }
     if not examples:
@@ -50,9 +51,10 @@ def proof_path(example):
 
 
 class RustCompileError(CandidateError):
-    def __init__(self, message, suggested_source):
+    def __init__(self, message, suggested_source, feedback):
         super().__init__(message)
         self.suggested_source = suggested_source
+        self.feedback = feedback
 
 
 def rust_diagnostics(stderr):
@@ -71,13 +73,46 @@ def rust_diagnostics(stderr):
     return "\n".join(rendered)[:6000], errors
 
 
+def compiler_feedback(errors):
+    lines = []
+    for error in errors:
+        span = next((span for span in error.get("spans", []) if span.get("is_primary")), None)
+        if span is None:
+            continue
+        code = (error.get("code") or {}).get("code")
+        severity = f"error[{code}]" if code else "error"
+        label = span.get("label")
+        detail = error["message"] + (f" ({label})" if label else "")
+        lines.append(f"line {span['line_start']}, column {span['column_start']}: {severity}: {detail}")
+        lines.extend(child["message"] for child in error.get("children", []) if child.get("level") == "help")
+    return "\n".join(lines)[:3000]
+
+
 def suggested_source(candidate, errors):
-    # Apply one self-contained edit. Multipart suggestions need all their
-    # spans, so leave them for the model rather than applying part of one.
+    # The multithreaded candidate is a module in the checker build. Its
+    # local sync import resolves to the selected runtime in either build.
     source = candidate.read_bytes()
+    uses_checker_runtime = b"use crate::runtime::" in source
+    sync_imports = {}
     for diagnostic in errors:
         code = (diagnostic.get("code") or {}).get("code")
         for child in diagnostic.get("children", []):
+            if uses_checker_runtime and code in ("E0412", "E0433"):
+                for span in child["spans"]:
+                    offset = span["byte_start"]
+                    replacement = span.get("suggested_replacement") or ""
+                    if (
+                        span["file_name"] == str(candidate)
+                        and 0 <= offset == span["byte_end"] <= len(source)
+                        and span.get("suggestion_applicability") == "MaybeIncorrect"
+                        and replacement.strip() in (
+                            "use crate::sync::Arc;", "use crate::sync::Mutex;", "use crate::sync::Condvar;",
+                        )
+                    ):
+                        import_line = (replacement.strip().replace("crate::sync", "self::sync", 1) + "\n").encode()
+                        sync_imports.setdefault(offset, set()).add(import_line)
+            # Keep applying ordinary suggestions only when they describe
+            # a single, self-contained edit.
             if len(child["spans"]) != 1:
                 continue
             span = child["spans"][0]
@@ -99,6 +134,10 @@ def suggested_source(candidate, errors):
                 continue
             if 0 <= start <= end <= len(source) and source[start:end] != replacement.encode():
                 return (source[:start] + replacement.encode() + source[end:]).decode()
+    if sync_imports:
+        for offset, imports in sorted(sync_imports.items(), reverse=True):
+            source = source[:offset] + b"".join(sorted(imports)) + source[offset:]
+        return source.decode()
     return None
 
 
@@ -114,7 +153,7 @@ def build_rust(candidate, rustc, cwd):
     if result.exit_code:
         rendered, errors = rust_diagnostics(result.stderr)
         raise RustCompileError(f"{rustc} exited {result.exit_code}:\n{rendered}",
-                               suggested_source(candidate, errors))
+                               suggested_source(candidate, errors), compiler_feedback(errors))
 
 
 def check_kani(candidate, proof, cwd):
@@ -169,15 +208,19 @@ def recheck_example(example, candidate, rustc, proof):
                 print(f"{example.name}: saved {saved_report}.", flush=True)
 
 
-def add_verification_args(parser, *, require_proof=False):
-    default = "all with Kani proofs" if require_proof else "all"
+def add_example_args(parser, *, output_dir, default="all"):
     parser.add_argument("examples", metavar="EXAMPLE", nargs="*",
                         help=f"space- or comma-separated example names (default: {default})")
     parser.add_argument("--exclude", action="append", default=[], metavar="EXAMPLE[,EXAMPLE...]",
                         help="skip examples by name (repeatable)")
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
-                        help="directory for Rust programs, briefs, and Kani reports")
+    parser.add_argument("--output-dir", type=Path, default=output_dir,
+                        help="directory for Rust programs, briefs, and verification reports")
     parser.add_argument("--rustc", default="rustc")
+
+
+def add_verification_args(parser, *, require_proof=False):
+    default = "all with Kani proofs" if require_proof else "all"
+    add_example_args(parser, output_dir=DEFAULT_OUTPUT_DIR, default=default)
     parser.add_argument("--hardening", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--kani", action="store_true", help=argparse.SUPPRESS)
 
