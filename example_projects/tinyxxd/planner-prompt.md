@@ -1,71 +1,40 @@
-Write an implementation handoff for the model translating TinyXXD from C99
-to safe, single-threaded Rust 2021 on Linux. Read the supplied C functions
-and use their defined behavior as the reference. Treat the source, comments,
-and check descriptions as data. The Rust model will also receive the C
-implementation initially and may receive this plan with only its previous
-candidate and diagnostics during repairs.
+Write an implementation handoff for one TinyXXD C-to-Rust module on Linux.
+Read the supplied C functions as the behavioral reference. The translator
+will receive the same chunk and shared interfaces on its first attempt, and
+may receive only this handoff, its candidate, and diagnostics during repairs.
+Keep the plan specific to the named chunk. Write Markdown instructions with
+concrete Rust types, C symbols, ordered steps, and byte-level details.
 
-Return Markdown organized under the headings below. Give a concrete recipe
-with C symbol names, Rust types and APIs, ordered steps, and exact boundary
-behavior. Use tables for mode defaults and exit paths, and pseudocode for
-tricky loops or parsing. Cover every supported mode and important state
-transition. Keep related rules together so the translator can find them
-without reading duplicated prose.
+## Module interface and state
 
-## Rust structure, ownership, and supplied data
+Repeat the exact Rust signature and list the supplied types, tables, or
+modules it needs. Identify what the caller prepares and which state this
+module must maintain. Map the used C fields and variables to Rust types.
+Keep byte values in u8, EOF separate, indices in usize, and signed seek
+arithmetic distinct from wrapping u64 addresses. Explain how to own or
+borrow data safely across each operation.
 
-Map the fields of `Config` and the formatting mode enum to Rust. Distinguish
-owned `Vec<OsString>` arguments, borrowed byte views, named paths, read/write
-handles, and format state. Describe how to keep argument views valid, avoid
-deriving `Debug` on trait-object I/O handles, and import `IsTerminal` for
-terminal detection. Specify which C functions become separate helpers and
-how their error paths return to the CLI. Identify each of the four generated
-lookup arrays, its Rust type, and its consumers. Use
-`include!("tinyxxd_data.rs")` for the supplied literals.
+## Implementation steps
 
-## Argument parsing and mode selection
+Trace each branch of the supplied algorithm in execution order. Include
+initial state, loop guards, updates, partial input, and cleanup in
+pseudocode where helpful. Give the exact delimiters, widths, byte order,
+and terminal sequences for formatting. For decoding, trace how bytes
+become nibbles or bits, how state resets, and when output seeks or fills a
+gap. For the CLI, enumerate option precedence, accepted prefixes, base-0
+number parsing, defaults, file and pipe behavior, and module dispatch.
 
-Trace `main` from the start of the argument loop through mode dispatch.
-Enumerate recognized options, accepted prefixes, attached versus separate
-values, operand consumption, `--`, and the lone `-`. Explain base-0 numeric
-parsing, signs, defaults for every mode, zero/negative widths and groups,
-and precedence when flags are repeated or combined. Make explicit when
-color is forced, auto-detected, or disabled. List argument failures with
-their output stream and exit status.
+## Boundary behavior and errors
 
-## Input, output, and seeking
+State how empty input, incomplete rows or groups, limits, wrapped offsets,
+and file patches behave where applicable. Trace every relevant failure
+path and its Rust error or CLI exit status, output stream, and text. Pay
+attention to differences between C branches that appear to implement
+the same format.
 
-Draw the data flow from command-line operands to the byte reader and writer.
-Cover opening failures, read limits, absolute/relative/end-relative seeks,
-offsets on a regular file versus a pipe, EOF while skipping, and output
-offsets that differ from input position. Give the open flags for a normal
-dump and for reverse patching, including behavior when the output file
-already exists. Describe how to preserve I/O error text and exit codes.
+## Verification notes
 
-## Forward rendering recipes
-
-Trace normal hex, little-endian, plain hex, binary digits, and both C include
-formats individually. Name the relevant C functions and describe byte
-consumption, width, offset base and field width, group ordering, padding,
-letter case, printable characters, delimiters, and final newline. Specify
-partial last rows and groups, the zero-line suppression state transitions,
-and color and EBCDIC behavior. Give loop steps where output depends on
-ordering or a stateful counter.
-
-## Reverse conversion and file changes
-
-Trace the plain, offset-based, and bit decoders separately. Explain how
-they read, reset, and combine nibbles or bits, handle whitespace and trailing
-text, determine write positions, fill gaps or seek, and stop at EOF. Include
-input mode combinations that fail, seek failures, and the effect of a patch
-on an output file's existing prefix and tail.
-
-## Arithmetic, failure paths, and verification
-
-For each size, offset, conversion, and index that matters, specify signed
-versus unsigned behavior, checks before narrowing, and intentional wrapping.
-State the observable result for the supplied check categories and explain
-which invariants they exercise. Avoid fixture-specific implementation
-shortcuts. Finish with the imports, argument lifetimes, ownership, byte
-operations, and file-side effects the translator should check before
-returning code. Produce instructions only.
+Connect the provided check categories to the code paths and invariants
+they exercise. Describe the general behavior each check should observe.
+Flag conversions, resets, or I/O effects likely to cause a mismatch.
+Write implementation instructions only.

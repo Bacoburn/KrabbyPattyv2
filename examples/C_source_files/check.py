@@ -142,7 +142,7 @@ def suggested_source(candidate, errors):
     return None
 
 
-def build_rust(candidate, rustc, cwd, *, binary=None, timeout=60, optimize=False):
+def build_rust(candidate, rustc, cwd, *, binary=None, timeout=60, optimize=False, suggestions_for=None):
     binary = cwd / "fixed" if binary is None else binary
     optimization = ["-O"] if optimize else []
     try:
@@ -155,7 +155,7 @@ def build_rust(candidate, rustc, cwd, *, binary=None, timeout=60, optimize=False
     if result.exit_code:
         rendered, errors = rust_diagnostics(result.stderr)
         raise RustCompileError(f"{rustc} exited {result.exit_code}:\n{rendered}",
-                               suggested_source(candidate, errors), compiler_feedback(errors))
+                               suggested_source(suggestions_for or candidate, errors), compiler_feedback(errors))
 
 
 def check_kani(candidate, proof, cwd):

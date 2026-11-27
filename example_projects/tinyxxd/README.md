@@ -12,34 +12,41 @@ From the repository root on Linux with GCC and Python 3.9+:
 ./translate-tinyxxd.sh --reference-only
 ```
 
-The runner builds the pinned C source and exercises 41 cases. They cover
+The runner builds the pinned C source and exercises 55 cases. They cover
 binary input, formatting flags, seek and length limits, reverse conversion,
 file creation and truncation, reverse patching, and exit diagnostics.
-Each case runs in a separate directory with deterministic inputs.
 
 ## Translate and compare
 
 Run with Ollama and Rust with Clippy available. The defaults are
-`qwen3.6:35b-a3b` for the plan and `qwen3-coder:30b` for the Rust file.
-The [planner prompt](planner-prompt.md) asks for concrete recipes for
-each format, argument precedence, file semantics, and Rust ownership.
-Qwen3-Coder receives the generated plan for the first implementation
-and for repairs.
-Start with a 32K Ollama context so the source, plan, and generated code
-can share a context window. If Ollama is serving on a custom port,
-set `OLLAMA_HOST` or pass `--endpoint`.
+`qwen3.6:35b-a3b` for planning and `qwen3-coder:30b` for translation.
+The [planner prompt](planner-prompt.md) asks for a detailed handoff for each
+chunk using its C functions, fixed Rust interface, and check coverage.
+If Ollama is serving on a custom port, set `OLLAMA_HOST` or pass `--endpoint`.
+
+Start with the plain hex formatter.
+
+```bash
+./translate-tinyxxd.sh --through plain
+```
+
+Run the full workflow to continue through reverse decoding, C include
+formatting, normal hex, bits, little-endian hex, and CLI integration.
 
 ```bash
 ./translate-tinyxxd.sh
 ```
 
-Clippy compiles without unsafe code. Each case then compares stdout,
-stderr, exit status, and file contents byte for byte against C. The
-first mismatch goes back to the model as repair feedback. The runner
-copies the four literal lookup tables into `tinyxxd_data.rs` so the
-model can use the exact C data. It saves the plan in
-`example_projects/generated/tinyxxd/translation-brief.md`. Changing the
-planner prompt, its input, or planner settings refreshes the saved plan
-the next time the runner generates Rust. After all
-cases pass, it publishes `tinyxxd.rs`, `tinyxxd_data.rs`, and `tinyxxd`.
-Use `--check-only` to verify a saved candidate without calling the models.
+Each chunk gets up to 10 translation attempts by default. Override the
+limit with `--attempts N`. Clippy compiles each candidate with unsafe code
+forbidden. The first compiler failure or C comparison mismatch goes back
+to the model for repair. Each formatter and decoder has a dedicated test
+driver. The assembled CLI must pass all 55 cases for stdout, stderr, exit
+status, and file contents.
+
+The runner caches plans in `example_projects/generated/tinyxxd/plans/`
+and checkpoints passing modules under `src/` in that directory. A retry
+of the same command rechecks and reuses passing modules. The final pass
+publishes the `tinyxxd` executable alongside `src/`. Use
+`--check-only --through plain` to recheck the first chunk or
+`--check-only` to verify the full port without model requests.
