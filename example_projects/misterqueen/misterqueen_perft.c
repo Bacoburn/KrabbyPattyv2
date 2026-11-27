@@ -1,8 +1,9 @@
 #include <stdio.h>
+#include <string.h>
 
 #include "perft.h"
 
-int main(void)
+int main(int argc, char **argv)
 {
     struct {
         const char *name;
@@ -16,6 +17,12 @@ int main(void)
         {"promotion", "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", 4, 422333},
     };
     int failed = 0;
+
+    if (argc == 2 && strcmp(argv[1], "--fixtures") == 0) {
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i)
+            printf("%s\t%d\t%s\n", cases[i].name, cases[i].depth, cases[i].fen);
+        return 0;
+    }
 
     bb_init();
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
