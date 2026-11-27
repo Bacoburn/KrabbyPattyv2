@@ -196,13 +196,13 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
 
 
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
-                        require_rust_fence=False):
+                        require_rust_fence=False, recover_fenced_truncation=False):
     truncation = None
     try:
         content = request_completion(args, messages, model=model, reasoning_effort=reasoning_effort,
                                      max_tokens=max_tokens)
     except ModelTokenLimitError as error:
-        if not require_rust_fence:
+        if not (require_rust_fence or recover_fenced_truncation):
             raise
         truncation = error
         content = error.content
@@ -210,7 +210,7 @@ def request_translation(args, messages, *, model=None, reasoning_effort=None, ma
         r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$",
         content.replace("\r\n", "\n"), re.MULTILINE | re.DOTALL,
     )
-    languages = ("rust", "rs") if require_rust_fence else ("", "rust", "rs")
+    languages = ("rust", "rs") if require_rust_fence or truncation is not None else ("", "rust", "rs")
     if len(blocks) == 1 and blocks[0][1].strip().lower() in languages and blocks[0][2].strip():
         return blocks[0][2].rstrip() + "\n"
     if truncation is not None:

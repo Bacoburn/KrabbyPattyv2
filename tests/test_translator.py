@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from translator import ModelTimeoutError, TranslationError, fuzz_cases, request_translation
+from translator import ModelTimeoutError, ModelTokenLimitError, TranslationError, fuzz_cases, request_translation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +49,22 @@ fn main() {
 
 
 class TranslatorTest(unittest.TestCase):
+    def test_optional_fence_accepts_raw_source_and_recovers_a_closed_truncated_reply(self):
+        args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
+        rust = "fn main() {}\n"
+
+        def response(content, reason):
+            choice = {"message": {"content": content}, "finish_reason": reason}
+            return BytesIO(json.dumps({"choices": [choice]}).encode())
+
+        for content, reason in ((rust, "stop"), (f"```rust\n{rust}```\nExtra", "length")):
+            with self.subTest(reason=reason), patch("translator.urlopen", return_value=response(content, reason)):
+                self.assertEqual(request_translation(args, [], recover_fenced_truncation=True), rust)
+
+        with patch("translator.urlopen", return_value=response(rust, "length")):
+            with self.assertRaises(ModelTokenLimitError):
+                request_translation(args, [], recover_fenced_truncation=True)
+
     def test_socket_timeout_is_classified_with_request_deadline(self):
         args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
         for error in (socket.timeout("timed out"), URLError(socket.timeout("timed out"))):

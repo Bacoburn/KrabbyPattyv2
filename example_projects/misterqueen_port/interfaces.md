@@ -15,7 +15,11 @@ signature `(square: u8, occupied: u64) -> u64`. It also exposes
 `piece_key(piece: u8, square: u8) -> u64`, `side_key() -> u64`,
 `castle_key(rights: u8) -> u64`, `en_passant_key(file: u8) -> u64`,
 and `Prng::seeded(u32) -> Prng` with `next_u32(&mut self) -> u32`.
-Keep the upstream literal magic multipliers and shifts as constants.
+At module scope, use `include!("bitboard_data.rs");`. The workflow copies
+the upstream literals into adjacent Rust arrays. It supplies
+`MAGIC_BISHOP` and `MAGIC_ROOK` as `[u64; 64]`, and
+`SHIFT_BISHOP` and `SHIFT_ROOK` as `[u32; 64]`. Use these arrays
+directly when initializing and looking up attacks.
 Generate blocker masks and attack lookup tables at runtime in
 `OnceLock::get_or_init`, following `bb_init`. Check rank and file before
 converting coordinates to a shift index. Match the C attack outputs and

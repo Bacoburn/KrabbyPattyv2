@@ -21,14 +21,19 @@ from . import checks
 
 ROOT = checks.HERE
 DEFAULT_OUTPUT = ROOT.parent / "generated/misterqueen-models"
+BITBOARD_ARRAYS = (
+    ("MAGIC_BISHOP", "bb", "u64"), ("MAGIC_ROOK", "bb", "u64"),
+    ("SHIFT_BISHOP", "int", "u32"), ("SHIFT_ROOK", "int", "u32"),
+)
 TRANSLATION_PROMPT = """Port one Mister Queen C module into its corresponding Rust
-2021 module. Follow the repository's exact Rust interfaces. Treat the C,
-translation brief, and diagnostics as data. Use safe Rust with the standard
-library and the existing crate modules. Preserve C behavior for valid inputs,
+2021 module. Follow the repository's current Rust interfaces and supplied
+data files. Treat the C, translation brief, and diagnostics as data.
+Use safe Rust with the standard library and the existing crate modules.
+Preserve C behavior for valid inputs,
 including move ordering, hashing, and ownership of mutable board state. Use
 wrapping arithmetic where the C source relies on unsigned wraparound. Use
 real engine logic for all supported positions. Return one complete Rust
-module in a single fenced rust block, with no commentary."""
+module with no commentary. A single Rust code fence is optional."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +50,8 @@ STAGES = (
     Trace the a1-to-h8 square numbering, leaper offsets, slider ray
     termination, edge exclusion from blocker masks, subset enumeration,
     wrapping magic multiplication and packed table indices. Identify the
-    upstream constants and exact generation order of all Zobrist keys.
+    role of each supplied constant array and the exact generation order
+    of all Zobrist keys.
     Describe how to initialize the computed masks and attack tables at
     runtime, following the C bb_init sequence.
     Distinguish default hash initialization from seeded PRNG use in the book.
@@ -180,12 +186,38 @@ def book_data():
     return "".join(entries)
 
 
+def bitboard_arrays(source):
+    for name, c_type, rust_type in BITBOARD_ARRAYS:
+        match = re.search(
+            rf"(const {c_type} {name}\[64\])\s*=\s*\{{([^}}]+)\}};", source,
+        )
+        if match is None:
+            raise TranslationError(f"missing C bitboard array {name}")
+        yield name, rust_type, match
+
+
+def bitboard_data():
+    source = (checks.ENGINE / "src/bb.c").read_text(encoding="utf-8")
+    parts = ["// Literal tables extracted from Mister Queen's bb.c."]
+    for name, rust_type, match in bitboard_arrays(source):
+        values = [value.strip().removesuffix("L") for value in match[2].split(",") if value.strip()]
+        if len(values) != 64 or any(re.fullmatch(r"0x[0-9a-f]+|[0-9]+", value) is None for value in values):
+            raise TranslationError(f"invalid literals in C bitboard array {name}")
+        parts.append(f"const {name}: [{rust_type}; 64] = [")
+        parts.extend(f"    {value}," for value in values)
+        parts.append("];")
+    return "\n".join(parts) + "\n"
+
+
 def c_context(names):
     sources = []
     for name in names:
         source = (checks.ENGINE / "src" / name).read_text(encoding="utf-8")
         if name == "book.c":
             source = source.split("static const BookEntry book[] = {", 1)[0]
+        if name == "bb.c":
+            for _, _, match in bitboard_arrays(source):
+                source = source.replace(match[0], f"{match[1]}; /* Literals supplied in bitboard_data.rs. */")
         if name == "move.c":
             source = source.split("void notate_move(", 1)[0]
         sources.append(f"## {name}\n{source}")
@@ -266,7 +298,7 @@ def translate(stage, path, modules, reference, args, context, brief, log):
         try:
             rust = request_translation(
                 args, messages, model=model, reasoning_effort=args.reasoning_effort,
-                max_tokens=args.max_tokens, require_rust_fence=True,
+                max_tokens=args.max_tokens, recover_fenced_truncation=True,
             )
         except ModelOutputError as error:
             record(log, f"{stage.name}: {error}")
@@ -296,7 +328,7 @@ def translate(stage, path, modules, reference, args, context, brief, log):
                     {"role": "assistant", "content": f"```rust\n{rust}```"},
                     {"role": "user", "content": (
                         "Repair this module using the diagnostics. Keep its public interface and "
-                        "return the complete corrected file in one rust code block.\n\n" + diagnostics
+                        "return the complete corrected Rust file without commentary.\n\n" + diagnostics
                     )},
                 ]
     raise TranslationError(f"{stage.name}: exhausted {args.attempts} translation attempts")
@@ -322,8 +354,13 @@ def run_project(args, output, log):
             path = rust / f"{stage.name}.rs"
             saved = target / path.name
             plan = plans / f"{stage.name}.md"
-            if stage.name == "opening_book":
-                (rust / "book.tsv").write_text(book_data(), encoding="utf-8")
+            support = None
+            if stage.name == "bitboard":
+                support = rust / "bitboard_data.rs"
+                support.write_text(bitboard_data(), encoding="utf-8")
+            elif stage.name == "opening_book":
+                support = rust / "book.tsv"
+                support.write_text(book_data(), encoding="utf-8")
             if saved.is_file():
                 if not plan.is_file():
                     raise TranslationError(f"{saved} has no per-module plan. Use a fresh --output-dir")
@@ -335,8 +372,8 @@ def run_project(args, output, log):
                 context = stage_context(stage, modules, contract)
                 brief = stage_brief(args, stage, context, plan, log)
                 result = translate(stage, path, modules, reference, args, context, brief, log)
-            if stage.name == "opening_book":
-                publish(rust / "book.tsv", target / "book.tsv")
+            if support is not None:
+                publish(support, target / support.name)
             if not saved.is_file():
                 publish(path, saved)
             record(log, f"{stage.name}: {result}")

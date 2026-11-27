@@ -47,7 +47,9 @@ publishes `misterqueen-rust` and its Rust entry point.
 
 - The bitboard stage compares 108,697 outputs with C, including every
   relevant blocker pattern for bishops and rooks, leaper attacks,
-  hash keys, and the seeded PRNG.
+  hash keys, and the seeded PRNG. Literal magic and shift tables are
+  copied from the C source into a generated data file. The model
+  translates the engine logic using those tables.
 - The move-generation stage runs the same four FEN positions and depths
   as the C perft driver. The expected node counts are 197,281, 97,862,
   43,238, and 422,333. The Rust check also verifies that the traversals
