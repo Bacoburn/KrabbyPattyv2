@@ -128,6 +128,7 @@ def suggested_source(candidate, errors):
                 and replacement.strip() in (
                     "use std::io::BufRead;", "use std::io::Read;",
                     "use std::io::Seek;", "use std::io::Write;",
+                    "use std::io::IsTerminal;",
                 )
             )
             if span.get("suggestion_applicability") != "MachineApplicable" and not io_trait_import:

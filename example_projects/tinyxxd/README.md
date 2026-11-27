@@ -32,6 +32,8 @@ set `OLLAMA_HOST` or pass `--endpoint`.
 Clippy compiles without unsafe code. Each case then compares stdout,
 stderr, exit status, and file contents byte for byte against C. The
 first mismatch goes back to the model as repair feedback. The runner
-saves the plan in `example_projects/generated/tinyxxd/translation-brief.md`
-and publishes `tinyxxd.rs` and `tinyxxd` after all cases pass.
+copies the four literal lookup tables into `tinyxxd_data.rs` so the
+model can use the exact C data. It saves the plan in
+`example_projects/generated/tinyxxd/translation-brief.md`. After all
+cases pass, it publishes `tinyxxd.rs`, `tinyxxd_data.rs`, and `tinyxxd`.
 Use `--check-only` to verify a saved candidate without calling the models.
