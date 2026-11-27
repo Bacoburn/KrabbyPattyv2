@@ -18,6 +18,11 @@ The [pthreads corpus](examples/multi_thread/README.md) includes 15 examples
 with Loom and Shuttle harnesses. Use `./translate-multi.sh atomic_counter`
 to translate one with Loom, or add `--checker both` to run both checkers.
 
+## Project translation targets
+
+The [Mister Queen C chess engine](example_projects/README.md) includes build
+instructions and reference checks for a future Rust port.
+
 ## Run the standalone translator with your own cases
 
 Use Linux with Python 3.10+, a C compiler with UBSan support such as GCC, and a recent stable Rust compiler. No Python packages are required.
