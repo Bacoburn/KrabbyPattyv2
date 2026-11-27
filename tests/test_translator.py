@@ -9,6 +9,7 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from translator import TranslationError, fuzz_cases, request_translation
 
@@ -47,6 +48,24 @@ fn main() {
 
 
 class TranslatorTest(unittest.TestCase):
+    def test_http_error_includes_provider_message_without_credentials(self):
+        args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
+        for body, expected in (
+            (b'{"error":"prompt exceeds the loaded context"}', ": prompt exceeds the loaded context"),
+            (b'{"error":{"message":"rejected request \\nBearer example-token"}}',
+             ": rejected request Bearer [redacted]"),
+            (b"<html>Generic error</html>", ""),
+        ):
+            with self.subTest(body=body):
+                error = HTTPError(args.endpoint, 400, "Bad Request", None, BytesIO(body))
+                with (
+                    patch.dict("os.environ", {"TRANSLATOR_API_KEY": "example-token"}),
+                    patch("translator.urlopen", side_effect=error),
+                    self.assertRaises(TranslationError) as raised,
+                ):
+                    request_translation(args, [])
+                self.assertEqual(str(raised.exception), "model endpoint returned HTTP 400" + expected)
+
     def test_reasoning_budget_and_truncated_output(self):
         args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
         choice = {"message": {"reasoning": "thinking"}, "finish_reason": "length"}

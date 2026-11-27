@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -130,6 +131,25 @@ def compare(rust_binary, case, expected, cwd, timeout):
         )
 
 
+def endpoint_error_detail(error, token):
+    try:
+        with error:
+            response = json.loads(error.read(16384))
+    except (HTTPException, OSError, ValueError):
+        return ""
+    if not isinstance(response, dict):
+        return ""
+    detail = response.get("error", response.get("message"))
+    if isinstance(detail, dict):
+        detail = detail.get("message")
+    if not isinstance(detail, str):
+        return ""
+    if token:
+        detail = detail.replace(token, "[redacted]")
+    printable = "".join(character if character.isprintable() else " " for character in detail)
+    return " ".join(printable.split())[:500]
+
+
 def request_completion(args, messages, *, model=None, reasoning_effort=None, max_tokens=None):
     payload = {"model": model if model is not None else args.model, "messages": messages}
     if reasoning_effort is not None:
@@ -150,7 +170,9 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
         choice = body["choices"][0]
         message = choice["message"]
     except HTTPError as error:
-        raise TranslationError(f"model endpoint returned HTTP {error.code}") from error
+        detail = endpoint_error_detail(error, token)
+        message = f"model endpoint returned HTTP {error.code}"
+        raise TranslationError(f"{message}: {detail}" if detail else message) from error
     except (URLError, TimeoutError) as error:
         reason = error.reason if isinstance(error, URLError) else error
         error_type = ModelTimeoutError if isinstance(reason, TimeoutError) else TranslationError
