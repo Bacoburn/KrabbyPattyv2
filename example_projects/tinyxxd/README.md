@@ -21,6 +21,10 @@ Each case runs in a separate directory with deterministic inputs.
 
 Run with Ollama and Rust with Clippy available. The defaults are
 `qwen3.6:35b-a3b` for the plan and `qwen3-coder:30b` for the Rust file.
+The [planner prompt](planner-prompt.md) asks for concrete recipes for
+each format, argument precedence, file semantics, and Rust ownership.
+Qwen3-Coder receives the generated plan for the first implementation
+and for repairs.
 Start with a 32K Ollama context so the source, plan, and generated code
 can share a context window. If Ollama is serving on a custom port,
 set `OLLAMA_HOST` or pass `--endpoint`.
@@ -34,6 +38,8 @@ stderr, exit status, and file contents byte for byte against C. The
 first mismatch goes back to the model as repair feedback. The runner
 copies the four literal lookup tables into `tinyxxd_data.rs` so the
 model can use the exact C data. It saves the plan in
-`example_projects/generated/tinyxxd/translation-brief.md`. After all
+`example_projects/generated/tinyxxd/translation-brief.md`. Changing the
+planner prompt, its input, or planner settings refreshes the saved plan
+the next time the runner generates Rust. After all
 cases pass, it publishes `tinyxxd.rs`, `tinyxxd_data.rs`, and `tinyxxd`.
 Use `--check-only` to verify a saved candidate without calling the models.

@@ -9,11 +9,12 @@ import shutil
 import sys
 import tempfile
 
+from example_projects.planner import translation_plan
 from examples.C_source_files.agent import add_translation_args
 from examples.C_source_files.check import RustCompileError
 from translator import (
     CandidateError, ModelOutputError, ModelTimeoutError, TranslationError,
-    positive, request_completion, request_translation,
+    positive, request_translation,
 )
 
 from . import checks
@@ -260,25 +261,12 @@ def stage_context(stage, modules, contract):
 
 
 def stage_brief(args, stage, context, path, log):
-    if path.is_file():
-        return path.read_text(encoding="utf-8").strip()
-    record(log, f"{stage.name}: requesting a detailed plan from {args.planner_model}.")
-    brief = request_completion(
-        args,
-        [
-            {"role": "system", "content": (ROOT / "planner-prompt.md").read_text(encoding="utf-8")},
-            {"role": "user", "content": (
-                f"{context}\n\n# Module-specific planning focus\n{stage.focus.strip()}"
-            )},
-        ],
-        model=args.planner_model, reasoning_effort=args.planner_reasoning_effort,
-        max_tokens=args.planner_max_tokens,
+    return translation_plan(
+        args, path,
+        prompt=(ROOT / "planner-prompt.md").read_text(encoding="utf-8"),
+        context=f"{context}\n\n# Module-specific planning focus\n{stage.focus.strip()}",
+        announce=lambda: record(log, f"{stage.name}: requesting a detailed plan from {args.planner_model}."),
     )
-    with tempfile.TemporaryDirectory(prefix=".brief-", dir=path.parent) as directory:
-        pending = Path(directory) / path.name
-        pending.write_text(brief + "\n", encoding="utf-8")
-        pending.replace(path)
-    return brief
 
 
 def check(stage, directory, modules, reference, args):

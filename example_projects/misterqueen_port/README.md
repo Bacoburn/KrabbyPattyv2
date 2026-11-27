@@ -38,7 +38,9 @@ the loaded context during a request.
 The default output directory is `example_projects/generated/misterqueen-models/`.
 Each module's instructions are saved under `plans/<module>.md`, and
 passing Rust modules are saved under `src/`. Later runs recheck saved
-modules and reuse any saved plan for a module still in progress.
+modules and reuse the saved plans for unfinished modules when the
+planner prompt, input, and settings match. Otherwise they regenerate
+the affected plan before requesting Rust.
 `verification.log` shows the latest run's checks and repair diagnostics.
 Use a fresh `--output-dir` to compare model settings. A full pass
 publishes `misterqueen-rust` and its Rust entry point.
