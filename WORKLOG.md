@@ -47,6 +47,8 @@ verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 3
 | 2026-11-26 | `vansh/openttd-saveload` | `7811c1d` | Record report artifacts | work log update | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `ae08fd4` | Format evidence numbers in report artifacts | ad-hoc report verification passed | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `3c65952` | Merge `origin/main` into feature branch locally | clean ort merge, no conflicts; 38/38 suite; push held | local only |
+| 2026-11-26 | `vansh/openttd-saveload` | `391a6fc` | Merge two newer `origin/main` commits and push feature branch | clean ort merge; 38/38 suite; `origin/vansh/openttd-saveload` verified at `391a6fc` | pushed |
+| 2026-11-26 | `main` and feature | `391a6fc` | Fast-forward `main` to feature and push `main` | 38/38 suite on `main`; `origin/main` verified at `391a6fc` | pushed |
 
 ## Current artifacts
 
