@@ -20,12 +20,18 @@ the upstream literals into adjacent Rust arrays. It supplies
 `MAGIC_BISHOP` and `MAGIC_ROOK` as `[u64; 64]`, and
 `SHIFT_BISHOP` and `SHIFT_ROOK` as `[u32; 64]`. Use these arrays
 directly when initializing and looking up attacks.
-Generate blocker masks and attack lookup tables at runtime in
-`OnceLock::get_or_init`, following `bb_init`. Check rank and file before
-converting coordinates to a shift index. Match the C attack outputs and
-Zobrist keys on all squares. Initialize the hash
-keys from the C PRNG's fixed default state, independently of any seeded
-PRNG later used for opening-book selection.
+Move the C globals into owned tables. The computed state includes the
+64-entry leaper and blocker-mask arrays, the 64-entry slider offsets,
+the packed attack arrays, and the Zobrist keys. Build these by mutating
+local values inside the initializer, then store the completed table
+structs in an immutable `static OnceLock`. Lookups borrow fields from
+`OnceLock::get_or_init`. Keep initializer helpers independent of the
+public lookups so initialization cannot reenter the same lock.
+
+Check rank and file before converting coordinates to a shift index.
+Match the C attack outputs and Zobrist keys on all squares. Initialize
+the hash keys from the C PRNG's fixed default state, independently of
+any seeded PRNG later used for opening-book selection.
 
 ## board
 
