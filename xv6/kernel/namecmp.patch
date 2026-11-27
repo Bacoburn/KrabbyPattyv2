@@ -1,9 +1,0 @@
---- a/fs.c
-+++ b/fs.c
-@@ -516,6 +515,0 @@
--int
--namecmp(const char *s, const char *t)
--{
--  return strncmp(s, t, DIRSIZ);
--}
--

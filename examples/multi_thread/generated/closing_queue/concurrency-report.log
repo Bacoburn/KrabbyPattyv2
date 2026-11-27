@@ -1,0 +1,44 @@
+== Loom ==
+
+running 1 test
+test concurrent_workers ... Loom input 0, up to 2 preemptions and 1000 schedules
+Loom input 1, up to 2 preemptions and 1000 schedules
+Loom input 3, up to 2 preemptions and 1000 schedules
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling translation-concurrency-model v0.1.0 (/tmp/multi-thread-rust-vkb7yrty/model-ocvsmaer)
+warning: function `main` is never used
+  --> candidate.rs:74:4
+   |
+74 | fn main() {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `translation-concurrency-model` (test "model") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.70s
+     Running model.rs (/shared/home/garlicbutter/KrabbyPattyv2/target/multi-thread-model/debug/build/translation-concurrency-model/edb2376882eddab3/out/model-edb2376882eddab3)
+== Shuttle ==
+
+running 1 test
+test concurrent_workers ... Shuttle input 0, 64 sampled schedules
+Shuttle input 1, 64 sampled schedules
+Shuttle input 3, 64 sampled schedules
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling translation-concurrency-model v0.1.0 (/tmp/multi-thread-rust-vkb7yrty/model-ocvsmaer)
+warning: function `main` is never used
+  --> candidate.rs:74:4
+   |
+74 | fn main() {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `translation-concurrency-model` (test "model") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.63s
+     Running model.rs (/shared/home/garlicbutter/KrabbyPattyv2/target/multi-thread-model/debug/build/translation-concurrency-model/f5dcc6be8e205b2b/out/model-f5dcc6be8e205b2b)
