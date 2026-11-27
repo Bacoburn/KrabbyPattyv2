@@ -29,8 +29,8 @@ Run `./translate-project.sh` to continue through evaluation, tables,
 opening book, search, and the UCI loop. Use `--endpoint` if needed.
 The script also understands `TRANSLATOR_ENDPOINT` and `OLLAMA_HOST`.
 Use `--model` and `--planner-model` to choose other installed models.
-The planner can return up to 4,096 tokens per module by default. Use
-`--planner-max-tokens` to adjust that limit. The loaded model context
+Ollama controls the planner's output length by default. Use
+`--planner-max-tokens` to set an explicit cap. The loaded model context
 needs room for the module's C source, interfaces, plan, and Rust reply.
 Repair requests also include the previous candidate. `ollama ps` shows
 the loaded context during a request.
