@@ -20,9 +20,8 @@ to translate one with Loom, or add `--checker both` to run both checkers.
 
 ## Project translation targets
 
-The [Mister Queen project workflow](example_projects/misterqueen_port/README.md)
-translates the C chess engine one Rust module at a time. It checks bitboards,
-legal move counts, and UCI behavior against the C reference.
+The [Mister Queen C chess engine](example_projects/README.md) includes build
+instructions and reference checks for a future Rust port.
 
 ## Run the standalone translator with your own cases
 

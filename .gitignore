@@ -1,7 +1,6 @@
 __pycache__/
 
 /target/
-/example_projects/generated/
 /targets/openttd_save/results.jsonl
 /targets/openttd_save/results-*.jsonl
 /targets/openttd_save/build/
