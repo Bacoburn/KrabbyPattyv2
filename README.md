@@ -24,6 +24,10 @@ The [Mister Queen project workflow](example_projects/misterqueen_port/README.md)
 translates the C chess engine one Rust module at a time. It checks bitboards,
 legal move counts, and UCI behavior against the C reference.
 
+The [TinyXXD target](example_projects/tinyxxd/README.md) translates a
+single-threaded hex-dump CLI and compares its output and file changes
+byte for byte with the C reference.
+
 ## Run the standalone translator with your own cases
 
 Use Linux with Python 3.10+, a C compiler with UBSan support such as GCC, and a recent stable Rust compiler. No Python packages are required.
