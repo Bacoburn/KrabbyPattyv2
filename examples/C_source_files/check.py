@@ -141,12 +141,13 @@ def suggested_source(candidate, errors):
     return None
 
 
-def build_rust(candidate, rustc, cwd):
-    binary = cwd / "fixed"
+def build_rust(candidate, rustc, cwd, *, binary=None, timeout=60, optimize=False):
+    binary = cwd / "fixed" if binary is None else binary
+    optimization = ["-O"] if optimize else []
     try:
         result = run(
             [rustc, "--edition=2021", "--error-format=json", "-F", "unsafe-code",
-             candidate, "-o", binary], cwd, timeout=60,
+             *optimization, candidate, "-o", binary], cwd, timeout=timeout,
         )
     except TranslationError as error:
         raise CandidateError(f"{rustc}: {error}") from error

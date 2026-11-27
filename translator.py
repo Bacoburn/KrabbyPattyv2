@@ -9,6 +9,7 @@ from pathlib import Path
 import random
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -173,10 +174,11 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
         detail = endpoint_error_detail(error, token)
         message = f"model endpoint returned HTTP {error.code}"
         raise TranslationError(f"{message}: {detail}" if detail else message) from error
-    except (URLError, TimeoutError) as error:
+    except (URLError, TimeoutError, socket.timeout) as error:
         reason = error.reason if isinstance(error, URLError) else error
-        error_type = ModelTimeoutError if isinstance(reason, TimeoutError) else TranslationError
-        raise error_type(f"model request failed: {error}") from error
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            raise ModelTimeoutError(f"model request timed out after {args.model_timeout}s") from error
+        raise TranslationError(f"model request failed: {error}") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise TranslationError("model response did not contain a chat completion") from error
     content = message.get("content") if isinstance(message, dict) else None

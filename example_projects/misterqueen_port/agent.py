@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from examples.C_source_files.agent import add_translation_args
+from examples.C_source_files.check import RustCompileError
 from translator import (
     CandidateError, ModelOutputError, ModelTimeoutError, TranslationError,
     positive, request_completion, request_translation,
@@ -45,6 +46,8 @@ STAGES = (
     termination, edge exclusion from blocker masks, subset enumeration,
     wrapping magic multiplication and packed table indices. Identify the
     upstream constants and exact generation order of all Zobrist keys.
+    Describe how to initialize the computed masks and attack tables at
+    runtime, following the C bb_init sequence.
     Distinguish default hash initialization from seeded PRNG use in the book.
     The reference compares blockers, attacks, hash keys, and PRNG outputs.
     """),
@@ -269,22 +272,31 @@ def translate(stage, path, modules, reference, args, context, brief, log):
             record(log, f"{stage.name}: {error}")
             messages = original
         except ModelTimeoutError as error:
-            if not args.fallback_model or model == args.fallback_model:
-                raise
-            model = args.fallback_model
-            record(log, f"{stage.name}: {error}. Switching to {model}.")
+            record(log, f"{stage.name}: attempt {attempt}/{args.attempts}: {error}.")
+            if args.fallback_model and model != args.fallback_model and attempt < args.attempts:
+                model = args.fallback_model
+                record(log, f"{stage.name}: switching to {model}.")
+            messages = original
         else:
             path.write_text(rust, encoding="utf-8")
             try:
                 return check(stage, path.parent, modules, reference, args)
             except CandidateError as error:
                 record(log, f"{stage.name}: {error}")
+                diagnostics = str(error)
+                if isinstance(error, RustCompileError):
+                    diagnostics = error.feedback or diagnostics
+                    if stage.name == "bitboard" and "error[E0080]" in str(error):
+                        diagnostics += (
+                            "\nGenerate the blocker masks and attack lookup tables at runtime in "
+                            "OnceLock::get_or_init. Validate rank and file before forming a bit shift."
+                        )
                 messages = [
                     *original,
                     {"role": "assistant", "content": f"```rust\n{rust}```"},
                     {"role": "user", "content": (
                         "Repair this module using the diagnostics. Keep its public interface and "
-                        "return the complete corrected file in one rust code block.\n\n" + str(error)
+                        "return the complete corrected file in one rust code block.\n\n" + diagnostics
                     )},
                 ]
     raise TranslationError(f"{stage.name}: exhausted {args.attempts} translation attempts")

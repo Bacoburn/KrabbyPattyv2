@@ -10,6 +10,7 @@ import signal
 import subprocess
 import time
 
+from examples.C_source_files.check import build_rust
 from translator import CandidateError, TranslationError, run
 
 
@@ -163,10 +164,7 @@ def compile_rust(directory, modules, body, args, *, engine=False):
     headers = "#![forbid(unsafe_code)]\n#![allow(dead_code, unused_imports)]\n"
     declarations = "".join(f"mod {name};\n" for name in modules)
     root.write_text(headers + declarations + "\n" + body + "\n", encoding="utf-8")
-    execute(
-        [args.rustc, "--edition=2021", "--color=never", "-F", "unsafe_code", "-O", root, "-o", binary],
-        directory, args.build_timeout, "Rust build", error_type=CandidateError,
-    )
+    build_rust(root, args.rustc, directory, binary=binary, timeout=args.build_timeout, optimize=True)
     return binary
 
 

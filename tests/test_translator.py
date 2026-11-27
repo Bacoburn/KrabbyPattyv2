@@ -2,6 +2,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 import json
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -9,9 +10,9 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
-from translator import TranslationError, fuzz_cases, request_translation
+from translator import ModelTimeoutError, TranslationError, fuzz_cases, request_translation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,13 @@ fn main() {
 
 
 class TranslatorTest(unittest.TestCase):
+    def test_socket_timeout_is_classified_with_request_deadline(self):
+        args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
+        for error in (socket.timeout("timed out"), URLError(socket.timeout("timed out"))):
+            with self.subTest(error=error), patch("translator.urlopen", side_effect=error):
+                with self.assertRaisesRegex(ModelTimeoutError, "model request timed out after 10s"):
+                    request_translation(args, [])
+
     def test_http_error_includes_provider_message_without_credentials(self):
         args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
         for body, expected in (
