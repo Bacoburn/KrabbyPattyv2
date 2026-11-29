@@ -49,6 +49,8 @@ verdicts, 5/5 hidden verdicts, Kani proof success, 11 decompiled functions and 3
 | 2026-11-26 | `vansh/openttd-saveload` | `3c65952` | Merge `origin/main` into feature branch locally | clean ort merge, no conflicts; 38/38 suite; push held | local only |
 | 2026-11-26 | `vansh/openttd-saveload` | `391a6fc` | Merge two newer `origin/main` commits and push feature branch | clean ort merge; 38/38 suite; `origin/vansh/openttd-saveload` verified at `391a6fc` | pushed |
 | 2026-11-26 | `main` and feature | `391a6fc` | Fast-forward `main` to feature and push `main` | 38/38 suite on `main`; `origin/main` verified at `391a6fc` | pushed |
+| 2026-11-26 | `main` | `08ac0e2` | Record final merge and push | work log update; `origin/main` verified at `08ac0e2` | pushed |
+| 2026-11-26 | `fix/barrier-portability` | `c20fc6a` | Replace nonportable `pthread_barrier_t` with mutex/condvar barrier | regression test first red then green; 40/40 suite; 135 sanitized C runs, 0 failures | local only |
 
 ## Current artifacts
 
