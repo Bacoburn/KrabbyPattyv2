@@ -807,3 +807,70 @@ class RepeatArmTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+class FixtureFamilyTest(unittest.TestCase):
+    """The fixture families the harness can grade, not just the one it has graded."""
+
+    FIXTURES = ROOT / "tests" / "fixtures"
+
+    def tests_each_family_has_two_balanced_disjoint_splits(self):
+        families = sorted(q.name for q in self.FIXTURES.iterdir() if q.is_dir())
+        self.assertEqual(families, ["checked_divide"], families)
+        for family in families:
+            with self.subTest(family=family):
+                dev = json.loads((self.FIXTURES / family / "dev.json").read_text())
+                hold = json.loads((self.FIXTURES / family / "holdout.json").read_text())
+                self.assertEqual(len(dev), len(hold), json.dumps([dev, hold]))
+                for case in dev + hold:
+                    self.assertIn("stdin", case)
+                    self.assertIn("stdout", case)
+                overlap = {c["stdin"] for c in dev} & {c["stdin"] for c in hold}
+                self.assertEqual(overlap, set(), sorted(overlap))
+
+    def tests_the_checked_divide_expectations_agree_with_the_c_reference(self):
+        """Every split case is checked against the reference binary, not against the note."""
+        import shutil
+        import tempfile
+        if shutil.which("clang") is None:
+            self.skipTest("clang not installed: the C reference cannot be compiled")
+        source = ROOT / "examples" / "C_source_files" / "checked_divide" / "checked_divide.c"
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "reference"
+            built = subprocess.run(
+                ["clang", "-std=c11", "-O0", "-g", "-fsanitize=undefined",
+                 "-fno-sanitize-recover=undefined", "-o", str(binary), str(source)],
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            for split in ("dev", "holdout"):
+                cases = json.loads((self.FIXTURES / "checked_divide" / f"{split}.json").read_text())
+                for case in cases:
+                    with self.subTest(split=split, stdin=case["stdin"]):
+                        ran = subprocess.run([str(binary)], input=case["stdin"],
+                                             capture_output=True, text=True, timeout=20,
+                                             env=dict(os.environ, TMPDIR=directory))
+                        self.assertEqual(ran.stderr, "", ran.stderr)
+                        self.assertEqual(ran.returncode, case.get("exit_code", 0))
+                        self.assertEqual(ran.stdout, case["stdout"])
+
+    def tests_no_stdin_bytes_are_shared_between_families(self):
+        """The same bytes in two families must not be read as one expectation.
+
+        The subtraction family, whose fixture is recorded with the run artifacts, rejects
+        unparseable input silently with exit status 1; this family prints `invalid` and exits 0.
+        Sharing a stdin string across families is therefore a landmine for a reader who
+        reuses a case file, and a case was moved to `nope` when a test caught the collision.
+        """
+        seen = {}
+        for family in sorted(q.name for q in self.FIXTURES.iterdir() if q.is_dir()):
+            for case in json.loads((self.FIXTURES / family / "dev.json").read_text()) + \
+                                 json.loads((self.FIXTURES / family / "holdout.json").read_text()):
+                self.assertNotIn(case["stdin"], seen, f"{family} reuses {seen.get(case['stdin'])}")
+                seen[case["stdin"]] = family
+        self.assertGreater(len(seen), 1, seen)
+
+    def tests_a_familys_unparseable_case_is_rejected_exactly_by_its_own_contract(self):
+        """Rejection is per family: silent exit 1 here would miss this program's diagnostic."""
+        cases = json.loads((self.FIXTURES / "checked_divide" / "dev.json").read_text())
+        rejected = [c for c in cases if c["stdout"] == "invalid\n"]
+        self.assertEqual([c["stdin"] for c in rejected], ["nope\n"])
+        for case in rejected:
+            self.assertEqual(case.get("exit_code", 0), 0, case)

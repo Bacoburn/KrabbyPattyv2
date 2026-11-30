@@ -1,0 +1,18 @@
+[
+ {
+  "stdin": "7 -2\n",
+  "stdout": "-3 1\n"
+ },
+ {
+  "stdin": "5 0\n",
+  "stdout": "undefined\n"
+ },
+ {
+  "stdin": "1 2 3\n",
+  "stdout": "0 1\n"
+ },
+ {
+  "stdin": "\n",
+  "stdout": "invalid\n"
+ }
+]
