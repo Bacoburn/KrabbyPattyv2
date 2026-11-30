@@ -2,16 +2,16 @@
   "schema_version": 1,
   "notes": {
     "path": "c11-rust2021-context.txt",
-    "sha256": "e0deb21009c998838cf58f8078789e67e97154d1fc7b61075776295086ec9d7e",
-    "bytes": 2136
+    "sha256": "efe65cd926b4bd0ddfe7bfe1c0739737ad2a765988c3c1efd9bde5bddf60a86d",
+    "bytes": 2694
   },
   "toolchain": {
     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",
     "pinned_url_version": "1.100.0",
     "note": "The pinned rustdoc URLs use the same version as the local toolchain; re-pin both together."
   },
-  "retrieved_at": "2026-11-30T18:19:33Z",
-  "claims_checked_at": "2026-11-30T18:30:00Z",
+  "retrieved_at": "2026-11-30T21:34:00Z",
+  "claims_checked_at": "2026-11-30T21:36:00Z",
   "sources": [
     {
       "url": "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf",
@@ -63,6 +63,18 @@
         "Separate stdout, stderr and stdin handles exist"
       ],
       "check_method": "text extracted with tag stripping, the Read and Write section and the standard handle list read in place"
+    },
+    {
+      "url": "https://doc.rust-lang.org/1.100.0/reference/names/scopes.html",
+      "http_status": 200,
+      "content_type": "text/html",
+      "bytes": 53295,
+      "sha256": "97eb43953af747fad28e5bc299a99c69702ebcb5b46fe3e108ca803d829a5b5b",
+      "claims": [
+        "Item names from outer modules are not in scope within a nested module",
+        "A path may be used to refer to an item in another module"
+      ],
+      "check_method": "text extracted with tag stripping, the item scopes section read in place"
     }
   ],
   "claims_removed_from_earlier_notes": [

@@ -48,12 +48,36 @@ Use the fixture manifest, not exit codes alone, to split supported inputs from e
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 e0deb21009c998838cf58f8078789e67e97154d1fc7b61075776295086ec9d7e
+    --context-sha256 efe65cd926b4bd0ddfe7bfe1c0739737ad2a765988c3c1efd9bde5bddf60a86d
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
 
 The optional UTF-8 file is limited to 16,384 bytes. It is read once, then sent as user-provided reference data on the initial request and each repair request. With the option omitted, no such file is sent. The file is **sent to the configured inference endpoint**, so review its content and the source before using a nonlocal endpoint. The harness does not fetch docs, call an MCP server, or filter secrets from supplementary context. The system prompt tells the model to treat reference text as data; that framing is not an enforcement or data-loss-prevention boundary.
+### What the notes do and do not cover
+
+The four original pins cover arithmetic, primitives, operators and `std::io`. None of them covers
+the two compile failures the live arm actually produced, so both were documented from a new pin
+rather than guessed at:
+
+- `E0433` (use of unresolved module `io`) is now covered. The failure came from narrowing
+  `use std::io::Read;` to `use std::io::{Read, Write};`, which keeps the two trait names and
+  drops the `io` module name, after which `io::stdin()` no longer resolves. The Rust Reference
+  item-scopes page states that names from outer modules are not in scope inside a nested module
+  and a path must be used to refer to an item in another module, so that URL became a fifth
+  pinned source in `c11-rust2021-context.sources.json`, fetched 2026-11-30 at 53,295 bytes
+  (`97eb4395...`), with two claims read in place. The notes gained one paragraph carrying a
+  worked example of both the failure and its two fixes.
+- `E0599` (no method `read_to_string` found for struct `Stdin`) is **not** covered, and the notes
+  show that by omission rather than pretending. The Rust error index page for E0599 documents
+  only the case where a type does not implement the method; it does not document the rustc
+  variant here, where the trait is implemented but not in scope. The std::io page states that
+  `Read` and `Write` are the core traits but says nothing about scope. Two candidates were
+  checked and rejected as sources: `std/trait.Read.html` 404s at this version, and the Reference
+  traits page carries no in-scope rule. The remedy stays visible in the rustc hint
+  (`use std::io::Read;`), which the repair request already receives in full.
+
+**`--context-sha256 efe65cd926b4bd0ddfe7bfe1c0739737ad2a765988c3c1efd9bde5bddf60a86d`**
 
 After reviewing the notes, run `shasum -a 256 docs/c11-rust2021-context.txt` and record the digest once with the experiment settings. Reuse that recorded value for each comparable run, rather than recomputing it at launch. `--context-sha256` checks the exact file bytes, including line endings, before either compiler or the model is called. A matching hash establishes that the notes did not change, not that the notes are correct.
 
