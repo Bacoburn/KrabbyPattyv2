@@ -135,6 +135,37 @@ the arm's spread; what is measured is that neither instruction makes the arm rel
 longer prompt can now spend the token budget. The obvious next measurement is to raise
 `--max-tokens` and re-run the same five, which has not been done.
 
+### The cap was the constraint, and five runs is still five runs
+
+Three arms at otherwise identical settings, five runs each, from
+`scripts/repeat_arm.py`:
+
+| arm | `--max-tokens` | outcome tally |
+| --- | --- | --- |
+| shape-only repair instruction | 2500 | `build_failed: 5` |
+| with the compiler-fix action clause | 2500 | `build_failed: 2`, `failed_other: 2`, `passed: 1` |
+| action clause, raised cap | 5000 | `build_failed: 2`, `passed: 3` |
+
+The mechanism is legible: the action clause made the reply longer, two runs spent the whole
+2500-token budget and died on the first attempt before compiling at all, and raising the cap to
+5000 (prompt plus reply sits far inside the 65536 context the model registers) removed that
+failure mode entirely. The remaining two failures are the trait-scope `E0599` this arm has had
+throughout. One run in the earlier arms had already given a hint that the cap mattered: the
+`--max-tokens 900` arms hit it while a direct probe of the same settings returned 545 tokens.
+
+The three runs that passed were graded offline on the held-out split as well as the dev split,
+and all three pass four of four cases on both, including the case whose reference rejects its
+input silently. That is the first time this arm has produced more than one candidate that holds
+up outside the cases it was tuned against, and it says nothing yet about translation skill in
+general, which remains one seven-line program.
+
+What the numbers do not support: a claim that the cap improved the arm. Two-sided Fisher exact
+tests on the tallies give p = 0.17 for 3/5 against 0/5 and p = 0.52 for 3/5 against 1/5, so the
+direction is consistent and the significance is not there. At a 60% pass rate against the 0%
+baseline, eight runs per arm would decide it; at 60% against the 20% the clause arm suggests,
+sixteen would, and sixteen runs per arm is the next measurement; the guide will not call the
+change an improvement until it exists. Sixteen runs is about ninety minutes of model time per
+arm, so it needs a machine that is otherwise idle.
 ### Which docs to use
 
 | Question | First source | How to pin it |
