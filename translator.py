@@ -175,12 +175,15 @@ def endpoint_error_detail(error, token):
     return " ".join(printable.split())[:500]
 
 
-def request_completion(args, messages, *, model=None, reasoning_effort=None, max_tokens=None):
+def request_completion(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
+                       temperature=None):
     payload = {"model": model if model is not None else args.model, "messages": messages}
     if reasoning_effort is not None:
         payload["reasoning_effort"] = reasoning_effort
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
+    if temperature is not None:
+        payload["temperature"] = temperature
     request = Request(
         args.endpoint.rstrip("/") + "/chat/completions",
         data=json.dumps(payload).encode(),
@@ -231,11 +234,11 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
 
 
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
-                        require_rust_fence=False, recover_fenced_truncation=False):
+                        temperature=None, require_rust_fence=False, recover_fenced_truncation=False):
     truncation = None
     try:
         content = request_completion(args, messages, model=model, reasoning_effort=reasoning_effort,
-                                     max_tokens=max_tokens)
+                                     max_tokens=max_tokens, temperature=temperature)
     except ModelTokenLimitError as error:
         if not (require_rust_fence or recover_fenced_truncation):
             raise
@@ -441,7 +444,9 @@ def translate(args):
         else:
             candidate = cwd / "candidate.rs"
             for attempt in range(1, args.attempts + 1):
-                rust = request_translation(args, messages)
+                rust = request_translation(args, messages, max_tokens=args.max_tokens,
+                                           temperature=args.temperature,
+                                           reasoning_effort=args.reasoning_effort)
                 candidate.write_text(rust)
                 try:
                     check_explicit(args, candidate, rust_binary, baselines, cwd)
@@ -519,7 +524,8 @@ def print_config(args):
         "rustc": {"command": args.rustc, "version": tool_version(args.rustc)},
         "compile_flags": {"c": C_FLAGS, "rust": RUST_FLAGS},
         "model": {"id": args.model, "endpoint": args.endpoint},
-        "generation": {"attempts": args.attempts},
+        "generation": {"attempts": args.attempts, "max_tokens": args.max_tokens,
+                       "temperature": args.temperature, "reasoning_effort": args.reasoning_effort},
         "fuzz": {"count": args.fuzz_count, "seed": args.seed,
                  "int_range": [list(pair) for pair in args.int_range]},
         "timeouts": {"run": args.timeout, "build": args.build_timeout, "model": args.model_timeout},
@@ -552,6 +558,12 @@ def main():
     parser.add_argument("--no-structure-summary", dest="structure_summary", action="store_false",
                         default=True,
                         help="omit the deterministic structure summary from the translation request")
+    parser.add_argument("--max-tokens", type=positive, default=None, metavar="N",
+                        help="cap completion tokens per request; unset leaves the server default in place")
+    parser.add_argument("--temperature", type=float, default=None,
+                        help="sampling temperature in (0, 2]; unset sends no temperature and keeps the server default")
+    parser.add_argument("--reasoning-effort", default=None, metavar="LEVEL",
+                        help="reasoning effort level to request, e.g. low or none; unset sends none")
     parser.add_argument("--context-file", type=Path,
                         help="reviewed UTF-8 reference notes to send to the model (max 16384 bytes)")
     parser.add_argument("--context-sha256", help="expected SHA-256 of --context-file (64 lowercase hex digits)")
@@ -577,6 +589,10 @@ def main():
             parser.error("--context-sha256 must be 64 lowercase hex digits")
     if args.verify_rust is not None and args.context_file is not None:
         parser.error("--context-file applies only to translation, not --verify-rust")
+    if args.temperature is not None and not 0 < args.temperature <= 2:
+        parser.error("--temperature must be greater than 0 and at most 2")
+    if args.reasoning_effort is not None and not args.reasoning_effort.strip():
+        parser.error("--reasoning-effort must name a level, e.g. low")
     if args.output is not None and not args.model:
         parser.error("set --model or TRANSLATOR_MODEL")
     if args.fuzz_count < 0 or bool(args.fuzz_count) != bool(args.int_range):

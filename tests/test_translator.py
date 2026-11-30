@@ -566,6 +566,48 @@ class TranslatorTest(unittest.TestCase):
             self.assertIn("--dev-cases requires --verify-rust --json", process.stderr)
             self.assertNotIn("verdict_counts", process.stderr)
 
+    def test_generation_bounds_are_requested_and_recorded(self):
+        # A run must be able to bound and cool generation without editing code, and
+        # --print-config must record the resolved values so a report stays self-describing.
+        process, requests, output = self.invoke(
+            [SUBTRACTION_RUST],
+            "--max-tokens", "1024", "--temperature", "0.25", "--reasoning-effort", "low",
+        )
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(output, SUBTRACTION_RUST)
+        payload = requests[0][1]
+        self.assertEqual(payload["max_tokens"], 1024)
+        self.assertEqual(payload["temperature"], 0.25)
+        self.assertEqual(payload["reasoning_effort"], "low")
+
+        # Omitting the flags leaves the request exactly as it was: no keys, no defaults.
+        process, requests, output = self.invoke([SUBTRACTION_RUST])
+        self.assertEqual(process.returncode, 0, process.stderr)
+        payload = requests[0][1]
+        for key in ("max_tokens", "temperature", "reasoning_effort"):
+            self.assertNotIn(key, payload)
+
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, cases = folder / "input.c", folder / "cases.json"
+            c.write_text("this is not C\n")
+            cases.write_text(json.dumps([{"stdin": "4 3\n"}]))
+
+            def record(*extra):
+                command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                           "--model", "stub-model", "--endpoint", "http://127.0.0.1:0/v1",
+                           "--print-config", *extra]
+                return json.loads(subprocess.run(command, capture_output=True, text=True, timeout=30,
+                                                 env=dict(os.environ, TMPDIR=directory)).stdout)
+
+            resolved = record("--max-tokens", "77", "--temperature", "0.5", "--reasoning-effort", "none")
+            self.assertEqual(resolved["generation"],
+                             {"attempts": 3, "max_tokens": 77, "temperature": 0.5,
+                              "reasoning_effort": "none"})
+            self.assertEqual(record()["generation"],
+                             {"attempts": 3, "max_tokens": None, "temperature": None,
+                              "reasoning_effort": None})
+
     def test_translation_request_carries_no_evaluation_input(self):
         process, requests, output = self.invoke([SUBTRACTION_RUST])
         self.assertEqual(process.returncode, 0, process.stderr)
