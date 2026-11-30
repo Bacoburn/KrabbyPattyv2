@@ -219,6 +219,54 @@ compiled" is new, not merely unrepeated.
 
 What would decide it is the sixteen-run arm at this digest, which is also now the only valid
 comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
+### The second family found a bug class the first family could not, in its first arm
+
+Three runs on `checked_divide` at the recorded settings (`--attempts 3 --max-tokens 5000
+--temperature 0.1 --reasoning-effort low`), model `LFM3-1.7B-calibrated-oQ8e`, notes digest
+`e5c4a667...`. None passed, and the failures are not the first family's failures:
+
+| run | outcome | what happened |
+| --- | --- | --- |
+| 1 | `build_failed` | token limit again, this time on a program with no long output requirement: the 5000 cap is not a subtraction-family problem |
+| 2 | `reached_grading_failed` | compiled, then printed `2147483648 0` where the C reference prints `undefined` |
+| 3 | `build_failed` | `error[E0433]` with rustc suggesting `i8::stdin()` |
+
+`reached_grading_failed` is a class the harness had never recorded: a run that compiled and then
+failed a case, which is a functional bug rather than a build failure. Run 2's bug is the exact
+edge this family was chosen for: `a == i32::MIN && b == -1` unchecked, so division wraps instead
+of printing `undefined`.
+
+That run's evidence was then destroyed, and by the harness itself. `translate()` kept the model's
+source inside a `TemporaryDirectory` and copied it to `--output` only after every case and every
+fuzz case passed, so a failing run left nothing behind at all, and the only artifact that could
+diagnose the one failure class that shows a real bug was deleted with the directory. A test
+asserted that behaviour, and it is rewritten rather than bypassed: the candidate is now written
+out as soon as one exists, a failing run prints where it is, the run still fails, and nothing
+describes the file as a verified translation.
+
+One further run, at `--max-tokens 20000` because 5000 died on the cap again: attempt 1 failed the
+same case 3, the repair fixed it, and the candidate then passed 4 dev cases and 25 seeded cases.
+Graded on the holdout split it passes 7 of 8.
+
+| split | pass | the failure |
+| --- | --- | --- |
+| dev | 4/4 | |
+| holdout | 7/8 | `1 2 3` wants `0 1`, the model answered `invalid` |
+
+That is the deliberate trap, doing the job it was planted for. The candidate parses into a vector
+and rejects anything that is not exactly two tokens, where the reference's `scanf` stops after two
+conversions and ignores the rest. It is the first candidate in the harness's history whose dev and
+holdout results disagree, and the first translation that is wrong in a way the subtraction family
+cannot express: that family has no input whose rejection depends on how many extra fields the
+reader tolerates.
+
+What this arm does and does not support. It supports: the second family exposes a failure mode the
+first family could never produce, within its first three runs; the 5000 cap binds on this family
+too; and the repair loop can fix a real semantic bug when the failure is legible to the model. It
+does not support any claim about the cap of 200 000 versus 5 000, or about the notes, because the
+two runs used different caps and nothing on this family has a baseline. Four runs against one
+family, two of which never reached the compiler, is a discovery, not a measurement.
+
 ### A second program family, and what one family could never show
 
 The harness has graded one program for its entire history. Eight cases from one seven-line
