@@ -208,7 +208,13 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
             content.strip() if isinstance(content, str) else "",
         )
     if not isinstance(content, str) or not content.strip():
-        raise ModelOutputError("model returned no answer text")
+        detail = f"finish_reason={choice.get('finish_reason')!r}"
+        calls = message.get("tool_calls") if isinstance(message, dict) else None
+        names = [call.get("function", {}).get("name")
+                 for call in calls if isinstance(call, dict)] if isinstance(calls, list) else []
+        if names:
+            detail += "; reply carried tool_calls: " + ", ".join(str(name) for name in names)
+        raise ModelOutputError(f"model returned no answer text; {detail}")
     return content.strip()
 
 

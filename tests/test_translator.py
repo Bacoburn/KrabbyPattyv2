@@ -14,7 +14,8 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from translator import ModelTimeoutError, ModelTokenLimitError, TranslationError, fuzz_cases, load_cases, request_translation
+from translator import (ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError,
+                        fuzz_cases, load_cases, request_completion, request_translation)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,6 +92,19 @@ class TranslatorTest(unittest.TestCase):
                 ):
                     request_translation(args, [])
                 self.assertEqual(str(raised.exception), "model endpoint returned HTTP 400" + expected)
+
+    def test_empty_answer_reports_finish_reason_and_tool_calls(self):
+        args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
+        choice = {"message": {"role": "assistant",
+                              "tool_calls": [{"function": {"name": "write"}},
+                                             {"function": {"name": "read"}}]},
+                  "finish_reason": "tool_calls"}
+        response = BytesIO(json.dumps({"choices": [choice]}).encode())
+        with patch("translator.urlopen", return_value=response):
+            with self.assertRaisesRegex(ModelOutputError,
+                                        "no answer text; finish_reason='tool_calls'; "
+                                        "reply carried tool_calls: write, read"):
+                request_completion(args, [])
 
     def test_reasoning_budget_and_truncated_output(self):
         args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)

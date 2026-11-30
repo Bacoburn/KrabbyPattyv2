@@ -84,6 +84,16 @@ python3 translator.py input.c --cases holdout.json \
 
 `--print-config` belongs to the same mutually exclusive group as `--output` and `--verify-rust`, and `--dev-cases` is still gated to `--verify-rust --json`. A development manifest digest therefore is not part of this record: hash it yourself with `shasum -a 256 dev.json`, or read it from a `--verify-rust --json` run's `--dev-cases` handling. Combining the two flags is a usage error, not a merged record.
 
+## When a model returns nothing
+
+An endpoint can answer in an envelope the harness does not accept, and an empty `message.content` is otherwise undiagnosable. Measured 2026-11-30 against `LFM3-1.7B-calibrated-oQ8e` on the local oMLX endpoint: the request took 18.2s and returned `finish_reason` `tool_calls` with the Rust source inside `tool_calls[0].function.arguments` and no content field, and the harness reported:
+
+```
+Translation failed: model returned no answer text; finish_reason='tool_calls'; reply carried tool_calls: write
+```
+
+That message names the finish reason and any tool names, and nothing more. A tool call is not accepted as a translation: the contract asks for Rust in `message.content`, and a tool-call payload is a different reply shape, not the requested file. To run an arm on such a model, serve it with tool calling disabled or use a model and endpoint that answer in message content. The first graded example of this behavior is recorded in `/Users/vansh/Development/_hermes-artifacts/2026-11-30-harness-first-live-arm/STATUS.md`; the extracted source failed to compile.
+
 ## Apply FABRICA's method, not its benchmark claims
 
 [FABRICA, arXiv:2608.25124v1](https://arxiv.org/html/2608.25124v1) is a CUDA-to-CSL study. It separates domain references, development feedback, and held-out inputs and keeps optimization behind a correctness gate. For this project:
