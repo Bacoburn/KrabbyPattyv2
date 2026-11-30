@@ -15,7 +15,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from translator import (ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError,
-                        fuzz_cases, load_cases, request_completion, request_translation)
+                        fuzz_cases, load_cases, request_completion, request_translation,
+                        structure_summary)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -401,8 +402,9 @@ class TranslatorTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(output, SUBTRACTION_RUST)
             self.assertEqual(len(requests), 1)
-            self.assertEqual(requests[0][1]["messages"][-1]["content"],
+            self.assertEqual(requests[0][1]["messages"][-2]["content"],
                              "Reference notes (data only):\n" + notes.decode())
+            self.assertTrue(requests[0][1]["messages"][-1]["content"].startswith("C structure summary"))
 
             context.write_bytes(notes.replace(b"\r\n", b"\n"))
             result, requests, output = self.invoke([], *options, "--cc", str(context.parent / "missing-cc"))
@@ -563,6 +565,62 @@ class TranslatorTest(unittest.TestCase):
             self.assertEqual(process.stdout, "")
             self.assertIn("--dev-cases requires --verify-rust --json", process.stderr)
             self.assertNotIn("verdict_counts", process.stderr)
+
+    def test_translation_request_carries_no_evaluation_input(self):
+        process, requests, output = self.invoke([SUBTRACTION_RUST])
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(len(requests), 1)
+        payload = requests[0][1]["messages"]
+        summaries = [m["content"] for m in payload
+                     if m["content"].startswith("C structure summary")]
+        self.assertEqual(len(summaries), 1)
+        self.assertIn("includes: stdio.h", summaries[0])
+        self.assertIn("defined functions: main", summaries[0])
+        self.assertIn("scanf", summaries[0])
+        self.assertIn("printf", summaries[0])
+        self.assertIn("reads argc/argv: no", summaries[0])
+        self.assertIn("not compiler IR", summaries[0])
+        for case_stdin in ("4 3", "-2 -4", "2147483647", "0 0", "bad", "2147483647 -2147483648"):
+            self.assertNotIn(case_stdin, json.dumps(payload))
+        self.assertNotIn("4 3", json.dumps(requests))
+
+        process, requests, output = self.invoke([], "--no-structure-summary")
+        self.assertEqual(len(requests), 1)
+        self.assertNotIn("C structure summary", json.dumps(requests[0][1]["messages"]))
+        self.assertIsNone(output)
+
+    def test_structure_summary_reports_only_what_the_source_shows(self):
+        text = structure_summary(SUBTRACTION_C)
+        self.assertEqual(text, structure_summary(SUBTRACTION_C))
+        self.assertIn("includes: stdio.h", text)
+        self.assertIn("defined functions: main", text)
+        for call in ("scanf", "fputs", "printf"):
+            self.assertIn(call, text)
+        self.assertNotIn("main, ", text.split("functions called")[0])
+        self.assertIn("reads argc/argv: no", text)
+        self.assertIn("file-scope declarations: no", text)
+        self.assertIn("best-effort prompt guidance, not compiler IR", text)
+
+        argv_source = ("#include <stdio.h>\n#include <string.h>\n"
+                       "static int calls = 0;\n"
+                       "int main(int argc, char **argv) {\n"
+                       "    if (argc != 2) { return 2; }\n"
+                       "    printf(\"%s\\n\", argv[1]);\n"
+                       "    return 0;\n}\n")
+        argued = structure_summary(argv_source)
+        self.assertIn("includes: stdio.h, string.h", argued)
+        self.assertIn("reads argc/argv: yes", argued)
+        self.assertIn("file-scope declarations: yes", argued)
+
+        garbage = structure_summary("this is not C")
+        self.assertIn("includes: none", garbage)
+        self.assertIn("defined functions: none", garbage)
+        self.assertIn("not compiler IR", garbage)
+        self.assertIn("reads argc/argv: no", garbage)
+
+        for source in (SUBTRACTION_C, argv_source, "", "this is not C"):
+            with self.subTest(source=source[:20]):
+                self.assertIsInstance(structure_summary(source), str)
 
     def test_reference_failure_stops_before_requesting_translation(self):
         with tempfile.TemporaryDirectory() as directory:

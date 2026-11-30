@@ -44,6 +44,13 @@ C_FLAGS = ["-std=c11", "-O0", "-g", "-fsanitize=undefined",
            "-fno-sanitize-recover=undefined", "-pthread"]
 RUST_FLAGS = ["--edition=2021", "--color=never", "-F", "unsafe-code"]
 
+C_KEYWORDS = frozenset("""
+auto break case char const continue default do double else enum extern float for goto if
+inline int long register restrict return short signed sizeof static struct switch typedef
+union unsigned void volatile while _Bool _Complex _Static_assert _Thread_local typeof
+__attribute__ __extension__ asm __asm__ defined __typeof__ _Alignas _Alignof _Generic
+""".split())
+
 
 @dataclass(frozen=True)
 class Result:
@@ -332,6 +339,64 @@ def grade_candidate(args):
     return report
 
 
+SUMMARY_HEADER = (
+    "C structure summary (deterministic scan of the visible source; best-effort prompt guidance, "
+    "not compiler IR)"
+)
+SUMMARY_LIMIT = 12
+
+
+def _listed(values):
+    if not values:
+        return "none"
+    shown = list(values)
+    if len(shown) > SUMMARY_LIMIT:
+        shown = shown[:SUMMARY_LIMIT] + [f"... ({len(values) - SUMMARY_LIMIT} more)"]
+    return ", ".join(shown)
+
+
+def structure_summary(source):
+    """Deterministic best-effort scan of the visible C source, in the style of FABRICA's
+    pre-generation extractor.
+
+    Recovers only what the source text shows: its includes, its defined functions, the
+    identifiers it calls that it does not define, whether it reads argc or argv, and
+    whether it declares file-scope state. It never reads the case manifests, so no
+    evaluation input can reach a prompt through this path. Parsing is best-effort:
+    single-line definitions only, no macro expansion, no lowering to any IR.
+    """
+    text = re.sub(r"/\*.*?\*/", " ", source.replace("\r\n", "\n"), flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", " ", text)
+    includes = []
+    for name in re.findall(r"^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"]+)[>\"]", text, re.MULTILINE):
+        if name not in includes:
+            includes.append(name)
+    defined = []
+    for match in re.finditer(
+        r"^(?:[A-Za-z_]\w*[ \t]+)+([A-Za-z_]\w*)[ \t]*\([^;{}]*\)[ \t]*\{", text, re.MULTILINE
+    ):
+        if match.group(1) not in C_KEYWORDS and match.group(1) not in defined:
+            defined.append(match.group(1))
+    called = []
+    for name in re.findall(r"(?<![\w.])([A-Za-z_]\w*)[ \t]*\(", text):
+        if name not in C_KEYWORDS and name not in defined and name not in called:
+            called.append(name)
+    declares_state = any(
+        line and not line[0].isspace() and not line.startswith("#")
+        and "(" not in line and line.rstrip().endswith(";")
+        for line in text.splitlines()
+    )
+    reads_argv = "yes" if re.search(r"\b(?:argc|argv)\b", text) else "no"
+    return (
+        f"{SUMMARY_HEADER}:\n"
+        f"  includes: {_listed(includes)}\n"
+        f"  defined functions: {_listed(defined)}\n"
+        f"  functions called but not defined here: {_listed(called)}\n"
+        f"  reads argc/argv: {reads_argv}\n"
+        f"  file-scope declarations: {'yes' if declares_state else 'no'}"
+    )
+
+
 def read_context(args):
     """Read the reviewed notes once, checking size and, when given, the exact bytes."""
     with args.context_file.open("rb") as context:
@@ -346,6 +411,7 @@ def read_context(args):
 def translate(args):
     cases = list(load_cases(args.cases))
     source = args.source.resolve()
+    raw_source = None if args.verify_rust is not None else source.read_text()
     messages = [
         {
             "role": "system",
@@ -358,11 +424,13 @@ def translate(args):
                 "Return only complete Rust source."
             ),
         },
-        {"role": "user", "content": source.read_text()},
+        {"role": "user", "content": raw_source},
     ] if args.verify_rust is None else []
     if args.context_file is not None:
         notes = read_context(args)
         messages.append({"role": "user", "content": "Reference notes (data only):\n" + notes.decode("utf-8")})
+    if args.structure_summary and raw_source is not None:
+        messages.append({"role": "user", "content": structure_summary(raw_source)})
     with tempfile.TemporaryDirectory(prefix="c-to-rust-") as directory:
         cwd = Path(directory)
         c_binary, rust_binary = cwd / "reference", cwd / "candidate"
@@ -446,6 +514,7 @@ def print_config(args):
             "size_bytes": len(notes),
             "sha256": hashlib.sha256(notes).hexdigest()},
         "context_sha256": args.context_sha256,
+        "structure_summary": args.structure_summary,
         "c_compiler": {"command": args.cc, "version": tool_version(args.cc)},
         "rustc": {"command": args.rustc, "version": tool_version(args.rustc)},
         "compile_flags": {"c": C_FLAGS, "rust": RUST_FLAGS},
@@ -480,6 +549,9 @@ def main():
                         help="with --verify-rust --json, reject exact stdin overlap with this development manifest")
     parser.add_argument("--model", default=os.environ.get("TRANSLATOR_MODEL"), help="provider's exact model ID")
     parser.add_argument("--endpoint", default=os.environ.get("TRANSLATOR_ENDPOINT", "http://127.0.0.1:11434/v1"))
+    parser.add_argument("--no-structure-summary", dest="structure_summary", action="store_false",
+                        default=True,
+                        help="omit the deterministic structure summary from the translation request")
     parser.add_argument("--context-file", type=Path,
                         help="reviewed UTF-8 reference notes to send to the model (max 16384 bytes)")
     parser.add_argument("--context-sha256", help="expected SHA-256 of --context-file (64 lowercase hex digits)")
