@@ -1,6 +1,8 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
+import hashlib
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -12,7 +14,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from translator import ModelTimeoutError, ModelTokenLimitError, TranslationError, fuzz_cases, request_translation
+from translator import ModelTimeoutError, ModelTokenLimitError, TranslationError, fuzz_cases, load_cases, request_translation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -177,6 +179,231 @@ class TranslatorTest(unittest.TestCase):
         self.assertIn("1 2", process.stderr)
         self.assertEqual(len(requests), 1)
         self.assertIsNone(output)
+
+    def test_offline_verification_checks_a_saved_candidate_without_model_or_output(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            cwd = Path(directory)
+            c, rust, cases = (cwd / name for name in ("input.c", "saved.rs", "cases.json"))
+            c.write_text(SUBTRACTION_C)
+            cases.write_text(json.dumps([{"stdin": "4 3\n", "stdout": "1\n"}]))
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                       "--verify-rust", str(rust), "--model", "", "--endpoint", "http://127.0.0.1:0/v1",
+                       "--fuzz-count", "1", "--seed", "17", "--int-range", "1", "1", "--int-range", "2", "2"]
+            wrong = SUBTRACTION_RUST.replace("i64::from(left) - i64::from(right)",
+                                             "i64::from(left) - i64::from(right) + i64::from(left == 1)")
+            for candidate, code, message in (
+                (SUBTRACTION_RUST, 0, "Passed 1 explicit cases and 1 seeded cases"),
+                (wrong, 1, "fuzz case 1 (seed 17)"),
+            ):
+                with self.subTest(exit_code=code):
+                    rust.write_text(candidate)
+                    process = subprocess.run(command, capture_output=True, text=True, timeout=20,
+                                             env=dict(os.environ, TMPDIR=directory))
+                    self.assertEqual(process.returncode, code, process.stderr)
+                    self.assertIn(message, process.stdout + process.stderr)
+                    self.assertEqual(rust.read_text(), candidate)
+                    self.assertEqual(sorted(p.name for p in cwd.iterdir()), ["cases.json", "input.c", "saved.rs"])
+
+    def test_offline_json_grades_every_case_and_separates_false_rejections(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, rust, cases = (folder / name for name in ("input.c", "saved.rs", "cases.json"))
+            c.write_text(SUBTRACTION_C)
+            rust.write_text(SUBTRACTION_RUST.replace(
+                '=> println!("{}", i64::from(left) - i64::from(right)),',
+                '=> {\n'
+                '            if left == 4 { std::process::exit(2); }\n'
+                '            println!("{}", i64::from(left) - i64::from(right) + i64::from(left == 3));\n'
+                '        },',
+            ))
+            fixtures = [
+                {"stdin": "4 3\n", "stdout": "1\n", "exit_code": 0},
+                {"stdin": "3 2\n", "stdout": "1\n", "exit_code": 0},
+                {"stdin": "2 1\n", "stdout": "1\n", "exit_code": 0},
+                {"stdin": "bad\n", "exit_code": 2},
+            ]
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                       "--verify-rust", str(rust), "--json", "--endpoint", "http://127.0.0.1:0/v1"]
+
+            def invoke():
+                cases.write_text(json.dumps(fixtures))
+                return subprocess.run(command, capture_output=True, text=True, timeout=20,
+                                      env=dict(os.environ, TMPDIR=directory))
+
+            result = invoke()
+            self.assertEqual(result.returncode, 1, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["status"], "mismatch")
+            self.assertEqual(report["candidate_build"], "passed")
+            self.assertEqual([(row["label"], row["verdict"]) for row in report["cases"]], [
+                ("case 1", "unexpected_nonzero_exit"), ("case 2", "output_mismatch"),
+                ("case 3", "match"), ("case 4", "match"),
+            ])
+            self.assertEqual([row["reference_exit_code"] for row in report["cases"]], [0, 0, 0, 2])
+            self.assertEqual(report["cases"][1]["different_fields"], ["stdout"])
+            self.assertNotIn("4 3", result.stdout)
+
+            rust.write_text(SUBTRACTION_RUST)
+            result = invoke()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], "pass")
+
+            rust.write_text("not Rust")
+            result = invoke()
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(result.stdout)
+            self.assertEqual((report["status"], report["candidate_build"], report["cases"]),
+                             ("candidate_build_failed", "failed", []))
+
+            fixtures[2]["stdout"] = "wrong oracle\n"
+            result = invoke()
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(result.stdout)
+            self.assertEqual((report["status"], report["candidate_build"], report["cases"]),
+                             ("reference_failed", "not_run", []))
+
+    def test_offline_json_grades_binary_streams_without_decoding_utf8(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, rust, cases = (folder / name for name in ("copy.c", "copy.rs", "cases.json"))
+            c.write_text("#include <stdio.h>\nint main(void) { int ch; "
+                         "while ((ch = getchar()) != EOF) putchar(ch); fputc(255, stderr); return 0; }\n")
+            binary = "fn main() { std::io::copy(&mut std::io::stdin(), &mut std::io::stdout()).unwrap(); "
+            text = "fn main() { let mut text = String::new(); "
+            trailer = "std::io::Write::write_all(&mut std::io::stderr(), &[255]).unwrap(); }\n"
+            fixtures = [
+                {"stdin_hex": "00FF0A", "stdout_hex": "00ff0a", "stderr_hex": "ff", "exit_code": 0},
+                {"stdin_hex": "", "stdout": "", "stderr_hex": "ff", "exit_code": 0},
+            ]
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                       "--verify-rust", str(rust), "--json"]
+
+            def invoke():
+                cases.write_text(json.dumps(fixtures))
+                result = subprocess.run(command, capture_output=True, text=True, timeout=20,
+                                        env=dict(os.environ, TMPDIR=directory))
+                return result.returncode, json.loads(result.stdout)
+
+            rust.write_text(binary + trailer)
+            code, report = invoke()
+            self.assertEqual((code, report["status"]), (0, "pass"))
+            self.assertEqual([r["verdict"] for r in report["cases"]], ["match", "match"])
+
+            rust.write_text(text + "if std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).is_err() "
+                            "{ std::process::exit(2); } print!(\"{}\", text); " + trailer)
+            code, report = invoke()
+            self.assertEqual((code, report["status"]), (1, "mismatch"))
+            self.assertEqual([r["verdict"] for r in report["cases"]], ["unexpected_nonzero_exit", "match"])
+
+            fixtures[0]["stderr_hex"] = "fe"
+            code, report = invoke()
+            self.assertEqual((code, report["status"], report["cases"]), (1, "reference_failed", []))
+
+    def test_fixtures_reject_ambiguous_or_malformed_hex_streams(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            path = Path(directory) / "cases.json"
+            for case, message in (
+                ({"stdin": "", "stdin_hex": ""}, "stdin or stdin_hex, not both"),
+                ({"stdin": "", "stdout": "", "stdout_hex": "00"}, "stdout or stdout_hex, not both"),
+                ({"stdin_hex": "f"}, "stdin_hex must contain complete hex byte pairs"),
+                ({"stdin_hex": "ff gg"}, "stdin_hex must contain complete hex byte pairs"),
+                ({"stdin_hex": "ff 00"}, "stdin_hex must contain complete hex byte pairs"),
+                ({"stdin": "", "stderr_hex": 255}, "stderr_hex must contain complete hex byte pairs"),
+            ):
+                with self.subTest(case=case):
+                    path.write_text(json.dumps([case]))
+                    with self.assertRaisesRegex(ValueError, message):
+                        list(load_cases(path))
+
+    def test_offline_holdout_preflight_detects_reused_stdin_before_build(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, rust, dev, holdout = (folder / name for name in ("input.c", "saved.rs", "dev.json", "holdout.json"))
+            c.write_text(SUBTRACTION_C)
+            rust.write_text(SUBTRACTION_RUST)
+            holdout.write_text(json.dumps([{"stdin": "4 3\n", "stdout": "1\n"}]))
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(holdout),
+                       "--verify-rust", str(rust), "--json", "--dev-cases", str(dev)]
+
+            def invoke(*flags):
+                return subprocess.run(command + list(flags), capture_output=True, text=True, timeout=20,
+                                      env=dict(os.environ, TMPDIR=directory))
+
+            dev.write_text(json.dumps([{"stdin_hex": "3420330a"}]))
+            result = invoke("--cc", str(folder / "missing-compiler"))
+            self.assertEqual(result.returncode, 1, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual((report["status"], report["candidate_build"], report["cases"]),
+                             ("fixture_overlap", "not_run", []))
+            self.assertEqual(report["overlap_count"], 1)
+            self.assertNotIn("4 3", result.stdout)
+
+            dev.write_text(json.dumps([{"stdin": "1 2\n"}]))
+            result = invoke("--fuzz-count", "1", "--int-range", "1", "1", "--int-range", "2", "2")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], "fixture_overlap")
+
+            result = invoke()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], "pass")
+
+            dev.write_text("not JSON")
+            result = invoke("--cc", str(folder / "missing-compiler"))
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], "invalid_dev_cases")
+
+    def test_versioned_context_file_is_supplied_once_and_retained_for_repair(self):
+        snippet = "Source: Rust 1.100.0 std::io\nCompare stdout and stderr independently.\n"
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            context = Path(directory) / "context.txt"
+            context.write_text(snippet)
+            result, requests, output = self.invoke(["fn main() {}", SUBTRACTION_RUST],
+                                                    "--context-file", str(context))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(output, SUBTRACTION_RUST)
+            self.assertEqual(len(requests), 2)
+            for _, request in requests:
+                hits = [m for m in request["messages"] if snippet in m["content"]]
+                self.assertEqual(len(hits), 1)
+                self.assertEqual(hits[0]["role"], "user")
+            context.write_text("x" * 16385)
+            result, requests, output = self.invoke([], "--context-file", str(context))
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("context file exceeds 16384 bytes", result.stderr)
+            self.assertEqual(requests, [])
+            self.assertIsNone(output)
+
+    def test_context_sha256_pins_exact_bytes_before_build_or_model_request(self):
+        notes = b"Reviewed arithmetic notes.\r\n"
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            context = Path(directory) / "context.txt"
+            context.write_bytes(notes)
+            digest = hashlib.sha256(notes).hexdigest()
+            options = ("--context-file", str(context), "--context-sha256", digest)
+            result, requests, output = self.invoke([SUBTRACTION_RUST], *options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(output, SUBTRACTION_RUST)
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(requests[0][1]["messages"][-1]["content"],
+                             "Reference notes (data only):\n" + notes.decode())
+
+            context.write_bytes(notes.replace(b"\r\n", b"\n"))
+            result, requests, output = self.invoke([], *options, "--cc", str(context.parent / "missing-cc"))
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("context file SHA-256 mismatch", result.stderr)
+            self.assertEqual(requests, [])
+            self.assertIsNone(output)
+
+            for flags, message in (
+                (("--context-sha256", digest), "--context-sha256 requires --context-file"),
+                (("--context-file", str(context), "--context-sha256", digest.upper()), "64 lowercase hex digits"),
+            ):
+                with self.subTest(flags=flags):
+                    result, requests, output = self.invoke([], *flags)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(requests, [])
+                    self.assertIsNone(output)
 
     def test_seeded_generation_is_repeatable(self):
         inputs = [case.stdin for case in fuzz_cases(5, 42, [(-1, 1), (4, 4)])]

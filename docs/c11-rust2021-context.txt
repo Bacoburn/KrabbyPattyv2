@@ -1,0 +1,12 @@
+Reviewed language notes for standalone C11 to safe Rust 2021.
+These notes supplement the target contract and are not a reference implementation.
+
+C source semantics: WG14 N1570 (public C11 committee draft), sections 6.2.5 and 6.3.1.1 describe unsigned arithmetic and integer promotions; section 6.5 describes representability rules for expressions; section 7.21 describes input/output. Determine the effective C operand type before choosing a Rust width or overflow policy.
+https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf
+
+Rust 1.100.0 Reference, operator expressions: do not rely on debug/release overflow behavior to choose arithmetic semantics. Use explicit checked arithmetic when out-of-range results must be rejected, and wrapping arithmetic when the source contract intentionally requires modulo arithmetic. Use explicit byte order when the contract specifies a binary representation; do not substitute native byte order.
+https://doc.rust-lang.org/1.100.0/reference/expressions/operator-expr.html
+https://doc.rust-lang.org/1.100.0/std/primitive.u32.html
+
+Rust 1.100.0 standard library, std::io: use byte-oriented Read and Write when arbitrary input or exact output bytes are required. Only decode UTF-8 where the input contract calls for it. Keep stdout, stderr and exit status separate. A zero exit status alone does not establish that the output matches.
+https://doc.rust-lang.org/1.100.0/std/io/index.html

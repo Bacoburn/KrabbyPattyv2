@@ -1,0 +1,80 @@
+# Translation and verification harness
+
+This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The project-specific targets have their own commands, execution contracts and, where applicable, proof harnesses. Use trusted, self-contained source files and run both paths in an isolated environment: the harness compiles and executes the supplied programs. A temporary directory and `-F unsafe-code` are not a sandbox.
+
+## Verify an existing candidate without a model
+
+```sh
+python3 translator.py input.c --cases checks.json --verify-rust saved.rs
+```
+
+A case declares stdin and can pin stdout, stderr and exit status. For example, for a program that subtracts two integers:
+
+```json
+[
+  {"stdin":"4 3\n","stdout":"1\n","stderr":"","exit_code":0},
+  {"stdin":"-2 -4\n","stdout":"2\n","stderr":"","exit_code":0}
+]
+```
+
+For a byte-copy program that writes nothing to stderr, a supported non-UTF-8 case can be written as:
+
+```json
+[{"stdin_hex":"00ff0a","stdout_hex":"00ff0a","stderr_hex":"","exit_code":0}]
+```
+
+Use one representation per stream: `stdin`/`stdout`/`stderr` encode JSON strings as UTF-8, while `stdin_hex`/`stdout_hex`/`stderr_hex` decode raw bytes. Hex uses complete byte pairs, allows upper- or lowercase digits, and accepts neither spaces nor a `0x` prefix. `""` means an empty stream, not an omitted expectation. Use binary cases only if the program's contract supports those bytes. A Rust port that calls `read_to_string` can reject valid binary input even if every text case passes. In JSON grading, the split check compares the decoded bytes, so `"stdin":"A"` overlaps with `"stdin_hex":"41"`.
+
+The verifier compiles C with UBSan, checks its results against explicit expectations, compiles the existing Rust source with unsafe code forbidden, and compares both programs' stdout, stderr and exit code. It can also run seeded integer cases using the same `--fuzz-count`, `--seed` and `--int-range` flags as translation. It does not read or write model responses, call a server, rewrite the source or produce a new Rust file. An explicit oracle mismatch, failed build or behavioral mismatch gives a nonzero harness exit. A successful program exit is not sufficient for a match. A passing verification covers the supplied cases, not full equivalence. Empty stderr and exit code zero are useful explicit expectations when they are part of the contract.
+
+For comparisons, use the all-case JSON mode instead of the default fail-fast output:
+
+```sh
+python3 translator.py input.c --cases holdout.json --verify-rust saved.rs --json --dev-cases dev.json
+```
+
+The JSON summary has `schema_version`, `status`, `candidate_build`, and `cases`. `case_count` is present once the fixture file has loaded and includes seeded cases, if enabled. If fixture loading, the C reference, or the Rust build fails, `cases` is empty; this is not a score of zero correct cases. Once scoring starts, each row has a case label, both exit codes when available, the names of differing fields, and a verdict. A different positive exit on a reference-success case is `unexpected_nonzero_exit`; count it as a false rejection only if the contract and observed behavior establish rejection. Signals and execution errors have separate verdicts. `output_mismatch` means the exit codes agree but the streams do not. `match` requires all three fields to agree. Fixture contents and raw stdout/stderr are omitted. The CLI exits 0 on `pass`, 1 for a grading failure or mismatch, and 2 for command-line usage errors.
+
+Use the fixture manifest, not exit codes alone, to split supported inputs from expected rejections. Put exact expected stdout, stderr and status in the fixtures when possible. Keep the holdout fixture file and grader output out of repair prompts and context notes. This mode grades standalone stdin programs, not the OpenTTD target's separate file-based harness.
+
+`--dev-cases` is optional and only accepted with `--verify-rust --json`. Pass the exact manifest used for development. The grader compares stdin bytes before invoking either compiler, including seeded inputs on the grading side. It returns `fixture_overlap` and counts distinct overlapping inputs without printing them. An unreadable or invalid development manifest returns `invalid_dev_cases`. This does not check semantically equivalent inputs, duplicate fixtures within a split, or material leaked through notes or prompts. Any development inputs from elsewhere need to be listed in the manifest for the check to cover them.
+
+## Keep references fixed across repairs
+
+```sh
+python3 translator.py input.c --cases dev.json --output candidate.rs \
+    --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
+    --context-sha256 b53138135f41f4f3fc1a2fec184118941f1687e79cea30a33a634095ce716cc1
+```
+
+The optional UTF-8 file is limited to 16,384 bytes. It is read once, then sent as user-provided reference data on the initial request and each repair request. With the option omitted, no such file is sent. The file is **sent to the configured inference endpoint**, so review its content and the source before using a nonlocal endpoint. The harness does not fetch docs, call an MCP server, or filter secrets from supplementary context. The system prompt tells the model to treat reference text as data; that framing is not an enforcement or data-loss-prevention boundary.
+
+After reviewing the notes, run `shasum -a 256 docs/c11-rust2021-context.txt` and record the digest once with the experiment settings. Reuse that recorded value for each comparable run, rather than recomputing it at launch. `--context-sha256` checks the exact file bytes, including line endings, before either compiler or the model is called. A matching hash establishes that the notes did not change, not that the notes are correct.
+
+### Which docs to use
+
+| Question | First source | How to pin it |
+| --- | --- | --- |
+| Does Rust provide this API? What does it guarantee? | [Rust standard library](https://doc.rust-lang.org/1.100.0/std/) | Match `rustc --version`; use that release in the URL. Start with `rustup doc --path --std` on complete rustup installations. |
+| Does Rust 2021 allow or define this construct? | [Rust Reference](https://doc.rust-lang.org/1.100.0/reference/) | Match the compiler release and record the edition separately. |
+| What does C11 define before translation? | [WG14 N1570, public C11 committee draft](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf) | Cite section numbers. Distinguish defined, implementation-defined and undefined behavior. |
+| What does the reference toolchain check? | [Clang UBSan documentation](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html) | Record the actual compiler and flags; upstream documentation is not proof of coverage in a specific executable. |
+
+A docs MCP such as [Context7](https://context7.com/docs/overview) is useful for discovering relevant pages and examples. Use public API names in remote queries, not project source, diagnostics or private tests. Open the official sources, select short excerpts, and record the version, URL and hash of the resulting local notes file. Feed that fixed file to the harness rather than letting retrieval change during a comparison. Neither Context7 nor any other remote service is needed to replay a candidate.
+
+Measured 2026-11-30 against `/websites/doc_rust-lang_stable_std` (source reputation High, 85,947 snippets): a query for `read_to_string`, `read_until` and byte-oriented reading returned the current stable semantics, and `read_to_string` erroring on invalid UTF-8 and `read_until` retaining the delimiter both match the pinned 1.100.0 pages. The resolver reported `Version note: /websites/doc_rust-lang_stable_std has no indexed documentation for version 1.100.0; current documentation is served instead.` It therefore cannot pin the compiler release this harness compiles with, and a silent fallback to current docs is exactly the drift a comparison must reject. Keep Context7 as a discovery and cross-check aid; keep the versioned URLs and the hash-pinned notes file as the authoritative reference. Re-run this check if the pinned `rustc` version changes.
+
+For byte-oriented C input, start with N1570 §7.21.7.2 (`fgets`) or §7.21.8.1 (`fread`) and the target's input contract. On Rust 1.100.0, [`BufRead::read_until`](https://doc.rust-lang.org/1.100.0/std/io/trait.BufRead.html#method.read_until) retains the delimiter byte; it is not a drop-in `fgets` because it does not impose the C buffer bound. Use [`str::from_utf8`](https://doc.rust-lang.org/1.100.0/std/str/fn.from_utf8.html) only when the contract calls for validated text. If the C contract accepts arbitrary bytes, a UTF-8 requirement changes which inputs the Rust translation accepts.
+
+## Apply FABRICA's method, not its benchmark claims
+
+[FABRICA, arXiv:2608.25124v1](https://arxiv.org/html/2608.25124v1) is a CUDA-to-CSL study. It separates domain references, development feedback, and held-out inputs and keeps optimization behind a correctness gate. For this project:
+
+1. Write the contract and representative development cases first. Use independent expected outputs when possible. A broken or unsupported reference is not a Rust failure.
+2. Use `--cases dev.json` for generation and repairs. Use a separate file with fresh cases through `--verify-rust --json --dev-cases dev.json` after the final candidate. Check for near-duplicate inputs yourself. Do not include holdout input, expected output, or reference solutions in context notes or feedback.
+3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results.
+4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
+
+## Where a small text model fits
+
+[Liquid's LFM3-1.7B model documentation](https://docs.liquid.ai/lfm/models/lfm3-1.7b) recommends it for structured outputs and domain specialization, not agentic coding. The first use to test is a structured review role: classify compiler vs behavior vs oracle failures and suggest the next development check. Do not give the model the grading decision. Benchmark the deterministic harness labels and the untuned model first. If the model still adds useful judgment but makes consistent classification errors, test an adapter on reviewed, non-sensitive examples and split by program family, not by adjacent rows of the same run. Keep all held-out program families out of training, retrieval and prompt development. Treat inference and adapter training separately. Liquid documents [MLX inference via `mlx-vlm`](https://docs.liquid.ai/deployment/on-device/mlx) and a [TRL/PEFT LoRA smoke test on CUDA](https://docs.liquid.ai/lfm/fine-tuning/trl) for `LiquidAI/LFM3-1.7B`. Neither establishes adapter training support for this Mac's installed quantization. Use held-out task accuracy and the quality of suggested checks, not perplexity, to decide whether an adapter would help.
