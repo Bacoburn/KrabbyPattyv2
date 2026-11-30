@@ -66,6 +66,31 @@ def used_recovery(log: str) -> bool:
     return "but exactly one fenced block in the reply passed" in log
 
 
+def forwarded_flag(forwarded: list[str], name: str) -> str | None:
+    """Read one value out of the forwarded flags, the way translator.py will see them.
+
+    The runner forwards its arguments verbatim, so the arm's identity is in that list and the
+    summary can record it rather than restating it: a row that does not say which program or
+    which notes digest it ran cannot be compared with a row that does.
+    """
+    for index, value in enumerate(forwarded):
+        if value == name and index + 1 < len(forwarded):
+            return forwarded[index + 1]
+        if value.startswith(name + "="):
+            return value.split("=", 1)[1]
+    return None
+
+
+def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
+    return {
+        "program": Path(input_c).name,
+        "cases": Path(cases).name,
+        "max_tokens": forwarded_flag(forwarded, "--max-tokens"),
+        "model": forwarded_flag(forwarded, "--model"),
+        "context_sha256": forwarded_flag(forwarded, "--context-sha256"),
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--runs", type=int, default=1, help="how many times to run the arm")
@@ -85,6 +110,13 @@ def main(argv: list[str] | None = None) -> int:
     forwarded = [a for a in args.arm_args if a != "--"]
     if not forwarded:
         parser.error("no arm arguments given after --")
+    identity = arm_identity(args.input_c, args.cases, forwarded)
+    undescribed = [name for name, value in identity.items() if value is None]
+    if undescribed:
+        parser.error(
+            "the runner must be able to describe every run in one line; forward "
+            + " and ".join(f"--{name.replace('_', '-')}" for name in undescribed)
+            + " so a row can be compared with a row from another program or cap")
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -109,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
                 "used_recovery": used_recovery(log),
                 "log": str(log_path),
                 "candidate": str(candidate) if candidate.exists() else None,
+                **identity,
             }
         )
         print(
@@ -121,7 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     tally: dict[str, int] = {}
     for row in rows:
         tally[row["outcome"]] = tally.get(row["outcome"], 0) + 1
-    summary = {"runs": args.runs, "tally": tally, "rows": rows, "arm_args": forwarded}
+    summary = {"runs": args.runs, "tally": tally, "rows": rows,
+               "identity": identity, "arm_args": forwarded}
     summary_path = output_dir / f"{args.log_prefix}-summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print("\n" + f"summary: {summary_path}")

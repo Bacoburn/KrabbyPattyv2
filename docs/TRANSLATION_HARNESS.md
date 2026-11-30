@@ -219,6 +219,40 @@ compiled" is new, not merely unrepeated.
 
 What would decide it is the sixteen-run arm at this digest, which is also now the only valid
 comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
+### Three more runs at 20000 tokens, and the single pass did not survive them
+
+Wakeup 25 left one run at `--max-tokens 20000` that passed the dev split, which reads like the cap
+was the problem. Three more runs at the same setting say otherwise: **0 of 3 passed**, with one
+`build_failed`, one `failed_other` and one `reached_grading_failed`. Run-to-run variation dominates
+on this family, and the earlier pass was a sample, not a cap effect. The guide says this now rather
+than letting a single run stand as the finding.
+
+| run | outcome | first error | repairs | what the log shows |
+| --- | --- | --- | --- | --- |
+| 1 | `reached_grading_failed` | E0433 | 2 | compiled, then `2147483648 0` versus `undefined` on case 3 |
+| 2 | `failed_other` | none | 0 | token limit again, at 20000 rather than 5000 |
+| 3 | `build_failed` | E0433 | 2 | the model emitted `i8::stdin()` and `use std::io;` |
+
+Run 1 is the interesting one, and it survived because of the fix in wakeup 25. The candidate widens
+to `i64` and then guards `a == i64::MIN && b == -1`, so the guard is checked on the widened domain
+and never fires for the real edge: `-2147483648` is not `i64::MIN`, so it divides and prints
+`2147483648 0`. That is a bug class a widening translation creates, distinct from the missing guard,
+and it is invisible on the subtraction family. On holdout it passes 3 of 4 and fails the same
+planted case as before, `1 2 3`.
+
+Run 3 says something about the repair contract that needs its own arm before anything changes.
+rustc's E0433 suggestion here is `i8::stdin()`, a suggestion that is simply wrong, and the repair
+instruction tells the model to apply what the diagnostics suggest. It did: the reply contains
+`i8::stdin()` and the correct `use std::io;` in the same error dump. The clause is what makes the
+model apply a bad hint, and this arm cannot tell whether the clause is net-helpful on this family,
+so it is recorded as an open measurement, not changed on a hunch.
+
+The runner now records which program, cap and notes digest produced each run, and refuses to start
+an arm it could not describe: three runs at 5000 and three at 20000 on the same family were not
+comparable until each row said its own cap and digest. The refusal is covered by tests, including a
+real invocation that stops at `repeat_arm.py: error: the runner must be able to describe every run
+in one line`.
+
 ### The second family found a bug class the first family could not, in its first arm
 
 Three runs on `checked_divide` at the recorded settings (`--attempts 3 --max-tokens 5000
