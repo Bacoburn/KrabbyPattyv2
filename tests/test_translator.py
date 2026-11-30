@@ -413,6 +413,49 @@ class TranslatorTest(unittest.TestCase):
         self.assertEqual(inputs, [case.stdin for case in fuzz_cases(5, 42, [(-1, 1), (4, 4)])])
         self.assertEqual(inputs, [b"1 4\n", b"-1 4\n", b"-1 4\n", b"-1 4\n", b"1 4\n"])
 
+    def test_json_report_pins_the_exact_inputs_it_graded(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, rust, cases = (folder / name for name in ("input.c", "saved.rs", "cases.json"))
+            c.write_text(SUBTRACTION_C)
+            rust.write_text(SUBTRACTION_RUST)
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                       "--verify-rust", str(rust), "--json", "--endpoint", "http://127.0.0.1:0/v1"]
+
+            def invoke(*flags, payload=None):
+                cases.write_bytes(json.dumps(payload or [{"stdin": "4 3\n", "stdout": "1\n"}]).encode())
+                process = subprocess.run(command + list(flags), capture_output=True, text=True,
+                                         timeout=20, env=dict(os.environ, TMPDIR=directory))
+                return process, json.loads(process.stdout)
+
+            process, report = invoke()
+            self.assertEqual((process.returncode, report["status"]), (0, "pass"))
+            for name, path in (("source", c), ("cases", cases), ("candidate", rust)):
+                with self.subTest(field=name):
+                    self.assertEqual(report["inputs"][name]["sha256"],
+                                     hashlib.sha256(path.read_bytes()).hexdigest())
+                    self.assertEqual(report["inputs"][name]["size_bytes"], len(path.read_bytes()))
+                    self.assertEqual(report["inputs"][name]["path"], str(path))
+            self.assertIsNone(report["inputs"]["dev_cases"])
+            self.assertEqual(report["inputs"]["fuzz"], {"count": 0, "seed": 0, "int_range": []})
+
+            _, before = invoke()
+            rust.write_text(SUBTRACTION_RUST.replace("println!", "printxln!"))
+            process, report = invoke()
+            self.assertEqual((process.returncode, report["status"], report["candidate_build"]),
+                             (1, "candidate_build_failed", "failed"))
+            self.assertNotEqual(report["inputs"]["candidate"]["sha256"],
+                                before["inputs"]["candidate"]["sha256"])
+            self.assertEqual(report["inputs"]["cases"]["sha256"], before["inputs"]["cases"]["sha256"])
+
+            rust.write_text(SUBTRACTION_RUST)
+            process, report = invoke("--fuzz-count", "1", "--seed", "17", "--int-range", "1", "1",
+                                     "--int-range", "2", "2")
+            self.assertEqual((process.returncode, report["status"]), (0, "pass"))
+            self.assertEqual(report["inputs"]["fuzz"],
+                             {"count": 1, "seed": 17, "int_range": [[1, 1], [2, 2]]})
+            self.assertEqual(report["case_count"], 2)
+
     def test_print_config_records_settings_without_building_or_requesting(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             folder = Path(directory)

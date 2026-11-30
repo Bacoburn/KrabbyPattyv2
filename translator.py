@@ -262,7 +262,8 @@ def build_reference(args, source, c_binary, cwd):
 
 
 def grade_candidate(args):
-    report = {"schema_version": 1, "status": "pass", "candidate_build": "not_run", "cases": []}
+    report = {"schema_version": 1, "status": "pass", "candidate_build": "not_run", "cases": [],
+              "inputs": input_record(args)}
     with tempfile.TemporaryDirectory(prefix="c-to-rust-grade-") as directory:
         cwd = Path(directory)
         c_binary, rust_binary = cwd / "reference", cwd / "candidate"
@@ -392,6 +393,26 @@ def file_record(path):
     blob = Path(path).read_bytes()
     return {"path": str(Path(path).resolve()), "size_bytes": len(blob),
             "sha256": hashlib.sha256(blob).hexdigest()}
+
+
+def optional_file_record(path):
+    """Record a graded input's bytes, or None when the file cannot be read at all."""
+    try:
+        return file_record(path)
+    except OSError:
+        return None
+
+
+def input_record(args):
+    """Identity of the bytes a grading run used, so a report is self-describing."""
+    return {
+        "source": optional_file_record(args.source),
+        "cases": optional_file_record(args.cases),
+        "candidate": optional_file_record(args.verify_rust),
+        "dev_cases": None if args.dev_cases is None else optional_file_record(args.dev_cases),
+        "fuzz": {"count": args.fuzz_count, "seed": args.seed,
+                 "int_range": [list(pair) for pair in args.int_range]},
+    }
 
 
 def print_config(args):
