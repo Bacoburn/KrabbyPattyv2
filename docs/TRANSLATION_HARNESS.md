@@ -219,6 +219,43 @@ compiled" is new, not merely unrepeated.
 
 What would decide it is the sixteen-run arm at this digest, which is also now the only valid
 comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
+### A second program family, and what one family could never show
+
+The harness has graded one program for its entire history. Eight cases from one seven-line
+subtraction mean the "gradeable" claim is one shape repeated: parse two integers, subtract, and
+reject unparseable input by exiting 1 silently. No statement about translation skill could be made
+from that, and no fine-tuning split could either, because a family that is both the tuning source
+and the grading source would be tuned against the thing it is graded on.
+
+So there is a second family now, in `tests/fixtures/checked_divide/`, four dev and four holdout
+cases, from the 523-byte `examples/C_source_files/checked_divide`. It was chosen for three reasons
+that the subtraction family does not have: three output classes (`q r`, `undefined`, `invalid`) so
+the output space is larger than pass or fail, a representability edge where `INT32_MIN / -1` must
+print `undefined` and a naive Rust translation panics instead, and a rejection class that differs
+from subtraction's, which is what the contract clause about exact reproduction is really for.
+
+How its expectations were produced, because "verified" needs a method. Each expected output was
+derived from the C source by reading it, before any program was run. The source was then compiled
+with `clang -std=c11 -O0 -g -fsanitize=undefined -fno-sanitize-recover=undefined` and every case
+run: eight of eight matched and no run printed a UBSan diagnostic. The suite repeats that compile
+and compare on every run in `FixtureFamilyTest`, so the fixture cannot drift from the reference
+without a red test. `proof.rs` was considered as a control candidate and rejected: it is a Kani
+proof harness, not a standalone binary, so the harness cannot grade it.
+
+One case is a deliberate trap. `1 2 3` expects `0 1`, because the reference's `scanf` stops after
+two conversions and ignores the rest, while a translation written as "split the input and require
+exactly two tokens" prints `invalid` and fails. That is the kind of divergence a translator must
+notice, and it is invisible in the subtraction family.
+
+A test caught a real collision: the first draft reused the stdin bytes `bad` for the unparseable
+case, which is exactly what the subtraction family uses, and the two families reject the same bytes
+differently. The case moved to `nope` and the property is now asserted, so no two families may
+share a stdin string.
+
+The lesson applied to this arm: two families still do not make a generalization claim, and the
+guide says so rather than letting a second fixture imply progress. What they do give is the ability
+to ask whether a change travels across programs, which the next arm measures.
+
 ### Which docs to use
 
 | Question | First source | How to pin it |
