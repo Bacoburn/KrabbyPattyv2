@@ -720,6 +720,27 @@ class TranslatorTest(unittest.TestCase):
         self.assertEqual(requests, [])
         self.assertIsNone(output)
 
+    def test_the_contract_covers_unparseable_input_without_prescribing_one_rejection(self):
+        """The malformed-input path is graded too, but the contract must not invent its shape.
+
+        The live fixture returns 1 with every stream empty; the fixture here returns 2 with a
+        line on stderr. One instruction has to cover both, so it demands sameness rather than a
+        specific rejection."""
+
+        process, requests, _output = self.invoke([SUBTRACTION_RUST])
+
+        self.assertEqual(process.returncode, 0)
+        system = next(
+            message["content"]
+            for _path, payload in requests
+            for message in payload["messages"]
+            if message["role"] == "system"
+        )
+        self.assertIn("every input, not only to inputs that parse", system)
+        self.assertIn("the same bytes on stdout and stderr, including when those are empty", system)
+        self.assertNotIn("print nothing", system)
+        self.assertNotIn("exit 1", system)
+
 
 if __name__ == "__main__":
     unittest.main()

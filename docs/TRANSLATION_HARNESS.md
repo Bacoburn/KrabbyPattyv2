@@ -82,6 +82,33 @@ rather than guessed at:
 After reviewing the notes, run `shasum -a 256 docs/c11-rust2021-context.txt` and record the digest once with the experiment settings. Reuse that recorded value for each comparable run, rather than recomputing it at launch. `--context-sha256` checks the exact file bytes, including line endings, before either compiler or the model is called. A matching hash establishes that the notes did not change, not that the notes are correct.
 
 The notes travel with `docs/c11-rust2021-context.sources.json`, which records each pinned source's URL, HTTP status, byte size, SHA-256 of the retrieved bytes, retrieval date, and the claims checked against that fetch. The digest is therefore traceable to a fetched document rather than to an edit history. To re-pin: fetch the versioned URL, hash the retrieved bytes, re-read each claim against the fetched text, correct the notes and the claims list together, then recompute the notes digest. Never edit a note without re-reading its cited source. The previous revision of these notes cited the operator expressions page for checked, wrapping and byte-order arithmetic, which that page does not document; the methods were confirmed on the primitive integer page instead, and the claims moved there. That check is the reason the sources file exists.
+### The contract has to cover the inputs that do not parse
+
+Three iterations of the live arm reached the same wall: the candidate compiled, matched the
+arithmetic cases, and then diverged on the input that does not parse, where the reference
+returns 1 with every stream empty and the candidate wrote a message of its own. The system
+prompt asked for byte-exact stdout, stderr and exit status only "for all valid inputs", so the
+malformed path was never constrained; the model's own reasoning shows it deciding to add a
+diagnostic rather than reproducing the rejection. The clause now applies to every input, and a
+second sentence names the rejection path explicitly: reproduce it exactly, including when the
+bytes are empty, never a diagnostic of your own. Deliberately no specific rejection is
+prescribed, because the two fixtures here disagree about it: this arm's reference is silent and
+exits 1, while the test fixture's reference writes a line to stderr and exits 2. One instruction
+has to cover both, so it demands sameness rather than a shape. The rule is pinned by
+`test_the_contract_covers_unparseable_input_without_prescribing_one_rejection`, which asserts
+both new phrases and rejects a prompt that would prescribe "print nothing" or "exit 1".
+
+Two runs under the new contract do not establish a cause. The first failed all three attempts
+on trait-scope `E0599` before grading; the second produced the first gradeable candidate this
+arm has had, passing four dev cases and four held-out cases including the silent rejection,
+which it implements as a bare `std::process::exit(1)`. Identical settings, different outcomes,
+so the honest statement is that the passing candidate satisfies the clause that was missing and
+that the clause's effect is not measured. It also still carries `.expect("failed to read input")`,
+a latent panic with a message that this fixture never triggers.
+
+The arm is gradeable as of this iteration, which is the precondition the fine-tuning sentence
+below is waiting on.
+
 
 ### Which docs to use
 
