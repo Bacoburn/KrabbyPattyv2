@@ -19,3 +19,15 @@ https://doc.rust-lang.org/1.100.0/book/ch10-02-traits.html
 
 Rust 1.100.0 standard library, std::io: use byte-oriented Read and Write when arbitrary input or exact output bytes are required. Only decode UTF-8 where the input contract calls for it. Keep stdout, stderr and exit status separate. A zero exit status alone does not establish that the output matches.
 https://doc.rust-lang.org/1.100.0/std/io/index.html
+C11 arithmetic and input conversion, the two rules behind the failures this harness has produced.
+When integers are divided, the result of the / operator is the algebraic quotient with any fractional
+part discarded, and if the quotient a/b is not representable the behavior of both a/b and a%b is
+undefined. A translation that widens to a larger type and then divides unchecked can therefore print
+a quotient the reference never printed, and a guard written against the widened type never fires for
+the original edge; where the C program carries its own guard, reproduce the guard, not the arithmetic.
+An input item for a %d directive is the longest sequence of input characters which is, or is a prefix
+of, a matching input sequence, and the first character after that item remains unread, so trailing
+input is left unread rather than rejected. A translation that requires an exact field count therefore
+diverges on input the reference accepts, and an input item of length zero is a matching failure, so
+unparseable input leaves the arithmetic path rather than entering it.
+https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf

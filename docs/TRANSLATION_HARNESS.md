@@ -219,6 +219,42 @@ compiled" is new, not merely unrepeated.
 
 What would decide it is the sixteen-run arm at this digest, which is also now the only valid
 comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
+### The C side of the notes was missing, and the pins had never been checked against their pages
+
+The notes pinned five rustdoc pages and described the C program only as input to translate, so the
+rules the two observed failure classes actually came from were not in the reference the translator
+reads. The C11 committee draft is now a pin of the same kind: the arithmetic sentence and the
+`fscanf` sentences that govern both failure classes are quoted as sentences from the page, with the
+same retrieval record the rustdoc pins carry.
+
+Writing the pin exposed a worse problem. `scripts/check_pins.py` re-fetches each source, compares
+bytes and SHA-256, and re-checks every recorded claim against the fetched text. Every page's bytes
+and SHA-256 were unchanged, and **none of the recorded claims under five rustdoc pins matched the
+page's own text**, because they were written as statements about what the notes said rather than as
+sentences from the page: `Integer operators panic when they overflow in debug mode` is close to the
+page and is not the page, and the sentence that carries the trait-scope claim is `The only
+difference is that the user must bring the trait into scope as well as the types`, which does not
+contain the recorded claim's words. The claims are now verbatim substrings taken programmatically
+from the fetched text, which is why some of them carry the page's own spacing around inline code
+spans, and the paraphrases are kept in the sidecar under
+`claims_replaced_because_they_paraphrased` so the correction is visible rather than silent.
+
+Two more defects came out of the same run. The same standard had been pinned twice, as `http` and
+as `https`, resolving to identical bytes, so one source occupied two rows. And the `u32` pin's
+`checked_div` claim had been written by cutting the sentence short at a clause boundary that looked
+like the end, so it asserted a sentence that is not the page's.
+
+The checker is deliberately outside the unit suite: the suite must run offline and deterministically,
+and this one reaches the network. What the suite can check offline is the shape of the sidecar, and
+`PinsSidecarTest` does that, including that no claim reads as a paraphrase, which fails on every
+claim recorded before this wakeup and passes on the ones now recorded. The sentence-scope claim is
+the honest boundary of that test: it cannot know whether a sentence is the page's, only whether it
+reads like one, so the pin checker remains the authority and the guide says so.
+
+Notes grew 3,446 → 4,581 bytes, digest `e5c4a667…` → `b5a734f2…` → `6a1c1ca9…` across this window,
+and a digest change still disqualifies an earlier arm as a same-experiment control, so no arm here
+is evidence for or against the C-side paragraphs.
+
 ### Three more runs at 20000 tokens, and the single pass did not survive them
 
 Wakeup 25 left one run at `--max-tokens 20000` that passed the dev split, which reads like the cap

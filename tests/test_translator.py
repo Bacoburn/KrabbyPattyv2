@@ -13,6 +13,7 @@ import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlparse
 from urllib.error import HTTPError, URLError
 
 from translator import (REPAIR_INSTRUCTION, ModelOutputError, ModelTimeoutError,
@@ -888,6 +889,69 @@ class ArmIdentityTest(unittest.TestCase):
                 message = errors.getvalue()
                 self.assertIn("forward " + name, message)
                 self.assertNotIn("Traceback", message, "the refusal must be a message, not a crash")
+
+
+class PinsSidecarTest(unittest.TestCase):
+    """The pins are only a citation if a checker can reach the sentence they claim.
+
+    Wakeup 27 found that five rustdoc pins recorded claims as statements about what the notes
+    said rather than as sentences from the page, so no claim matched the page's own text while
+    every page's bytes and digest were unchanged, and that the same standard was pinned twice
+    under http and https. Both are invisible to a byte comparison, so they are invariants here.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sidecar = json.loads((ROOT / "docs" / "c11-rust2021-context.sources.json").read_text())
+        cls.notes = (ROOT / "docs" / cls.sidecar["notes"]["path"]).read_bytes()
+
+    def test_no_source_is_pinned_twice(self):
+        seen = {}
+        for source in self.sidecar["sources"]:
+            parsed = urlparse(source["url"])
+            key = (parsed.netloc, parsed.path)
+            self.assertIsNone(seen.get(key),
+                              f"{source['url']} duplicates {seen.get(key)}")
+            seen[key] = source["url"]
+
+    def test_every_pin_records_how_its_claims_are_checked(self):
+        for source in self.sidecar["sources"]:
+            self.assertTrue(source["claims"], f"{source['url']} claims nothing")
+            for claim in source["claims"]:
+                self.assertTrue(claim.strip(), f"{source['url']} has an empty claim")
+                self.assertNotIn("\n", claim, "a claim with a newline cannot be matched as a sentence")
+            method = source["check_method"]
+            self.assertIn("whitespace normaliz", method,
+                          f"{source['url']} does not say how its claims are matched")
+            self.assertIn("SHA-256", method, f"{source['url']} does not pin bytes")
+
+    def test_every_claim_reads_as_a_sentence_taken_from_the_page(self):
+        """A claim is a sentence from the page, and a paraphrase of one does not end like a sentence.
+
+        Every claim pinned so far is a verbatim sentence or code line and ends with sentence
+        punctuation; every claim pre-fix was a statement about the notes and ended mid-phrase,
+        with words such as "results", "exist", "bytes" and "mode". That is the difference this
+        asserts, and it is the part of the paraphrase defect a checker can reach offline.
+        """
+        for source in self.sidecar["sources"]:
+            for claim in source["claims"]:
+                self.assertTrue(claim.rstrip().endswith((".", ";")),
+                                f"{source['url']} has a claim that does not end as a sentence: "
+                                f"{claim[:80]}")
+
+    def test_the_notes_digest_matches_the_file_the_translator_reads(self):
+        self.assertEqual(hashlib.sha256(self.notes).hexdigest(), self.sidecar["notes"]["sha256"])
+        self.assertEqual(len(self.notes), self.sidecar["notes"]["bytes"])
+
+    def test_a_claim_that_a_page_does_not_carry_is_recorded_as_replaced(self):
+        """A claim is a sentence from the page, so a paraphrase is a replaced claim, not a claim."""
+        for source in self.sidecar["sources"]:
+            replaced = source.get("claims_replaced_because_they_paraphrased", [])
+            for claim in replaced:
+                self.assertNotIn(claim, source["claims"],
+                                 f"{source['url']} still carries a claim the page does not say")
+            for claim in source["claims"]:
+                self.assertNotIn(claim, replaced, f"{source['url']} lists a live claim as replaced")
 
 
 class FixtureFamilyTest(unittest.TestCase):
