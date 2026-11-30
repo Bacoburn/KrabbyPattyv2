@@ -202,6 +202,23 @@ remaining failures become about the model applying the rule rather than not havi
 digest changed, so every earlier arm record is a different experiment and the comparison against
 it would be invalid; run the arm again at the new digest before comparing.
 
+### One run at the new digest compiled first try, which is not a measurement
+
+The smoke run at the new digest passed: one run, zero repairs, no `E0599`, no `E0433`, and the
+candidate's first line is `use std::io::{self, Read, Write};`, which is the shape the new
+paragraph describes. It was graded offline on the holdout split and passes four of four there
+too.
+
+Record what that does and does not carry. At the old digest and the same 5000-token cap, two of
+five runs were `build_failed` on the trait-scope error, so one clean run is not distinguishable
+from the run-to-run spread in the previous arm. The notes also changed between the two, which
+means the earlier five-run arm is no longer a same-experiment control: its `inputs.digest` differs.
+The finding worth keeping is narrower and does not depend on the pin: this arm has never yet
+produced a first-attempt compile with zero repairs at any digest, so the observation "attempt 1
+compiled" is new, not merely unrepeated.
+
+What would decide it is the sixteen-run arm at this digest, which is also now the only valid
+comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
 ### Which docs to use
 
 | Question | First source | How to pin it |
