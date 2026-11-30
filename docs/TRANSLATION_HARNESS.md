@@ -48,7 +48,7 @@ Use the fixture manifest, not exit codes alone, to split supported inputs from e
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 efe65cd926b4bd0ddfe7bfe1c0739737ad2a765988c3c1efd9bde5bddf60a86d
+    --context-sha256 e5c4a667f2f875a2db3dd01c418eba327ee0739cd30dc5367d50304b6149d7e7
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -57,7 +57,7 @@ The optional UTF-8 file is limited to 16,384 bytes. It is read once, then sent a
 ### What the notes do and do not cover
 
 The four original pins cover arithmetic, primitives, operators and `std::io`. None of them covers
-the two compile failures the live arm actually produced, so both were documented from a new pin
+the two compile failures the live arm actually produced, so each was documented from a new pin
 rather than guessed at:
 
 - `E0433` (use of unresolved module `io`) is now covered. The failure came from narrowing
@@ -68,16 +68,24 @@ rather than guessed at:
   pinned source in `c11-rust2021-context.sources.json`, fetched 2026-11-30 at 53,295 bytes
   (`97eb4395...`), with two claims read in place. The notes gained one paragraph carrying a
   worked example of both the failure and its two fixes.
-- `E0599` (no method `read_to_string` found for struct `Stdin`) is **not** covered, and the notes
-  show that by omission rather than pretending. The Rust error index page for E0599 documents
-  only the case where a type does not implement the method; it does not document the rustc
-  variant here, where the trait is implemented but not in scope. The std::io page states that
-  `Read` and `Write` are the core traits but says nothing about scope. Two candidates were
-  checked and rejected as sources: `std/trait.Read.html` 404s at this version, and the Reference
-  traits page carries no in-scope rule. The remedy stays visible in the rustc hint
-  (`use std::io::Read;`), which the repair request already receives in full.
+- `E0599` (no method `read_to_string` found for struct `Stdin`) is now covered too, by the sixth
+  pin: the Rust Book, chapter 10.2, at 1.100.0. It states that calling a trait method differs
+  from calling a regular method only in that the user must bring the trait into scope as well as
+  the types, and its example imports the type and the trait together in one `use`. The failure is
+  the dominant one in this arm, so this is the pin whose effect the next measured arm should
+  carry. The candidates rejected earlier stay rejected and stay recorded: the E0599 error-index
+  page documents only the case where a type does not implement the method, the `std::io` page says
+  nothing about scope, `std/trait.Read.html` 404s at this version, and the Reference traits page
+  carries no in-scope rule. The rustc hint (`use std::io::Read;`) stays visible in the repair
+  request either way.
 
-**`--context-sha256 efe65cd926b4bd0ddfe7bfe1c0739737ad2a765988c3c1efd9bde5bddf60a86d`**
+  Its provenance needed one extra disclosure. The claim is not a raw byte match: the page's HTML
+  source puts line breaks inside the first sentence and an inline `<code>` element inside the
+  second, so a naive byte search for either sentence fails and the check is a whitespace-
+  normalized match. The sidecar records that as the check method instead of leaving a future
+  reader to conclude the sentence is absent.
+
+**`--context-sha256 e5c4a667f2f875a2db3dd01c418eba327ee0739cd30dc5367d50304b6149d7e7`**
 
 After reviewing the notes, run `shasum -a 256 docs/c11-rust2021-context.txt` and record the digest once with the experiment settings. Reuse that recorded value for each comparable run, rather than recomputing it at launch. `--context-sha256` checks the exact file bytes, including line endings, before either compiler or the model is called. A matching hash establishes that the notes did not change, not that the notes are correct.
 
@@ -166,12 +174,41 @@ baseline, eight runs per arm would decide it; at 60% against the 20% the clause 
 sixteen would, and sixteen runs per arm is the next measurement; the guide will not call the
 change an improvement until it exists. Sixteen runs is about ninety minutes of model time per
 arm, so it needs a machine that is otherwise idle.
+### The trait-scope failure had a documentation source after all
+
+The last wakeup left the `E0599` trait-scope gap recorded as deliberately open, on the grounds
+that four candidate sources did not cover it. That record was too quick. The Rust *Book*, not the
+Reference, carries the rule, and it is versioned to the same release: `book/ch10-02-traits.html`
+at 1.100.0, 55,368 bytes, `5e368fd75a30d165...`, sixth pin. The page states that the only
+difference between calling a trait method and calling a regular method is that the user must bring
+the trait into scope as well as the types, and its example imports the type and the trait together
+in one declaration. That is exactly the failure this arm has had in every arm so far, including
+both failures in the five-run cap measurement.
+
+The discipline that found it is the same one that rejected the others: fetch, hash, then read the
+claims in the retrieved bytes, and record which candidates were rejected and why. Two candidates
+were checked and rejected *this* time, not assumed: `reference/items/use-declarations.html` and
+`std/prelude/index.html` both resolved at 1.100.0 and neither states the rule.
+
+One provenance detail is recorded rather than smoothed over: neither claim matches a naive byte
+search of the fetched HTML, because the page's source puts line breaks inside the first sentence
+and an inline `<code>` element inside the second. The claim is verified by a whitespace-normalized
+match, and the sidecar says so. Had this been checked with `grep` alone it would have been recorded
+as absent, which is how the previous, wrong record came about.
+
+This changes what the next measured arm can attribute. With the rule in the pinned notes, a
+`build_failed: 2` outcome can no longer be explained by "the notes never mentioned it", so the
+remaining failures become about the model applying the rule rather than not having it. The notes
+digest changed, so every earlier arm record is a different experiment and the comparison against
+it would be invalid; run the arm again at the new digest before comparing.
+
 ### Which docs to use
 
 | Question | First source | How to pin it |
 | --- | --- | --- |
 | Does Rust provide this API? What does it guarantee? | [Rust standard library](https://doc.rust-lang.org/1.100.0/std/) | Match `rustc --version`; use that release in the URL. Start with `rustup doc --path --std` on complete rustup installations. |
 | Does Rust 2021 allow or define this construct? | [Rust Reference](https://doc.rust-lang.org/1.100.0/reference/) | Match the compiler release and record the edition separately. |
+| What must a user import or bring into scope to use a language feature? | [The Rust Programming Language](https://doc.rust-lang.org/1.100.0/book/) at the rustc release | The Reference defines constructs without saying what callers must import; the Book carries the in-scope rules. Cite the chapter and edition. |
 | What does C11 define before translation? | [WG14 N1570, public C11 committee draft](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf) | Cite section numbers. Distinguish defined, implementation-defined and undefined behavior. |
 | What does the reference toolchain check? | [Clang UBSan documentation](https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html) | Record the actual compiler and flags; upstream documentation is not proof of coverage in a specific executable. |
 

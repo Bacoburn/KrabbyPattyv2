@@ -14,5 +14,8 @@ https://doc.rust-lang.org/1.100.0/std/primitive.u32.html
 Rust 1.100.0 Reference, item scopes: item names from outer modules are not in scope within a nested module, and a path must be used to refer to an item in another module. A use statement brings in only the names it lists, so `use std::io::{Read, Write};` imports the two traits and leaves the `io` module name out of scope, which makes `io::stdin()` fail to resolve. Write `use std::io;` to reach the module, or use the path `std::io::stdin()`. This is the measured E0433 failure of these arms.
 https://doc.rust-lang.org/1.100.0/reference/names/scopes.html
 
+Rust 1.100.0 Book, chapter 10.2, traits: the only difference between calling a trait method and calling a regular method is that the user must bring the trait into scope as well as the types, and the chapter works this by importing the type and the trait in one declaration. The measured failure in these arms is `error[E0599]: no method named read_to_string found for struct Stdin in the current scope`, and the fix has the same shape: name both the module and the trait in a single use, for example `use std::io::{self, Read};`. `use std::io;` alone leaves the trait out of scope, which is the E0599, and `use std::io::Read;` alone drops the module name, which is the E0433 recorded above.
+https://doc.rust-lang.org/1.100.0/book/ch10-02-traits.html
+
 Rust 1.100.0 standard library, std::io: use byte-oriented Read and Write when arbitrary input or exact output bytes are required. Only decode UTF-8 where the input contract calls for it. Keep stdout, stderr and exit status separate. A zero exit status alone does not establish that the output matches.
 https://doc.rust-lang.org/1.100.0/std/io/index.html

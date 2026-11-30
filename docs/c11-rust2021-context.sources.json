@@ -1,84 +1,96 @@
 {
-  "schema_version": 1,
-  "notes": {
-    "path": "c11-rust2021-context.txt",
-    "sha256": "efe65cd926b4bd0ddfe7bfe1c0739737ad2a765988c3c1efd9bde5bddf60a86d",
-    "bytes": 2694
+ "schema_version": 1,
+ "notes": {
+  "path": "c11-rust2021-context.txt",
+  "sha256": "e5c4a667f2f875a2db3dd01c418eba327ee0739cd30dc5367d50304b6149d7e7",
+  "bytes": 3446
+ },
+ "toolchain": {
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",
+  "pinned_url_version": "1.100.0",
+  "note": "The pinned rustdoc URLs use the same version as the local toolchain; re-pin both together."
+ },
+ "retrieved_at": "2026-11-30T21:34:00Z",
+ "claims_checked_at": "2026-11-30T22:19:58Z",
+ "sources": [
+  {
+   "url": "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf",
+   "http_status": 200,
+   "content_type": "application/pdf",
+   "bytes": 1692004,
+   "sha256": "208969fec021e4f4ce87a1873765298c73e7bbb5209b1c5868967c7adfc8492e",
+   "claims": [
+    "Section 6.2.5 defines the unsigned integer types",
+    "Section 6.3.1.1 describes the integer promotions",
+    "Section 6.5 rules that a result outside the range of representable values for its type is undefined behavior",
+    "Section 7.21 covers input/output"
+   ],
+   "check_method": "pdftotext -layout, section headings located and the integer promotion and exceptional-condition text read in place"
   },
-  "toolchain": {
-    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",
-    "pinned_url_version": "1.100.0",
-    "note": "The pinned rustdoc URLs use the same version as the local toolchain; re-pin both together."
+  {
+   "url": "https://doc.rust-lang.org/1.100.0/reference/expressions/operator-expr.html",
+   "http_status": 200,
+   "content_type": "text/html",
+   "bytes": 179475,
+   "sha256": "b91a5037c8b4fdcd59d2406ebb7d7a86be09c21a8a41f296150c1e1e98a2f69a",
+   "claims": [
+    "Integer operators panic when they overflow in debug mode",
+    "The -C debug-assertions and -C overflow-checks flags control overflow checks"
+   ],
+   "check_method": "text extracted with tag stripping, sentences containing the claims read in place"
   },
-  "retrieved_at": "2026-11-30T21:34:00Z",
-  "claims_checked_at": "2026-11-30T21:36:00Z",
-  "sources": [
-    {
-      "url": "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf",
-      "http_status": 200,
-      "content_type": "application/pdf",
-      "bytes": 1692004,
-      "sha256": "208969fec021e4f4ce87a1873765298c73e7bbb5209b1c5868967c7adfc8492e",
-      "claims": [
-        "Section 6.2.5 defines the unsigned integer types",
-        "Section 6.3.1.1 describes the integer promotions",
-        "Section 6.5 rules that a result outside the range of representable values for its type is undefined behavior",
-        "Section 7.21 covers input/output"
-      ],
-      "check_method": "pdftotext -layout, section headings located and the integer promotion and exceptional-condition text read in place"
-    },
-    {
-      "url": "https://doc.rust-lang.org/1.100.0/reference/expressions/operator-expr.html",
-      "http_status": 200,
-      "content_type": "text/html",
-      "bytes": 179475,
-      "sha256": "b91a5037c8b4fdcd59d2406ebb7d7a86be09c21a8a41f296150c1e1e98a2f69a",
-      "claims": [
-        "Integer operators panic when they overflow in debug mode",
-        "The -C debug-assertions and -C overflow-checks flags control overflow checks"
-      ],
-      "check_method": "text extracted with tag stripping, sentences containing the claims read in place"
-    },
-    {
-      "url": "https://doc.rust-lang.org/1.100.0/std/primitive.u32.html",
-      "http_status": 200,
-      "content_type": "text/html",
-      "bytes": 1437443,
-      "sha256": "c8f9b8d0a465c31b9a3a64214141531afecccfde183a86e60e0f6bfdb515ba6b",
-      "claims": [
-        "checked_add, checked_sub and checked_mul exist for rejection of out-of-range results",
-        "wrapping_add and wrapping_sub exist for intentional modulo arithmetic",
-        "to_le, from_le and to_be exist for explicit byte order"
-      ],
-      "check_method": "text extracted with tag stripping, each method name located on the page"
-    },
-    {
-      "url": "https://doc.rust-lang.org/1.100.0/std/io/index.html",
-      "http_status": 200,
-      "content_type": "text/html",
-      "bytes": 36930,
-      "sha256": "4ee9b5198190fbd4db384b9beefc2804b30369a90147930ad76697d18e68b65f",
-      "claims": [
-        "Read and Write are the byte-oriented traits for arbitrary input and exact output bytes",
-        "Separate stdout, stderr and stdin handles exist"
-      ],
-      "check_method": "text extracted with tag stripping, the Read and Write section and the standard handle list read in place"
-    },
-    {
-      "url": "https://doc.rust-lang.org/1.100.0/reference/names/scopes.html",
-      "http_status": 200,
-      "content_type": "text/html",
-      "bytes": 53295,
-      "sha256": "97eb43953af747fad28e5bc299a99c69702ebcb5b46fe3e108ca803d829a5b5b",
-      "claims": [
-        "Item names from outer modules are not in scope within a nested module",
-        "A path may be used to refer to an item in another module"
-      ],
-      "check_method": "text extracted with tag stripping, the item scopes section read in place"
-    }
-  ],
-  "claims_removed_from_earlier_notes": [
-    "The earlier notes cited operator-expr.html for checked, wrapping and byte-order arithmetic; those methods are documented on primitive.u32 instead and were moved to that source.",
-    "The earlier notes cited operator-expr.html for debug-versus-release overflow behavior; that page documents debug-mode panics and the flag, not the release behavior, and the wording now matches the page."
-  ]
+  {
+   "url": "https://doc.rust-lang.org/1.100.0/std/primitive.u32.html",
+   "http_status": 200,
+   "content_type": "text/html",
+   "bytes": 1437443,
+   "sha256": "c8f9b8d0a465c31b9a3a64214141531afecccfde183a86e60e0f6bfdb515ba6b",
+   "claims": [
+    "checked_add, checked_sub and checked_mul exist for rejection of out-of-range results",
+    "wrapping_add and wrapping_sub exist for intentional modulo arithmetic",
+    "to_le, from_le and to_be exist for explicit byte order"
+   ],
+   "check_method": "text extracted with tag stripping, each method name located on the page"
+  },
+  {
+   "url": "https://doc.rust-lang.org/1.100.0/std/io/index.html",
+   "http_status": 200,
+   "content_type": "text/html",
+   "bytes": 36930,
+   "sha256": "4ee9b5198190fbd4db384b9beefc2804b30369a90147930ad76697d18e68b65f",
+   "claims": [
+    "Read and Write are the byte-oriented traits for arbitrary input and exact output bytes",
+    "Separate stdout, stderr and stdin handles exist"
+   ],
+   "check_method": "text extracted with tag stripping, the Read and Write section and the standard handle list read in place"
+  },
+  {
+   "url": "https://doc.rust-lang.org/1.100.0/reference/names/scopes.html",
+   "http_status": 200,
+   "content_type": "text/html",
+   "bytes": 53295,
+   "sha256": "97eb43953af747fad28e5bc299a99c69702ebcb5b46fe3e108ca803d829a5b5b",
+   "claims": [
+    "Item names from outer modules are not in scope within a nested module",
+    "A path may be used to refer to an item in another module"
+   ],
+   "check_method": "text extracted with tag stripping, the item scopes section read in place"
+  },
+  {
+   "url": "https://doc.rust-lang.org/1.100.0/book/ch10-02-traits.html",
+   "http_status": 200,
+   "content_type": "text/html",
+   "bytes": 55368,
+   "sha256": "5e368fd75a30d1653bacbb3e457e1391a8c809e382a26341963345473b89f7cb",
+   "claims": [
+    "Calling a trait method differs from calling a regular method only in that the user must bring the trait into scope as well as the types",
+    "the chapter's example imports the type and the trait together in one use declaration"
+   ],
+   "check_method": "Re-fetch the URL, compare the SHA-256 of the response body, then match the claims against the fetched bytes with whitespace normalized. A naive byte search for the sentences fails: the page's HTML source contains line breaks inside the first sentence and an inline <code> element inside the second, so the claim is checkable only after whitespace normalization, which is recorded here rather than assumed."
+  }
+ ],
+ "claims_removed_from_earlier_notes": [
+  "The earlier notes cited operator-expr.html for checked, wrapping and byte-order arithmetic; those methods are documented on primitive.u32 instead and were moved to that source.",
+  "The earlier notes cited operator-expr.html for debug-versus-release overflow behavior; that page documents debug-mode panics and the flag, not the release behavior, and the wording now matches the page."
+ ]
 }
