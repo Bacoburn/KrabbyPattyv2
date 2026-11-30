@@ -14,9 +14,9 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from translator import (ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError,
-                        fuzz_cases, load_cases, request_completion, request_translation,
-                        structure_summary)
+from translator import (REPAIR_INSTRUCTION, ModelOutputError, ModelTimeoutError,
+                        ModelTokenLimitError, TranslationError, fuzz_cases, load_cases,
+                        request_completion, request_translation, structure_summary)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,6 +192,9 @@ class TranslatorTest(unittest.TestCase):
         self.assertEqual(requests[0][0], "/v1/chat/completions")
         self.assertEqual(requests[0][1]["model"], "stub-model")
         self.assertIn("unsafe", requests[1][1]["messages"][-1]["content"])
+        # The repair request must name the reply shape it needs. A repair that asked only
+        # for a corrected file was answered with prose plus two more code blocks.
+        self.assertTrue(requests[1][1]["messages"][-1]["content"].startswith(REPAIR_INSTRUCTION))
         self.assertIn("case 1", requests[2][1]["messages"][-1]["content"])
 
     def test_fuzz_only_mismatch_does_not_write_result(self):

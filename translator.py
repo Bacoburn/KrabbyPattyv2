@@ -342,6 +342,14 @@ def grade_candidate(args):
     return report
 
 
+# A repair request that asked only for a "corrected file" was answered with an explanation, an
+# interleaved code snippet and then the program again, which no single-block extractor can pick
+# from. Name the shape instead of hoping the model infers it.
+REPAIR_INSTRUCTION = (
+    "Return exactly one fenced rust code block containing the complete corrected file, and nothing "
+    "else: no prose, no explanation, no imports shown separately, and no second code block."
+)
+
 SUMMARY_HEADER = (
     "C structure summary (deterministic scan of the visible source; best-effort prompt guidance, "
     "not compiler IR)"
@@ -455,7 +463,7 @@ def translate(args):
                         raise
                     print(f"Attempt {attempt} failed. Requesting a repair.\n{error}", file=sys.stderr)
                     messages.append({"role": "assistant", "content": rust})
-                    messages.append({"role": "user", "content": f"Return a corrected complete Rust file.\n{error}"})
+                    messages.append({"role": "user", "content": f"{REPAIR_INSTRUCTION}\n{error}"})
                 else:
                     break
         for case in fuzz_cases(args.fuzz_count, args.seed, args.int_range):
