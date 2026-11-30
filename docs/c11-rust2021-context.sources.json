@@ -36,8 +36,8 @@
       "bytes": 1437443,
       "sha256": "c8f9b8d0a465c31b9a3a64214141531afecccfde183a86e60e0f6bfdb515ba6b",
       "claims": [
-        "Checked integer division. Computes self / rhs , returning None if rhs == 0 .",
-        "Wrapping (modular) addition.",
+        "Checked integer division. Computes self / rhs, returning None if rhs == 0.",
+        "Wrapping (modular) addition. Computes self + rhs, wrapping around at the boundary of the type.",
         "Converts an integer from little endian to the target\u2019s endianness."
       ],
       "check_method": "Fetch the URL and compare the SHA-256 of the response body, then extract the visible text (an html.parser pass with script and style elements dropped) and match the claims with whitespace normalized. Matching raw bytes false-negatives: the sentences are split across lines and interrupted by inline code spans in the page source, so a byte search finds neither, which is the trap recorded from the traits pin. Neither method is assumed here; both were run and the claims below are the sentences that survived.",

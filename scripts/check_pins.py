@@ -79,7 +79,10 @@ def visible_text(html: str) -> str:
         collector.feed(html)
     except Exception:
         return ""
-    return " ".join(part for part in collector.parts if not part.isspace())
+    # Concatenate the chunks rather than joining them: a join puts a space before punctuation
+    # that follows an inline element, so "the <em>types</em>." would read "types ." and a
+    # claim quoted from the page would have to carry the artifact to match.
+    return "".join(collector.parts)
 
 
 def extract(text: bytes, url: str, directory: Path) -> str | None:
