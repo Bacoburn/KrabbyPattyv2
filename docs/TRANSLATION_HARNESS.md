@@ -96,7 +96,11 @@ An endpoint can answer in an envelope the harness does not accept, and an empty 
 Translation failed: model returned no answer text; finish_reason='tool_calls'; reply carried tool_calls: write
 ```
 
-That message names the finish reason and any tool names, and nothing more. A tool call is not accepted as a translation: the contract asks for Rust in `message.content`, and a tool-call payload is a different reply shape, not the requested file. To run an arm on such a model, serve it with tool calling disabled or use a model and endpoint that answer in message content. The first graded example of this behavior is recorded in `/Users/vansh/Development/_hermes-artifacts/2026-11-30-harness-first-live-arm/STATUS.md`; the extracted source failed to compile.
+That message names the finish reason and any tool names, and nothing more. A tool call is not accepted as a translation: the contract asks for Rust in `message.content`, and a tool-call payload is a different reply shape, not the requested file.
+
+Where the tool call comes from was narrowed read-only on 2026-11-30 against the same live endpoint, so the blocker is not opened as a server-config investigation first: the harness itself sends no `tools` field (`request_completion` in `translator.py` posts only `model` and `messages`); `GET /v1/mcp/tools` returns `{"tools":[],"count":0}`, so no MCP tool is injected by the server; and `GET /admin/api/models/LFM3-1.7B-calibrated-oQ8e/generation_config` exposes only `temperature`, `top_k`, `repetition_penalty` and `max_context_window`, with no tool toggle to flip. The tool-call-shaped reply therefore originates in the served model's own behavior, not in anything this harness or a registered MCP tool advertises. Practical routes, in order: use a model and endpoint that answer in message content, or accept extraction of `tool_calls[0].function.arguments` as a candidate input in a future change that says so explicitly. Do not treat that extraction as done today.
+
+The first graded example of this behavior is recorded in `/Users/vansh/Development/_hermes-artifacts/2026-11-30-harness-first-live-arm/STATUS.md`; the extracted source failed to compile.
 
 ## Collect fresh verification evidence
 
