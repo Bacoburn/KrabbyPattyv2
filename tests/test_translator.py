@@ -208,6 +208,25 @@ class TranslatorTest(unittest.TestCase):
                 server.shutdown()
                 serving.join()
 
+    def test_a_candidate_that_reaches_grading_stays_on_disk_when_a_case_fails(self):
+        """A case failure is a functional bug, and the source that shows it must survive.
+
+        Run 2 of the first second-family arm compiled, then printed `2147483648 0` where the
+        C reference printed `undefined`: unchecked division past the representability edge.
+        The candidate was written into a temporary directory and never copied out, so the only
+        artifact that could diagnose that class of failure was destroyed with the directory.
+        """
+        # Compiles and handles unparseable input, but widens with i32 and so fails case 4
+        # (`2147483647 - -2147483648` must print 4294967295) exactly like the arm's run did.
+        widened = "use std::io::{self, Read};\n\nfn main() {\n    let mut input = String::new();\n    io::stdin().read_to_string(&mut input).unwrap();\n    let mut fields = input.split_whitespace();\n    let left = fields.next().and_then(|s| s.parse::<i32>().ok());\n    let right = fields.next().and_then(|s| s.parse::<i32>().ok());\n    match (left, right) {\n        (Some(left), Some(right)) => println!(\"{}\", left - right),\n        _ => {\n            eprintln!(\"expected two integers\");\n            std::process::exit(2);\n        }\n    }\n}\n"
+        process, requests, output = self.invoke([widened, SUBTRACTION_RUST], "--attempts", "1")
+        self.assertEqual(process.returncode, 1, process.stdout)
+        self.assertIn("Translation failed: case 4", process.stderr + process.stdout)
+        self.assertIn("4294967295", process.stdout + process.stderr)
+        self.assertIsNotNone(output, "the model's source must survive the failing grading run")
+        self.assertIn("println!", output)
+        self.assertEqual(len(requests), 1, "one attempt, so no repair was requested")
+
     def test_agent_repairs_forbidden_unsafe_and_passes_cases(self):
         process, requests, output = self.invoke(
             ["fn main() { unsafe {} }", "fn main() {}",
@@ -227,7 +246,14 @@ class TranslatorTest(unittest.TestCase):
         self.assertTrue(requests[1][1]["messages"][-1]["content"].startswith(REPAIR_INSTRUCTION))
         self.assertIn("case 1", requests[2][1]["messages"][-1]["content"])
 
-    def test_fuzz_only_mismatch_does_not_write_result(self):
+    def test_fuzz_only_mismatch_keeps_the_source_as_evidence_not_a_result(self):
+        """A failing run still fails; the source that caused it is kept so the bug can be shown.
+
+        This test used to assert that nothing was written at all. That rule is what destroyed
+        the evidence of the second family's first real functional bug: a compile-then-mismatch
+        run whose Rust source lived in a temporary directory and was deleted with it. Keeping
+        the source costs nothing and the log already says the run failed and on which case.
+        """
         broken = SUBTRACTION_RUST.replace(
             "i64::from(left) - i64::from(right)",
             "i64::from(left) - i64::from(right) + i64::from(left == 1)",
@@ -240,7 +266,9 @@ class TranslatorTest(unittest.TestCase):
         self.assertIn("fuzz case 1 (seed 17)", process.stderr)
         self.assertIn("1 2", process.stderr)
         self.assertEqual(len(requests), 1)
-        self.assertIsNone(output)
+        self.assertEqual(output, broken)
+        self.assertIn("the candidate that reached grading is at", process.stderr)
+        self.assertNotIn("Wrote", process.stdout, "a failing run must not report a result")
 
     def test_offline_verification_checks_a_saved_candidate_without_model_or_output(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:

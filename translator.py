@@ -318,6 +318,23 @@ def check_explicit(args, candidate, rust_binary, baselines, cwd):
         compare(rust_binary, case, expected, cwd, args.timeout)
 
 
+def keep_source(output, source: str, stream=None) -> None:
+    """Keep the model's source where a reader can see it, once, before any further failure.
+
+    A run whose grading fails on a case has produced a compiling translation with a functional
+    bug, and that source is the only artifact that shows which bug. Keeping it is why a failing
+    run leaves a file behind: the file is evidence, not a verified translation, and the log says
+    what it failed. The name is refused when the file already exists, so a re-run cannot look
+    like an overwrite.
+    """
+    if output is None:
+        return
+    with output.open("x") as handle:
+        handle.write(source)
+    if stream is not None:
+        print(f"the model's last source for this run is at {output}", file=stream)
+
+
 def build_reference(args, source, c_binary, cwd):
     result = run(
         [args.cc, *C_FLAGS, source, "-o", c_binary],
@@ -523,18 +540,22 @@ def translate(args):
                               file=sys.stderr)
                         break
                     if attempt == args.attempts:
+                        keep_source(args.output, rust, sys.stderr)
                         raise
                     print(f"Attempt {attempt} failed. Requesting a repair.\n{error}", file=sys.stderr)
                     messages.append({"role": "assistant", "content": rust})
                     messages.append({"role": "user", "content": f"{REPAIR_INSTRUCTION}\n{error}"})
                 else:
                     break
-        for case in fuzz_cases(args.fuzz_count, args.seed, args.int_range):
-            expected = reference(c_binary, case, cwd, args.timeout)
-            compare(rust_binary, case, expected, cwd, args.timeout)
-        if args.output is not None:
-            with args.output.open("x") as output:
-                output.write(rust)
+            keep_source(args.output, rust)
+        try:
+            for case in fuzz_cases(args.fuzz_count, args.seed, args.int_range):
+                expected = reference(c_binary, case, cwd, args.timeout)
+                compare(rust_binary, case, expected, cwd, args.timeout)
+        except CandidateError:
+            if args.output is not None:
+                print(f"the candidate that reached grading is at {args.output}", file=sys.stderr)
+            raise
     summary = f"Passed {len(cases)} explicit cases and {args.fuzz_count} seeded cases."
     if args.verify_rust is not None:
         print(f"{summary} Verified {args.verify_rust} locally; no model requested.")
