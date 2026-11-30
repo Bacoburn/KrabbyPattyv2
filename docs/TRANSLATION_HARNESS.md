@@ -114,7 +114,33 @@ Measured 2026-11-30, this makes the repair loop usable rather than only differen
 
 The wording does not guarantee the shape. A later probe with the same instruction and the same failing candidate returned 12 fenced blocks and `finish_reason='length'`, which the extractor returns verbatim. Replying in one block is a request, not a contract, so the reported blocker is still reply shape and Rust knowledge, not translation quality, and no arm has compiled.
 
-The next option, not implemented, is a selection rule that tries each fenced block and keeps one that builds, applied only when exactly one block builds. It is not written yet because it changes which reply becomes the candidate and needs a decision on the tie case, not because an arm already passes.
+### Multi-block replies can stage the candidate that is already in them
+
+The option recorded just above as a future decision is now implemented, in the narrow form that
+needs no tie-case decision (`recover_from_blocks` in `translator.py`, with `fenced_source_blocks`
+as the one fence scanner both paths share so they cannot drift apart). When a reply carries more
+than one fenced block, each block is put through `check_explicit`, the same gate the candidate
+faces, and a block is adopted **only when exactly one passes the build and the cases**. When none
+or several pass, the caller requests a repair as before, because choosing among several
+correct-looking blocks would invent which one is the file. The deciding evidence is the harness's
+own gate, not a guess about intent, and the unchanged no-recovery path is pinned by a test so the
+repair still runs when no block builds.
+
+This is verified by tests, not yet by a live multi-block reply. The run in the next section
+answered in single blocks each time, so the recovery path was never engaged and no build was spent
+on it. The rule costs nothing when it does not apply, because a reply carrying one block skips it
+entirely.
+
+### The arm reached behavioral grading for the first time
+
+Same settings (`--reasoning-effort low --max-tokens 2500 --attempts 3`), the 2026-11-30 re-run:
+attempts 1 and 2 failed with the same `E0599` missing `Read` import, and **attempt 3 built and
+passed cases 1-3**, then failed case 4 where `bad` input made the C reference exit 1 silently while
+the candidate wrote `error: expected two integers on stdin` to stderr. So the failure moved from
+compilation to behavior, which is the oracle working as designed rather than a harness defect, and
+which no earlier arm reached. It is not attributed to the recovery change, which was not engaged in
+that run: it is a different outcome of the same arm, and like the others it leaves the arm
+ungradeable.
 
 Practical routes, in order: request `--reasoning-effort low` (and bound generation with `--max-tokens` and `--temperature`), then use a model and endpoint that answer in message content on every turn, or accept extraction of `tool_calls[0].function.arguments` as a candidate input in a future change that says so explicitly. Do not treat that extraction as done today.
 

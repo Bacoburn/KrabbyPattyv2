@@ -69,6 +69,35 @@ class TranslatorTest(unittest.TestCase):
             with self.assertRaises(ModelTokenLimitError):
                 request_translation(args, [], recover_fenced_truncation=True)
 
+    def test_recovery_uses_the_block_that_builds_without_spending_a_repair(self):
+        # A reply that carries more than one block is returned verbatim, so it cannot compile.
+        # When exactly one of its blocks builds and passes the cases, that block is the staged
+        # candidate and no repair round is spent on it. When none build, behaviour is unchanged.
+        broken = "use std::io::Write;\nfn main() { let mut i = String::new(); io::stdin().read_to_string(&mut i); }\n"
+        reply = (f"Here is the plan.\n\n```rust\n{broken}```\n\nNow the full file:\n\n"
+                 f"```rust\n{SUBTRACTION_RUST}```\n")
+        process, requests, output = self.invoke([reply, "fn main() {}"], "--fuzz-count", "25",
+                                                "--seed", "42", "--int-range", "-2147483648",
+                                                "2147483647", "--int-range", "-100", "100")
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertIn("Passed 5 explicit cases and 25 seeded cases", process.stdout)
+        self.assertEqual(output, SUBTRACTION_RUST)
+        # One request only: the second reply was never requested, so no repair was spent.
+        self.assertEqual(len(requests), 1)
+
+    def test_no_recovery_when_no_block_builds_and_the_repair_still_runs(self):
+        broken = "use std::io::Write;\nfn main() { let mut i = String::new(); io::stdin().read_to_string(&mut i); }\n"
+        reply = f"Neither of these compiles.\n\n```rust\n{broken}```\n\n```rust\n{broken}```\n"
+        process, requests, output = self.invoke(
+            [reply, f"Here is the corrected Rust source:\n\n```rust\n{SUBTRACTION_RUST}```\n"],
+            "--fuzz-count", "25", "--seed", "42", "--int-range", "-2147483648", "2147483647",
+            "--int-range", "-100", "100",
+        )
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(output, SUBTRACTION_RUST)
+        self.assertEqual(len(requests), 2)
+        self.assertIn(REPAIR_INSTRUCTION, requests[1][1]["messages"][-1]["content"])
+
     def test_reply_with_several_code_blocks_is_returned_verbatim_not_guessed(self):
         # A model that replies with an explanation plus more than one fenced block leaves
         # no single candidate. Picking a block would invent which one is the file, so the

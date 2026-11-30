@@ -233,6 +233,51 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
     return content.strip()
 
 
+BLOCK_RE = re.compile(r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$", re.MULTILINE | re.DOTALL)
+
+
+def fenced_source_blocks(content, allow_untagged=False):
+    """Return the code of every complete fenced block, in reply order.
+
+    A reply with several blocks is ambiguous on purpose: the extractor picks none of
+    them, so the only place that may look at the blocks individually is the recovery
+    gate, which decides by building them rather than by guessing which one is the file.
+    """
+    normalized = content.replace("\r\n", "\n")
+    blocks = []
+    for match in BLOCK_RE.finditer(normalized):
+        tag = match[2].strip().lower()
+        if tag in ("rust", "rs") or (allow_untagged and not tag):
+            if match[3].strip():
+                blocks.append(match[3])
+    return blocks
+
+
+def recover_from_blocks(args, reply, rust_binary, baselines, cwd):
+    """Return the one fenced block in a reply that builds and passes, or None.
+
+    A multi-block reply is returned verbatim by the extractor and therefore cannot
+    compile, so spending a repair round on it wastes a turn the reply already paid
+    for. Each block is put through the same gate as the candidate, and a block is
+    adopted only when it is the unique one that passes. When none or several pass, the
+    caller requests a repair as before, because choosing among several
+    correct-looking blocks would invent which one is the file.
+    """
+    blocks = fenced_source_blocks(reply, allow_untagged=True)
+    if len(blocks) < 2:
+        return None
+    buildable = []
+    for index, code in enumerate(blocks):
+        staged = cwd / f"staged-{index}.rs"
+        staged.write_text(code)
+        try:
+            check_explicit(args, staged, rust_binary, baselines, cwd)
+        except CandidateError:
+            continue
+        buildable.append(code)
+    return buildable[0] if len(buildable) == 1 else None
+
+
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
                         temperature=None, require_rust_fence=False, recover_fenced_truncation=False):
     truncation = None
@@ -459,6 +504,18 @@ def translate(args):
                 try:
                     check_explicit(args, candidate, rust_binary, baselines, cwd)
                 except CandidateError as error:
+                    # A multi-block reply cannot compile as returned, so try the blocks it
+                    # already contains before spending a round trip on a repair request. The
+                    # recovery gate has just put the adopted block through check_explicit
+                    # itself, so no second build is needed here.
+                    recovered = recover_from_blocks(args, rust, rust_binary, baselines, cwd)
+                    if recovered is not None:
+                        rust = recovered
+                        candidate.write_text(rust)
+                        print(f"Attempt {attempt} failed, but exactly one fenced block in the reply "
+                              "passed. Using that block instead of requesting a repair.",
+                              file=sys.stderr)
+                        break
                     if attempt == args.attempts:
                         raise
                     print(f"Attempt {attempt} failed. Requesting a repair.\n{error}", file=sys.stderr)
