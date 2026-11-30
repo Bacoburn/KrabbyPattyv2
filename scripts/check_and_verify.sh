@@ -6,8 +6,7 @@
 # their state is not reproducible and their paths are not portable. This
 # script is the single documented way to collect fresh evidence. It has no
 # test exclusion, no local skip hack and no shebang workaround: the suite
-# exits 0 on memory (verified 2026-11-30, 51 tests), so nothing needs
-# bypassing.
+# exits 0 in practice (verified 2026-11-30), so nothing needs bypassing.
 #
 # Usage:
 #   sh scripts/check_and_verify.sh          # suite + pyright if available
@@ -92,5 +91,13 @@ else
 fi
 
 echo
-echo "VERIFICATION PASSED at $head_rev: suite 51 tests green, tracked tree clean."
+# Report the count the suite itself printed, never a remembered number.
+# A hardcoded total silently lied when the suite grew from 51 to 52 tests.
+ran_count=$(sed -n 's/^Ran \([0-9][0-9]*\) test.*/\1/p' "$evidence" | tail -1)
+if [ -n "$ran_count" ]; then
+    echo "VERIFICATION PASSED at $head_rev: suite $ran_count tests green, tracked tree clean."
+else
+    echo "VERIFICATION PASSED at $head_rev: suite green, tracked tree clean."
+    echo "note: could not read the test count from the suite output; see the tail above."
+fi
 exit 0
