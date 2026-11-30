@@ -69,6 +69,20 @@ class TranslatorTest(unittest.TestCase):
             with self.assertRaises(ModelTokenLimitError):
                 request_translation(args, [], recover_fenced_truncation=True)
 
+    def test_reply_with_several_code_blocks_is_returned_verbatim_not_guessed(self):
+        # A model that replies with an explanation plus more than one fenced block leaves
+        # no single candidate. Picking a block would invent which one is the file, so the
+        # reply is returned verbatim and fails compilation loudly instead of silently.
+        args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
+        program = "use std::io;\nfn main() { let mut s = String::new(); }\n"
+        snippet = "let mut input = String::new();\n"
+        reply = (f"```rust\n{program}```\n\n**Explanation:** fixed the import.\n\n   ```rust\n{snippet}```\n\n"
+                 f"```rust\n{program}```\n")
+        response = BytesIO(json.dumps(
+            {"choices": [{"message": {"content": reply}, "finish_reason": "stop"}]}).encode())
+        with patch("translator.urlopen", return_value=response):
+            self.assertEqual(request_translation(args, []), reply.strip() + "\n")
+
     def test_socket_timeout_is_classified_with_request_deadline(self):
         args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)
         for error in (socket.timeout("timed out"), URLError(socket.timeout("timed out"))):
