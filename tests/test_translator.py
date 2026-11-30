@@ -513,6 +513,41 @@ class TranslatorTest(unittest.TestCase):
             self.assertNotEqual(second["cases"]["sha256"], first["cases"]["sha256"])
             self.assertEqual(first["context"]["sha256"], second["context"]["sha256"])
 
+    def test_print_config_checks_the_context_digest_it_records(self):
+        notes = b"Reviewed arithmetic notes.\r\n"
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, cases, context = (folder / name for name in ("input.c", "cases.json", "notes.txt"))
+            c.write_text("this is not C\n")
+            cases.write_text(json.dumps([{"stdin": "4 3\n"}]))
+            context.write_bytes(notes)
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                       "--context-file", str(context), "--print-config"]
+
+            def record(digest):
+                return subprocess.run(command + ["--context-sha256", digest], capture_output=True,
+                                      text=True, timeout=30, env=dict(os.environ, TMPDIR=directory))
+
+            process = record(hashlib.sha256(notes).hexdigest())
+            self.assertEqual((process.returncode, process.stderr), (0, ""))
+            reported = json.loads(process.stdout)
+            self.assertEqual(reported["context"]["sha256"], hashlib.sha256(notes).hexdigest())
+            self.assertEqual(reported["context_sha256"], hashlib.sha256(notes).hexdigest())
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                             ["cases.json", "input.c", "notes.txt"])
+
+            context.write_bytes(notes.replace(b"\r\n", b"\n"))
+            process = record(hashlib.sha256(notes).hexdigest())
+            self.assertEqual(process.returncode, 1)
+            self.assertEqual(process.stdout, "")
+            self.assertIn("context file SHA-256 mismatch", process.stderr)
+
+            context.write_bytes(b"x" * 16385)
+            process = record(hashlib.sha256(notes).hexdigest())
+            self.assertEqual(process.returncode, 1)
+            self.assertEqual(process.stdout, "")
+            self.assertIn("context file exceeds 16384 bytes", process.stderr)
+
     def test_print_config_cannot_merge_a_development_manifest(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             folder = Path(directory)

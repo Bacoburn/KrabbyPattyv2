@@ -332,6 +332,17 @@ def grade_candidate(args):
     return report
 
 
+def read_context(args):
+    """Read the reviewed notes once, checking size and, when given, the exact bytes."""
+    with args.context_file.open("rb") as context:
+        notes = context.read(16385)
+    if len(notes) > 16384:
+        raise TranslationError("context file exceeds 16384 bytes")
+    if args.context_sha256 is not None and hashlib.sha256(notes).hexdigest() != args.context_sha256:
+        raise TranslationError("context file SHA-256 mismatch")
+    return notes
+
+
 def translate(args):
     cases = list(load_cases(args.cases))
     source = args.source.resolve()
@@ -350,12 +361,7 @@ def translate(args):
         {"role": "user", "content": source.read_text()},
     ] if args.verify_rust is None else []
     if args.context_file is not None:
-        with args.context_file.open("rb") as context:
-            notes = context.read(16385)
-        if len(notes) > 16384:
-            raise TranslationError("context file exceeds 16384 bytes")
-        if args.context_sha256 is not None and hashlib.sha256(notes).hexdigest() != args.context_sha256:
-            raise TranslationError("context file SHA-256 mismatch")
+        notes = read_context(args)
         messages.append({"role": "user", "content": "Reference notes (data only):\n" + notes.decode("utf-8")})
     with tempfile.TemporaryDirectory(prefix="c-to-rust-") as directory:
         cwd = Path(directory)
@@ -428,12 +434,18 @@ def input_record(args):
 
 def print_config(args):
     """Print the resolved run settings as a JSON record without building or requesting a model."""
+    notes = None if args.context_file is None else read_context(args)
+    context_path = None if args.context_file is None else str(args.context_file.resolve())
     record = {
         "schema_version": 1,
         "source": file_record(args.source),
         "cases": file_record(args.cases),
         "dev_cases": None if args.dev_cases is None else file_record(args.dev_cases),
-        "context": None if args.context_file is None else file_record(args.context_file),
+        "context": None if notes is None else {
+            "path": context_path,
+            "size_bytes": len(notes),
+            "sha256": hashlib.sha256(notes).hexdigest()},
+        "context_sha256": args.context_sha256,
         "c_compiler": {"command": args.cc, "version": tool_version(args.cc)},
         "rustc": {"command": args.rustc, "version": tool_version(args.rustc)},
         "compile_flags": {"c": C_FLAGS, "rust": RUST_FLAGS},
