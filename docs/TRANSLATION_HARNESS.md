@@ -37,7 +37,7 @@ The JSON summary has `schema_version`, `status`, `candidate_build`, `verdict_cou
 
 Use the fixture manifest, not exit codes alone, to split supported inputs from expected rejections. Put exact expected stdout, stderr and status in the fixtures when possible. Keep the holdout fixture file and grader output out of repair prompts and context notes. This mode grades standalone stdin programs, not the OpenTTD target's separate file-based harness.
 
-`--dev-cases` is optional and only accepted with `--verify-rust --json`. Pass the exact manifest used for development. The grader compares stdin bytes before invoking either compiler, including seeded inputs on the grading side. It returns `fixture_overlap` and counts distinct overlapping inputs without printing them. An unreadable or invalid development manifest returns `invalid_dev_cases`. This does not check semantically equivalent inputs, duplicate fixtures within a split, or material leaked through notes or prompts. Any development inputs from elsewhere need to be listed in the manifest for the check to cover them.
+`--dev-cases` is optional and only accepted with `--verify-rust --json`, or with `--print-config` where it is recorded but not checked. Pass the exact manifest used for development. The grader compares stdin bytes before invoking either compiler, including seeded inputs on the grading side. It returns `fixture_overlap` and counts distinct overlapping inputs without printing them. An unreadable or invalid development manifest returns `invalid_dev_cases`. This does not check semantically equivalent inputs, duplicate fixtures within a split, or material leaked through notes or prompts. Any development inputs from elsewhere need to be listed in the manifest for the check to cover them.
 
 ## Keep references fixed across repairs
 
@@ -64,7 +64,21 @@ A docs MCP such as [Context7](https://context7.com/docs/overview) is useful for 
 
 Measured 2026-11-30 against `/websites/doc_rust-lang_stable_std` (source reputation High, 85,947 snippets): a query for `read_to_string`, `read_until` and byte-oriented reading returned the current stable semantics, and `read_to_string` erroring on invalid UTF-8 and `read_until` retaining the delimiter both match the pinned 1.100.0 pages. The resolver reported `Version note: /websites/doc_rust-lang_stable_std has no indexed documentation for version 1.100.0; current documentation is served instead.` It therefore cannot pin the compiler release this harness compiles with, and a silent fallback to current docs is exactly the drift a comparison must reject. Keep Context7 as a discovery and cross-check aid; keep the versioned URLs and the hash-pinned notes file as the authoritative reference. Re-run this check if the pinned `rustc` version changes.
 
+Fetching a pinned URL is not proof its content is unchanged; it is proof the page still resolves. Checked 2026-11-30 with plain HTTP GET: the 1.100.0 std, `BufRead`, `from_utf8` and Reference pages, the N1570 PDF, the UBSan page, the three Liquid pages, and both arXiv form of FABRICA all returned `200`. A later `404`, redirect to a different version, or a moved URL means this guide's citations are stale and the affected notes must be re-pinned.
+
 For byte-oriented C input, start with N1570 §7.21.7.2 (`fgets`) or §7.21.8.1 (`fread`) and the target's input contract. On Rust 1.100.0, [`BufRead::read_until`](https://doc.rust-lang.org/1.100.0/std/io/trait.BufRead.html#method.read_until) retains the delimiter byte; it is not a drop-in `fgets` because it does not impose the C buffer bound. Use [`str::from_utf8`](https://doc.rust-lang.org/1.100.0/std/str/fn.from_utf8.html) only when the contract calls for validated text. If the C contract accepts arbitrary bytes, a UTF-8 requirement changes which inputs the Rust translation accepts.
+
+Record the environment once, and record it mechanically:
+
+```sh
+python3 translator.py input.c --cases holdout.json \
+  --context-file docs/c11-rust2021-context.txt --context-sha256 <digest> \
+  --print-config > run-record.json
+```
+
+`--print-config` prints one JSON record: the SHA-256 and size of the C source, the grading manifest, the reference notes, the resolved `rustc` and C compiler versions, the exact Rust and C flag lists, the model ID and endpoint, fuzz settings, and the timeouts. It reads files and queries compiler versions, but builds nothing and requests nothing, so a source that cannot compile still records. Compile flags are defined once in `translator.py` and appear in both the build commands and the record, so a flag change cannot drift between them. Store the record beside the report, and re-run it when any input changes; a changing digest means a different experiment. It does not validate that the recorded values are the ones you want.
+
+`--print-config` belongs to the same mutually exclusive group as `--output` and `--verify-rust`, and `--dev-cases` is still gated to `--verify-rust --json`. A development manifest digest therefore is not part of this record: hash it yourself with `shasum -a 256 dev.json`, or read it from a `--verify-rust --json` run's `--dev-cases` handling. Combining the two flags is a usage error, not a merged record.
 
 ## Apply FABRICA's method, not its benchmark claims
 
@@ -72,7 +86,7 @@ For byte-oriented C input, start with N1570 §7.21.7.2 (`fgets`) or §7.21.8.1 (
 
 1. Write the contract and representative development cases first. Use independent expected outputs when possible. A broken or unsupported reference is not a Rust failure.
 2. Use `--cases dev.json` for generation and repairs. Use a separate file with fresh cases through `--verify-rust --json --dev-cases dev.json` after the final candidate. Check for near-duplicate inputs yourself. Do not include holdout input, expected output, or reference solutions in context notes or feedback.
-3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results.
+3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
 ## Where a small text model fits

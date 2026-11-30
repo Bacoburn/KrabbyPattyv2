@@ -40,6 +40,11 @@ class ModelTokenLimitError(ModelOutputError):
         self.content = content
 
 
+C_FLAGS = ["-std=c11", "-O0", "-g", "-fsanitize=undefined",
+           "-fno-sanitize-recover=undefined", "-pthread"]
+RUST_FLAGS = ["--edition=2021", "--color=never", "-F", "unsafe-code"]
+
+
 @dataclass(frozen=True)
 class Result:
     exit_code: int
@@ -234,8 +239,7 @@ def request_translation(args, messages, *, model=None, reasoning_effort=None, ma
 
 def build_candidate(args, candidate, rust_binary, cwd):
     result = run(
-        [args.rustc, "--edition=2021", "--color=never", "-F", "unsafe-code",
-         candidate, "-o", rust_binary],
+        [args.rustc, *RUST_FLAGS, candidate, "-o", rust_binary],
         cwd, timeout=args.build_timeout,
     )
     if result.exit_code != 0:
@@ -250,8 +254,7 @@ def check_explicit(args, candidate, rust_binary, baselines, cwd):
 
 def build_reference(args, source, c_binary, cwd):
     result = run(
-        [args.cc, "-std=c11", "-O0", "-g", "-fsanitize=undefined",
-         "-fno-sanitize-recover=undefined", "-pthread", source, "-o", c_binary],
+        [args.cc, *C_FLAGS, source, "-o", c_binary],
         cwd, timeout=args.build_timeout,
     )
     if result.exit_code != 0:
@@ -377,6 +380,41 @@ def translate(args):
         print(f"{summary} Wrote {args.output}.")
 
 
+def tool_version(command):
+    try:
+        result = subprocess.run([command, "--version"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.splitlines()[0] if result.stdout.strip() else None
+
+
+def file_record(path):
+    blob = Path(path).read_bytes()
+    return {"path": str(Path(path).resolve()), "size_bytes": len(blob),
+            "sha256": hashlib.sha256(blob).hexdigest()}
+
+
+def print_config(args):
+    """Print the resolved run settings as a JSON record without building or requesting a model."""
+    record = {
+        "schema_version": 1,
+        "source": file_record(args.source),
+        "cases": file_record(args.cases),
+        "dev_cases": None if args.dev_cases is None else file_record(args.dev_cases),
+        "context": None if args.context_file is None else file_record(args.context_file),
+        "c_compiler": {"command": args.cc, "version": tool_version(args.cc)},
+        "rustc": {"command": args.rustc, "version": tool_version(args.rustc)},
+        "compile_flags": {"c": C_FLAGS, "rust": RUST_FLAGS},
+        "model": {"id": args.model, "endpoint": args.endpoint},
+        "generation": {"attempts": args.attempts},
+        "fuzz": {"count": args.fuzz_count, "seed": args.seed,
+                 "int_range": [list(pair) for pair in args.int_range]},
+        "timeouts": {"run": args.timeout, "build": args.build_timeout, "model": args.model_timeout},
+    }
+    print(json.dumps(record, indent=2))
+    return 0
+
+
 def positive(value):
     number = int(value)
     if number < 1:
@@ -391,6 +429,8 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path, help="translate to a new Rust source file")
     mode.add_argument("--verify-rust", type=Path, help="verify an existing Rust source file without model calls")
+    mode.add_argument("--print-config", action="store_true",
+                     help="print the resolved run settings as JSON and exit without building or requesting a model")
     parser.add_argument("--json", action="store_true", help="grade every offline case and print a JSON summary")
     parser.add_argument("--dev-cases", type=Path,
                         help="with --verify-rust --json, reject exact stdin overlap with this development manifest")
@@ -430,6 +470,8 @@ def main():
     if args.output is not None and os.path.lexists(args.output):
         parser.error(f"output already exists: {args.output}")
     try:
+        if args.print_config:
+            return print_config(args)
         if args.json:
             report = grade_candidate(args)
             print(json.dumps(report, indent=2))

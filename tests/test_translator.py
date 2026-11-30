@@ -413,6 +413,65 @@ class TranslatorTest(unittest.TestCase):
         self.assertEqual(inputs, [case.stdin for case in fuzz_cases(5, 42, [(-1, 1), (4, 4)])])
         self.assertEqual(inputs, [b"1 4\n", b"-1 4\n", b"-1 4\n", b"-1 4\n", b"1 4\n"])
 
+    def test_print_config_records_settings_without_building_or_requesting(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, cases, dev, notes = (folder / name for name in
+                                    ("input.c", "cases.json", "dev.json", "notes.txt"))
+            c.write_text("this is not C\n")
+            notes.write_text("Reviewed arithmetic notes.\n")
+            dev.write_text(json.dumps([{"stdin": "1 2\n"}]))
+            command = [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                       "--context-file", str(notes), "--model", "stub-model",
+                       "--endpoint", "http://127.0.0.1:0/v1", "--print-config"]
+
+            def record(*extra, payload=None):
+                cases.write_bytes(json.dumps(payload or [{"stdin": "4 3\n"}]).encode())
+                process = subprocess.run(command + list(extra), capture_output=True, text=True,
+                                         timeout=30, env=dict(os.environ, TMPDIR=directory))
+                return process, json.loads(process.stdout)
+
+            process, first = record()
+            self.assertEqual((process.returncode, process.stderr), (0, ""))
+            self.assertEqual(first["schema_version"], 1)
+            self.assertTrue(first["rustc"]["version"].startswith("rustc "))
+            self.assertTrue(first["c_compiler"]["version"])
+            self.assertEqual(first["compile_flags"]["rust"],
+                             ["--edition=2021", "--color=never", "-F", "unsafe-code"])
+            self.assertEqual(first["compile_flags"]["c"],
+                             ["-std=c11", "-O0", "-g", "-fsanitize=undefined",
+                              "-fno-sanitize-recover=undefined", "-pthread"])
+            for name, path in (("cases", cases), ("source", c), ("context", notes)):
+                with self.subTest(field=name):
+                    self.assertEqual(first[name]["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertEqual(first["fuzz"], {"count": 0, "seed": 0, "int_range": []})
+            self.assertEqual(first["model"], {"id": "stub-model", "endpoint": "http://127.0.0.1:0/v1"})
+            self.assertEqual(first["timeouts"], {"run": 2, "build": 60, "model": 120})
+            self.assertNotIn("4 3", json.dumps(first))
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                             ["cases.json", "dev.json", "input.c", "notes.txt"])
+
+            process, second = record(payload=[{"stdin": "9 9\n"}])
+            self.assertEqual(process.returncode, 0, process.stderr)
+            self.assertNotEqual(second["cases"]["sha256"], first["cases"]["sha256"])
+            self.assertEqual(first["context"]["sha256"], second["context"]["sha256"])
+
+    def test_print_config_cannot_merge_a_development_manifest(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            c, cases, dev = folder / "input.c", folder / "cases.json", folder / "dev.json"
+            c.write_text("this is not C\n")
+            cases.write_text(json.dumps([{"stdin": "4 3\n"}]))
+            dev.write_text(json.dumps([{"stdin": "1 2\n"}]))
+            process = subprocess.run(
+                [sys.executable, str(ROOT / "translator.py"), str(c), "--cases", str(cases),
+                 "--dev-cases", str(dev), "--print-config"],
+                capture_output=True, text=True, timeout=30, env=dict(os.environ, TMPDIR=directory))
+            self.assertEqual(process.returncode, 2)
+            self.assertEqual(process.stdout, "")
+            self.assertIn("--dev-cases requires --verify-rust --json", process.stderr)
+            self.assertNotIn("verdict_counts", process.stderr)
+
     def test_reference_failure_stops_before_requesting_translation(self):
         with tempfile.TemporaryDirectory() as directory:
             cases = Path(directory) / "cases.json"
