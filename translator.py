@@ -312,6 +312,8 @@ def grade_candidate(args):
             if row["verdict"] != "match":
                 report["status"] = "mismatch"
             report["cases"].append(row)
+        report["verdict_counts"] = {verdict: sum(row["verdict"] == verdict for row in report["cases"])
+                                    for verdict in sorted({row["verdict"] for row in report["cases"]})}
     return report
 
 

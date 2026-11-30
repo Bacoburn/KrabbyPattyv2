@@ -241,6 +241,9 @@ class TranslatorTest(unittest.TestCase):
             ])
             self.assertEqual([row["reference_exit_code"] for row in report["cases"]], [0, 0, 0, 2])
             self.assertEqual(report["cases"][1]["different_fields"], ["stdout"])
+            self.assertEqual(report["verdict_counts"],
+                             {"match": 2, "output_mismatch": 1, "unexpected_nonzero_exit": 1})
+            self.assertEqual(sum(report["verdict_counts"].values()), report["case_count"])
             self.assertNotIn("4 3", result.stdout)
 
             rust.write_text(SUBTRACTION_RUST)
