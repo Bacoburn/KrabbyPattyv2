@@ -391,8 +391,10 @@ def grade_candidate(args):
 # interleaved code snippet and then the program again, which no single-block extractor can pick
 # from. Name the shape instead of hoping the model infers it.
 REPAIR_INSTRUCTION = (
-    "Return exactly one fenced rust code block containing the complete corrected file, and nothing "
-    "else: no prose, no explanation, no imports shown separately, and no second code block."
+    "Apply the changes the compiler's diagnostics suggest, including any missing import, and "
+    "return exactly one fenced rust code block containing the complete corrected file, and "
+    "nothing else: no prose, no explanation, no imports shown separately, and no second code "
+    "block."
 )
 
 SUMMARY_HEADER = (

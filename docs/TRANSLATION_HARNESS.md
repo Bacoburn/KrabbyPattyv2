@@ -110,6 +110,31 @@ The arm is gradeable as of this iteration, which is the precondition the fine-tu
 below is waiting on.
 
 
+### Measuring an arm instead of inferring from one run
+
+Identical settings produced a trait-scope failure, a grading failure and a full pass on different
+runs of this arm, so no single run could carry a claim about a change. `scripts/repeat_arm.py`
+holds the settings identical across runs, forwards every flag after `--` to `translator.py`
+unchanged, writes one log per run, and tallies what each run did. Its classifier reads each run's
+own output only and orders the outcomes so a compile error in an early attempt cannot hide the
+fact that a later attempt reached grading; an unrecognized failure is labelled `unknown` rather
+than dropped. The classifier's ordering and its counting of repairs and staged blocks are pinned
+by `RepeatArmTest`.
+
+Baseline, five runs with the shape-only repair instruction: `build_failed: 5`, every run
+`E0599` on `read_to_string` for `Stdin`, all three attempts, never reaching grading, never
+hitting the token cap. The repair request already carried rustc's suggestion and the exact line
+`use std::io::Read;`, so the next change put an action clause in front of the shape instruction
+("apply the changes the compiler's diagnostics suggest, including any missing import").
+
+Five runs after that clause: `build_failed: 2`, `failed_other: 2`, `passed: 1`. The two
+`failed_other` runs died on attempt 1 with "the request allowed 2500 tokens", a failure mode the
+baseline never produced, so the clause redistributed outcomes rather than fixing the arm and one
+new ceiling appeared. Ten runs, five per instruction, cannot separate the clause's effect from
+the arm's spread; what is measured is that neither instruction makes the arm reliable and that a
+longer prompt can now spend the token budget. The obvious next measurement is to raise
+`--max-tokens` and re-run the same five, which has not been done.
+
 ### Which docs to use
 
 | Question | First source | How to pin it |

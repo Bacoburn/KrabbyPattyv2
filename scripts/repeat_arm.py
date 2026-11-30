@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Run one translator arm several times and count what each run actually did.
+
+One run cannot support a claim about a change: at fixed settings this arm has
+produced a trait-scope build failure, a grading failure and a full pass on
+different runs. This runner holds the settings identical across runs, writes
+one log per run, classifies each run from its own output only, and tallies the
+outcomes so a comparison can be stated against the spread rather than against
+one lucky sample.
+
+Usage:
+
+    python3 scripts/repeat_arm.py --runs 5 --input-c input.c --cases dev.json \
+        --output-dir <dir> --log-prefix run -- \
+        --endpoint http://127.0.0.1:8080/v1 --model <id> \
+        --context-file docs/c11-rust2021-context.txt \
+        --context-sha256 <digest> --attempts 3 --max-tokens 2500 \
+        --temperature 0.1 --reasoning-effort low
+
+Everything after ``--`` is forwarded to ``translator.py`` unchanged, so a flag
+that is dropped here cannot silently change the arm. The runner adds the output
+path itself, one per run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def classify_run(log: str, exit_code: int, output_exists: bool) -> str:
+    """Label one run from its own output, never from memory or from other runs.
+
+    A run that reached grading outranks one that stopped at the build, because a
+    log can contain a compile error from an early attempt and a case failure
+    from a later one; counting the compile error first would hide the grading
+    evidence.
+    """
+    if exit_code == 0 and output_exists:
+        return "passed"
+    if "Translation failed: case" in log:
+        return "reached_grading_failed"
+    if "Rust compilation failed" in log or "error[E" in log:
+        return "build_failed"
+    if "Translation failed" in log:
+        return "failed_other"
+    return "unknown"
+
+
+def first_error_code(log: str) -> str | None:
+    match = re.search(r"error\[(E\d+)\]", log)
+    return match.group(1) if match else None
+
+
+def count_repairs(log: str) -> int:
+    return len(re.findall(r"Attempt (\d+) failed\. Requesting a repair\.", log))
+
+
+def used_recovery(log: str) -> bool:
+    return "but exactly one fenced block in the reply passed" in log
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--runs", type=int, default=1, help="how many times to run the arm")
+    parser.add_argument("--input-c", required=True, help="path to the C source")
+    parser.add_argument("--cases", required=True, help="path to the grading cases JSON")
+    parser.add_argument("--output-dir", required=True, help="where logs and candidates go")
+    parser.add_argument("--log-prefix", default="run", help="prefix for <prefix>-<n>.txt")
+    parser.add_argument("arm_args", nargs=argparse.REMAINDER)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.runs < 1:
+        parser.error("--runs must be at least 1")
+    forwarded = [a for a in args.arm_args if a != "--"]
+    if not forwarded:
+        parser.error("no arm arguments given after --")
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for number in range(1, args.runs + 1):
+        candidate = output_dir / f"candidate-{number}.rs"
+        log_path = output_dir / f"{args.log_prefix}-{number}.txt"
+        command = [
+            sys.executable, str(ROOT / "translator.py"), args.input_c,
+            "--cases", args.cases, "--output", str(candidate), *forwarded,
+        ]
+        process = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+        log = process.stdout + ("\n" + process.stderr if process.stderr else "")
+        log_path.write_text(log)
+        rows.append(
+            {
+                "run": number,
+                "exit_code": process.returncode,
+                "outcome": classify_run(log, process.returncode, candidate.exists()),
+                "first_error_code": first_error_code(log),
+                "repairs": count_repairs(log),
+                "used_recovery": used_recovery(log),
+                "log": str(log_path),
+                "candidate": str(candidate) if candidate.exists() else None,
+            }
+        )
+        print(
+            f"run {number}/{args.runs}: {rows[-1]['outcome']}"
+            + (f" ({rows[-1]['first_error_code']})" if rows[-1]["first_error_code"] else "")
+            + f" exit={process.returncode}",
+            flush=True,
+        )
+
+    tally: dict[str, int] = {}
+    for row in rows:
+        tally[row["outcome"]] = tally.get(row["outcome"], 0) + 1
+    summary = {"runs": args.runs, "tally": tally, "rows": rows, "arm_args": forwarded}
+    summary_path = output_dir / f"{args.log_prefix}-summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n")
+    print("\n" + f"summary: {summary_path}")
+    for outcome, count in sorted(tally.items()):
+        print(f"  {outcome}: {count}")
+    if rows and rows[-1]["candidate"]:
+        print(f"  last candidate: {rows[-1]['candidate']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import importlib.util
 import socket
 import subprocess
 import sys
@@ -740,6 +741,68 @@ class TranslatorTest(unittest.TestCase):
         self.assertIn("the same bytes on stdout and stderr, including when those are empty", system)
         self.assertNotIn("print nothing", system)
         self.assertNotIn("exit 1", system)
+
+    def test_the_repair_request_asks_for_the_compilers_own_fix_to_be_applied(self):
+        """The repair already shows rustc's suggested line; ask the model to use it.
+
+        Five runs at fixed settings failed all three attempts on trait-scope
+        E0599 while the repair request carried the hint and the exact suggested
+        import, so the shape instruction now sits behind an action clause."""
+
+        broken = SUBTRACTION_RUST.replace("use std::io::{self, Read};", "")
+        self.assertNotIn("Read", broken.splitlines()[0])
+        process, requests, _output = self.invoke([broken, SUBTRACTION_RUST])
+
+        self.assertEqual(process.returncode, 0)
+        repair = requests[-1][1]["messages"][-1]["content"]
+        self.assertIn("Apply the changes the compiler's diagnostics suggest", repair)
+        self.assertIn("error[", repair)
+        self.assertIn(REPAIR_INSTRUCTION, repair)
+
+
+class RepeatArmTest(unittest.TestCase):
+    """The repeat runner's classifier decides how a run is counted, so it cannot guess."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location(
+            "repeat_arm", ROOT / "scripts" / "repeat_arm.py"
+        )
+        cls.arm = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.arm)
+
+    def test_a_clean_run_is_passed(self):
+        self.assertEqual(
+            self.arm.classify_run("Passed 4 explicit cases.\n", 0, True), "passed"
+        )
+
+    def test_a_run_that_reached_grading_is_not_a_build_failure(self):
+        log = "error[E0599]: no method named `x`\nTranslation failed: case 4, stdin=b'bad\\n'\n"
+        self.assertEqual(
+            self.arm.classify_run(log, 1, False), "reached_grading_failed"
+        )
+        self.assertEqual(self.arm.first_error_code(log), "E0599")
+
+    def test_a_compile_failure_is_counted_before_grading(self):
+        log = "Translation failed: Rust compilation failed:\nerror[E0599]: no method\n"
+        self.assertEqual(self.arm.classify_run(log, 1, False), "build_failed")
+        self.assertEqual(self.arm.count_repairs(log), 0)
+
+    def test_repairs_and_staged_blocks_are_counted_from_the_log(self):
+        log = (
+            "Attempt 1 failed. Requesting a repair.\n"
+            "Attempt 2 failed, but exactly one fenced block in the reply passed.\n"
+            "Translation failed: case 3\n"
+        )
+        self.assertEqual(self.arm.count_repairs(log), 1)
+        self.assertTrue(self.arm.used_recovery(log))
+
+    def test_an_unrecognized_failure_is_labelled_not_dropped(self):
+        self.assertEqual(self.arm.classify_run("model returned no answer text\n", 1, False), "unknown")
+
+    def test_the_runner_needs_at_least_one_run(self):
+        with self.assertRaises(SystemExit):
+            self.arm.build_parser().parse_args(["--runs", "0", "--input-c", "x"])
 
 
 if __name__ == "__main__":
