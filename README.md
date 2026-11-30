@@ -43,7 +43,7 @@ python3 translator.py input.c \
   --int-range -2147483648 2147483647
 ```
 
-The CLI sends your C source and any repair diagnostics, which can include test inputs and outputs, to the configured model server. It compiles and executes the C and generated Rust as local processes. Run it with trusted inputs in an isolated environment appropriate for executing generated code.
+The CLI sends your C source and any repair diagnostics, which can include test inputs and outputs, to the configured model server. It compiles and executes trusted, self-contained source files (the C input and the generated Rust) as local processes. Run both paths in an isolated environment appropriate for executing generated code; a temporary directory and `-F unsafe-code` are not a sandbox.
 
 ## Verify a saved candidate offline
 

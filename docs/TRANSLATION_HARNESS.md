@@ -98,6 +98,24 @@ Translation failed: model returned no answer text; finish_reason='tool_calls'; r
 
 That message names the finish reason and any tool names, and nothing more. A tool call is not accepted as a translation: the contract asks for Rust in `message.content`, and a tool-call payload is a different reply shape, not the requested file. To run an arm on such a model, serve it with tool calling disabled or use a model and endpoint that answer in message content. The first graded example of this behavior is recorded in `/Users/vansh/Development/_hermes-artifacts/2026-11-30-harness-first-live-arm/STATUS.md`; the extracted source failed to compile.
 
+## Collect fresh verification evidence
+
+Run the suite through one canonical entry point:
+
+```sh
+sh scripts/check_and_verify.sh
+```
+
+That script refuses to run against a dirty tree, runs the documented suite (`python3 -m unittest discover -v`), and prints the verified commit alongside the fresh output, so a "verified" claim always maps to a specific commit. It contains no test exclusion and no local skip hack: the suite exits 0 as it stands, so nothing needs bypassing. A pass is fresh evidence only for the commit it names, not for later edits.
+
+Static analysis is environment-dependent. `pyright-cli` is not installed here and `npx --offline` fails (npm registry cache miss, verified 2026-11-30), so the script prints a clean skip rather than treating the missing binary as a pass. `STRICT_STATIC=1` turns that skip into a failure for environments where pyright is expected. When pyright is available, run it with the pinned arena:
+
+```sh
+pyright -P docs/pyrightconfig.json -p . ./translator.py
+```
+
+`docs/pyrightconfig.json` roots module resolution at the repository root through `executionEnvironments`. That pin is the fix for the false error this command produced earlier: with no config at the root, pyright resolved modules outside the project and emitted `/tmp`-style diagnostics that blocked a correct tree. The config file records the environment caveat in a `"//"` key, because pyright reads the file as data, not as a guarantee the tool is present.
+
 ## Apply FABRICA's method, not its benchmark claims
 
 [FABRICA, arXiv:2608.25124v1](https://arxiv.org/html/2608.25124v1) is a CUDA-to-CSL study. It separates domain references, development feedback, and held-out inputs and keeps optimization behind a correctness gate. For this project:

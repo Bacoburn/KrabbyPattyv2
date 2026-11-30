@@ -1,0 +1,16 @@
+{
+  "//": "Pinned arena for pyright when it is run against this repo. pyright-cli is NOT installed in this environment and `npx --offline` fails (npm registry cache miss), verified 2026-11-30; this file is staged so that a future run cannot wander into scratch directories and emit the false /tmp-style errors it produced before the arena was pinned. Run it with: pyright -P docs/pyrightconfig.json -p . ./translator.py  (see scripts/check_and_verify.sh, which skips it cleanly when the binary is absent). executionEnvironments roots module resolution at the repository root, which is the actual fix for the false error: pyright was resolving modules outside the project because no config pinned the root.",
+  "typeCheckingMode": "basic",
+  "executionEnvironments": [
+    {
+      "root": "."
+    }
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.venv",
+    "**/targets",
+    "**/examples"
+  ]
+}
