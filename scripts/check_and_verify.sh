@@ -22,6 +22,10 @@ set -u
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root" || exit 1
 
+# shellcheck disable=SC2086
+# Intentionally unquoted at the call site: -v and the rest are arguments to
+# python3, so the shell must split them. Quoting the whole string made the
+# shell look for a command literally named "python3 -m unittest discover -v".
 suite_cmd="python3 -m unittest discover -v"
 
 # --- Gate 1: tracked files must be unmodified, so evidence maps to a commit ---
@@ -49,7 +53,7 @@ evidence=$(mktemp "${TMPDIR:-/tmp}/hermes-verify-suite.XXXXXX") || exit 1
 trap 'rm -f "$evidence"' EXIT INT TERM
 
 echo "running: $suite_cmd"
-if "$suite_cmd" >"$evidence" 2>&1; then
+if $suite_cmd >"$evidence" 2>&1; then
     suite_status=0
 else
     suite_status=$?
