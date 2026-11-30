@@ -210,10 +210,15 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
     if not isinstance(content, str) or not content.strip():
         detail = f"finish_reason={choice.get('finish_reason')!r}"
         calls = message.get("tool_calls") if isinstance(message, dict) else None
-        names = [call.get("function", {}).get("name")
-                 for call in calls if isinstance(call, dict)] if isinstance(calls, list) else []
+        names = []
+        if isinstance(calls, list):
+            for call in calls:
+                function = call.get("function") if isinstance(call, dict) else None
+                name = function.get("name") if isinstance(function, dict) else None
+                if name:
+                    names.append(str(name))
         if names:
-            detail += "; reply carried tool_calls: " + ", ".join(str(name) for name in names)
+            detail += "; reply carried tool_calls: " + ", ".join(names)
         raise ModelOutputError(f"model returned no answer text; {detail}")
     return content.strip()
 
