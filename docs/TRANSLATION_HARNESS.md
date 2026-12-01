@@ -39,6 +39,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [The notes may be doing nothing, and that is measurable](#the-notes-may-be-doing-nothing-and-that-is-measurable)
   - [A cap says how many runs stopped, not why](#a-cap-says-how-many-runs-stopped-not-why)
   - [A build failure has a code, and the codes are what tell you what to fix](#a-build-failure-has-a-code-and-the-codes-are-what-tell-you-what-to-fix)
+  - [The two models fail in opposite shapes on a program neither has seen](#the-two-models-fail-in-opposite-shapes-on-a-program-neither-has-seen)
   - [The tables here are generated, not typed](#the-tables-here-are-generated-not-typed)
   - [Every arm on disk, in one table, read out of the summaries](#every-arm-on-disk-in-one-table-read-out-of-the-summaries)
   - [A capped run now says how much of the budget was thinking](#a-capped-run-now-says-how-much-of-the-budget-was-thinking)
@@ -822,6 +823,7 @@ Inkling-2-Mini-4bit          checked_divide      32000 pin:b244dc8f   builtin   
 Inkling-2-Mini-4bit          checked_divide       8000 pin:b244dc8f   builtin    1    3     1/3     1/3       1/1
 Inkling-2-Mini-4bit          csv_field_count      8000         none   builtin    1    5     5/5     5/5       5/5
 Inkling-2-Mini-4bit          csv_field_count      8000 pin:b244dc8f   builtin    2    5     5/5     5/5       5/5
+Inkling-2-Mini-4bit          run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
 LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000 pin:b244dc8f   builtin    1    6     0/6     0/6       0/3
 LFM3-1.7B-calibrated-oQ8e    checked_divide      12000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
 LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
@@ -836,6 +838,7 @@ LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
+LFM3-1.7B-calibrated-oQ8e    run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
 <!-- /generated -->
 ```
 
@@ -934,6 +937,8 @@ The two models in this guide fail in opposite shapes, which no pass count could 
 | LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 8000 | 6 | 28.6 KB | 27.5-29.8 | 8000 | 0.000 |
 | LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 16000 | 2 | 56.1 KB | 56.1 | 16000 | 0.000 |
 | LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 32000 | 2 | 59.4 KB | 0.6-118.2 | 32000 | 0.497 |
+| Inkling-2-Mini-4bit | `run_length_encode` | 8000 | 5 | 0.0 KB | 0.0 | 8000 | 1.000 |
+| LFM3-1.7B-calibrated-oQ8e | `run_length_encode` | 8000 | 5 | 29.6 KB | 29.1-30.0 | 8000 | 0.000 |
 
 Inkling reasons itself out of the cap and shows almost nothing for it; LFM3 writes twenty-eight kilobytes of
 C-style Rust and never closes the fence, so doubling the cap to 16000 doubles the text instead of finishing
@@ -972,6 +977,20 @@ point at the same habits, a trait method the model assumes exists and a definiti
 `csv_field_count` at cap 32000 there is no cluster at all: three failures, three different codes, which is
 what a model that has not got the program right looks like rather than a model with one repeated mistake.
 An error histogram over three runs is a lead for the next arm, not a diagnosis.
+
+### The two models fail in opposite shapes on a program neither has seen
+
+`run_length_encode` at cap 8000 ends the same way for both models, five capped runs and no passes, and the
+cap-shape table shows they get there from opposite directions. Inkling's five capped runs emitted a median of
+**0.0 KB** with a reasoning share of 1.000: it spent the whole budget thinking and returned nothing to build.
+LFM3's five wrote 29.6 KB of text with no reasoning at all. The pairing reproduces on a fourth program what
+`bitmap_flags` and `csv_field_count` showed separately, so it is a property of the two models rather than of
+one fixture.
+
+What it does not say is that either model cannot translate this program. A run that never emits text has not
+failed to translate, it has failed to answer, and both arms are at the same cap that LFM3 already exceeded on
+`csv_field_count` without passing. Until an arm runs here with a budget that is not binding, the honest
+reading of 0/5 is "the cap decided this", not "the model cannot do this".
 
 A dash in the table means no capped run in that arm carried a `limit_detail`, which is different from a
 median of zero.
@@ -1016,6 +1035,7 @@ Inkling-2-Mini-4bit            checked_divide.c        32000 pin:b244dc8f   buil
 Inkling-2-Mini-4bit            checked_divide.c         8000 pin:b244dc8f   builtin    1    3    1  0.333  passed 1, token_limit 2
 Inkling-2-Mini-4bit            csv_field_count.c        8000         none   builtin    1    5    5  1.000  passed 5
 Inkling-2-Mini-4bit            csv_field_count.c        8000 pin:b244dc8f   builtin    2    5    5  1.000  passed 5
+Inkling-2-Mini-4bit            run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
 LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000 pin:b244dc8f   builtin    1    6    0  0.000  build_failed 3, token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
@@ -1030,6 +1050,7 @@ LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
 <!-- /generated -->
 ```
 
