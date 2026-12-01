@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import importlib.util
+import shutil
 import socket
 import subprocess
 import sys
@@ -1330,3 +1331,65 @@ class FixtureFamilyTest(unittest.TestCase):
         self.assertEqual([c["stdin"] for c in rejected], ["nope\n"])
         for case in rejected:
             self.assertEqual(case.get("exit_code", 0), 0, case)
+
+
+class GradeArmTest(unittest.TestCase):
+    """An archived arm records what generation did, not what the saved bytes do.
+
+    The summary knows each run's development outcome and candidate path. It cannot know whether
+    two runs saved the same bytes, and it does not grade the held-out cases. Both matter for the
+    number a reader takes away: 11 of 16 runs is a different claim from 7 of 12 programs, and the
+    guide quotes both.
+    """
+
+    def load(self):
+        spec = importlib.util.spec_from_file_location("grade_arm", ROOT / "scripts" / "grade_arm.py")
+        assert spec is not None and spec.loader is not None, "grade_arm"
+        loaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded)
+        return loaded
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp(prefix="hermes-grade-arm-")
+        self.addCleanup(shutil.rmtree, self.directory, True)
+
+    def write(self, name, text):
+        path = Path(self.directory) / name
+        path.write_text(text)
+        return path
+
+    def test_identical_bytes_count_as_one_program(self):
+        grader = self.load()
+        rows = [{"run": 1, "candidate": str(self.write("a.rs", "fn main() {}"))},
+                {"run": 2, "candidate": str(self.write("b.rs", "fn main() {}"))},
+                {"run": 3, "candidate": str(self.write("c.rs", "fn main() { }"))}]
+        identifiers = grader.distinct_ids(rows)
+        self.assertEqual(identifiers[1], identifiers[2])
+        self.assertNotEqual(identifiers[1], identifiers[3])
+        self.assertEqual(len(set(identifiers.values())), 2)
+
+    def test_counts_carry_both_denominators(self):
+        grader = self.load()
+        identifiers = {1: 1, 2: 1, 3: 2}
+        dev = {1: "pass", 2: "pass", 3: "fail"}
+        holdout = {1: "pass", 2: "fail", 3: "fail"}
+        summary = grader.counts(dev, holdout, identifiers)
+        self.assertEqual(summary["runs"], 3)
+        self.assertEqual(summary["distinct"], 2)
+        self.assertEqual(summary["dev_runs"], 2)
+        self.assertEqual(summary["dev_distinct"], 1)
+        self.assertEqual(summary["both_runs"], 1)
+        self.assertEqual(summary["both_distinct"], 1)
+
+    def test_the_table_names_both_denominators(self):
+        grader = self.load()
+        rows = [{"run": 1, "candidate": "a.rs", "repairs": 0}]
+        rendered = grader.table(rows, {1: "pass"}, {1: "pass"}, {1: 1})
+        self.assertIn("per run", rendered)
+        self.assertIn("per distinct", rendered)
+
+    def test_a_missing_summary_refuses_rather_than_reporting_zero(self):
+        grader = self.load()
+        status = grader.main(["--summary", str(Path(self.directory) / "absent.json"),
+                              "--dev", "absent.json", "--holdout", "absent.json", "--no-run"])
+        self.assertEqual(status, 2)

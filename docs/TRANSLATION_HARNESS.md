@@ -261,6 +261,30 @@ input tokens where the C reference consumes the first two conversions without re
 to end there. The pinned notes already cover the C behavior; this arm cannot tell us whether
 the notes helped.
 
+### The re-grade is a command now, not a procedure
+
+Everything above was a procedure a reader had to follow by hand. `scripts/grade_arm.py` performs
+it: it groups the arm's saved candidates by SHA-256, grades each one on both manifests through
+`translator.py`, and prints the two denominators side by side with exact intervals.
+
+```sh
+python3 -B scripts/grade_arm.py --summary /path/to/run-summary.json \
+  --dev tests/fixtures/checked_divide/dev.json \
+  --holdout tests/fixtures/checked_divide/holdout.json \
+  --source examples/C_source_files/checked_divide/checked_divide.c
+```
+
+On the archived sixteen-run arm it prints `dev passes per run 11/16 (0.41-0.89) per distinct
+7/12 (0.28-0.85)` and `both splits per run 3/16 (0.04-0.46) per distinct 3/12 (0.05-0.57)` in about
+twenty-five seconds, and exits 0 because the re-grade agrees with every recorded development
+outcome. Disagreement is exit 1 with the run numbers listed. A missing candidate or manifest is
+exit 2, because an absent file is not a failing translation. `--no-run` prints the grouping and
+the recorded outcomes without compiling anything.
+
+Two runs that saved identical bytes share a program number. Six of the eleven development passes
+come from two programs, so "11 of 16" describes draws, and "7 of 12" describes the programs a
+reader would actually get.
+
 ### A launcher error was almost recorded as a model result
 
 A relaunch reused the output directory from an interrupted attempt. Seven saved logs show the
