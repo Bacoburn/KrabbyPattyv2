@@ -280,6 +280,9 @@ def recover_from_blocks(args, reply, rust_binary, baselines, cwd):
     return buildable[0] if len(buildable) == 1 else None
 
 
+TOOL_CALL_MARKER = re.compile(r"<tool_call>|<function=")
+
+
 def token_limit_detail(choice: dict, content, usage) -> str:
     """What the budget was actually spent on, so a capped run does not need to be repeated to know.
 
@@ -295,7 +298,12 @@ def token_limit_detail(choice: dict, content, usage) -> str:
         parts.append(f"completion_tokens={tokens}")
     text = content.strip() if isinstance(content, str) else ""
     parts.append(f"{len(text)} characters of text")
-    if "```" in text:
+    # A model that answers by calling a file-writing tool streams the call as text when the server
+    # offers no tools. That is not a long answer and no cap shortens it; naming it in the same line
+    # keeps the next arm from reading it as verbosity, which is what the last three arms did.
+    if TOOL_CALL_MARKER.search(text):
+        parts.append("the text is a tool-call envelope")
+    elif "```" in text:
         parts.append("a fenced block was started")
     elif not text:
         parts.append("no text at all")

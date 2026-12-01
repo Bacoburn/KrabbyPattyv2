@@ -84,6 +84,9 @@ def limit_detail(log: str) -> dict | None:
         "finish_reason": None if reason == "None" else reason.strip("'"),
         "completion_tokens": int(match.group("tokens")) if match.group("tokens") else None,
         "text_chars": int(match.group("chars")),
+        # Kept apart from text_chars on purpose: a tool-call envelope is a different failure from a
+        # long answer, and the two arms before this one were read as the same thing.
+        "tool_call": "tool-call envelope" in log,
     }
 
 

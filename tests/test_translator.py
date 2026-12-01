@@ -813,6 +813,16 @@ class TranslatorTest(unittest.TestCase):
             translator_module.build_messages(args, "int main(void) { return 0; }\n")
         self.assertIn("/nonexistent/prompt.txt", str(raised.exception))
 
+    def test_a_capped_reply_that_is_a_tool_call_says_so(self):
+        import translator as translator_module
+
+        message = translator_module.token_limit_detail(
+            {"finish_reason": "length"},
+            '<tool_call>\n<function=write>\n<parameter=content>\nuse std::io::Read;\n',
+            {"completion_tokens": 8000})
+        self.assertIn("a tool-call envelope", message)
+        self.assertNotIn("a fenced block was started", message)
+
     def test_the_failure_message_is_printed_after_the_evidence(self):
         """A capped run that wrote 31,000 characters has to show them, and still classify."""
 
@@ -897,6 +907,12 @@ class RepeatArmTest(unittest.TestCase):
         cls.arm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.arm)
 
+    def test_a_capped_run_that_wrote_a_tool_call_is_recorded_as_one(self):
+        log = ("Translation failed: model reached the token limit before finishing; x "
+               "[finish_reason='length', completion_tokens=8000, 27575 characters of text, "
+               "the text is a tool-call envelope]\n")
+        self.assertEqual(self.arm.limit_detail(log)["tool_call"], True)
+
     def test_a_run_whose_log_carries_partial_text_still_classifies(self):
         log = ("partial text follows, unmodified:\nSome(text)\n\n"
                "Translation failed: model reached the token limit before finishing; x "
@@ -909,7 +925,8 @@ class RepeatArmTest(unittest.TestCase):
                "[finish_reason='length', completion_tokens=8000, 7000 characters of text]\n")
         self.assertEqual(self.arm.classify_run(log, 1, False), "token_limit")
         self.assertEqual(self.arm.limit_detail(log),
-                         {"finish_reason": "length", "completion_tokens": 8000, "text_chars": 7000})
+                         {"finish_reason": "length", "completion_tokens": 8000, "text_chars": 7000,
+                          "tool_call": False})
         self.assertIsNone(self.arm.limit_detail("something else failed\n"))
 
     def test_a_clean_run_is_passed(self):

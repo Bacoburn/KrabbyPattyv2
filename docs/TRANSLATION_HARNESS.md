@@ -708,6 +708,32 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### A clause about comments produced a tool call instead
+
+Third prompt arm on `csv_field_count`, six runs, cap 8000: `docs/no-comment-prompt.txt` (sha256
+`37a2aa3f…`) forbids comments inside the block and asks again for exactly one fenced block.
+
+| arm | caps | median characters | comments, share of non-empty lines | tool-call envelope |
+| --- | --- | --- | --- | --- |
+| built-in | 6/6 | 29,339 | 27–99% | 0 of 6 |
+| stop contract | 6/6 | 28,381 | 40–99% | 0 of 6 |
+| no comments | 6/6 | 28,393 | 97, 98, 98, 98, 25, 32% | **6 of 6** |
+
+Comments did not fall. The envelope changed: all six replies open `<tool_call>` `<function=write>`
+`<parameter=content>` and stream the file as parameter text, so no fence is opened and nothing can be
+extracted. The model read this prompt as an instruction to write a file, and a server with no tools
+delivers the call as plain text with no closing tag.
+
+The harness used to record these runs as `finish_reason=length, 27575 characters of text`, which is
+accurate and misleading: the run did not write prose, it wrote a call nobody executes. The cap line now
+says `the text is a tool-call envelope` and the arm summary carries `"tool_call": true`, so the next
+arm can tell a tool-call loop from a verbose answer without re-reading a log.
+
+Three arms have now been explained after the fact as "the model rambles", and this one shows how that
+reading goes wrong: the classification was inherited from the first fixture, where the caps really were
+empty tool calls with no text. A summary field that names the shape of the failure is worth more than a
+paragraph about it.
+
 ### A stronger stop instruction moved the reply by three percent
 
 Two six-run arms on `csv_field_count`, identical except the system instruction: the built-in one, and
