@@ -11,7 +11,8 @@ from translator import CandidateError, TranslationError, run
 
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_OUTPUT_DIR = ROOT / "generated-kani"
+DEFAULT_CORPUS = "C_source_files"
+CORPORA = (DEFAULT_CORPUS, "mem_ownership_lifetimes")
 KANI_REPORT_NAME = "kani-report.log"
 DRAFT_PROOF_HEADER = "// Drafted by the planning model from the C source and contract.\n"
 
@@ -222,14 +223,19 @@ def add_example_args(parser, *, output_dir, default="all"):
 
 def add_verification_args(parser, *, require_proof=False):
     default = "all with Kani proofs" if require_proof else "all"
-    add_example_args(parser, output_dir=DEFAULT_OUTPUT_DIR, default=default)
+    add_example_args(parser, output_dir=None, default=default)
+    parser.add_argument("--corpus", choices=CORPORA, default=DEFAULT_CORPUS,
+                        help="source corpus (default: %(default)s)")
     parser.add_argument("--hardening", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--kani", action="store_true", help=argparse.SUPPRESS)
 
 
 def verification_examples(parser, args, *, require_proof=False):
+    root = ROOT if args.corpus == DEFAULT_CORPUS else ROOT.with_name(args.corpus)
+    if args.output_dir is None:
+        args.output_dir = root / "generated-kani"
     try:
-        examples = select_examples(args.examples, exclude=args.exclude)
+        examples = select_examples(args.examples, exclude=args.exclude, root=root)
         if require_proof:
             proofs = [example for example in examples if proof_path(example) is not None]
             if args.examples and len(proofs) != len(examples):

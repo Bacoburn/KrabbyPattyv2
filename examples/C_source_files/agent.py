@@ -316,8 +316,8 @@ def main():
     add_translation_args(parser)
     add_verification_args(parser)
     args = parser.parse_intermixed_args()
-    args.output_dir = args.output_dir.resolve()
     examples = verification_examples(parser, args)
+    args.output_dir = args.output_dir.resolve()
     try:
         return run_batch(examples, args)
     except KeyboardInterrupt:

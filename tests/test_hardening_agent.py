@@ -210,6 +210,31 @@ class HardeningAgentTest(unittest.TestCase):
         selected = batch.call_args.args[0]
         self.assertEqual({example.name for example in selected}, names - {"atomic_work_index", "range_window"})
 
+    def test_memory_corpus_selects_examples_and_uses_its_own_output_dir(self):
+        corpus = check.ROOT.parent / "mem_ownership_lifetimes"
+        argv = ["agent", "--corpus", corpus.name]
+        with patch("sys.argv", argv), patch.object(agent, "run_batch", return_value=0) as batch:
+            self.assertEqual(agent.main(), 0)
+        selected, args = batch.call_args.args
+        self.assertEqual(len(selected), 20)
+        self.assertEqual(args.output_dir, corpus / "generated-kani")
+        for example in selected:
+            with self.subTest(example=example.name):
+                self.assertEqual(example.parent, corpus)
+                self.assertTrue((example / "contract.md").is_file())
+                self.assertIsNotNone(check.proof_path(example))
+
+    def test_memory_corpus_rechecks_named_translation(self):
+        corpus = check.ROOT.parent / "mem_ownership_lifetimes"
+        name = "uaf_lookup"
+        argv = ["check", "--corpus", corpus.name, name]
+        with patch("sys.argv", argv), patch.object(check, "recheck_example") as recheck:
+            self.assertEqual(check.main(), 0)
+        recheck.assert_called_once_with(
+            corpus / name, corpus / "generated-kani" / name / f"{name}.rs",
+            "rustc", corpus / name / "proof.rs",
+        )
+
     def test_batch_selection_rejects_empty_or_unknown_names(self):
         for names, exclude, message in (
             (["range_window,"], [], "empty example name"),
