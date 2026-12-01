@@ -69,11 +69,12 @@ or commas. To run the whole corpus except for specific examples, use `--exclude`
 The script defaults to `qwen3.6:35b-a3b` for the brief and `qwen3-coder:30b` for the Rust.
 Override them with `--planner-model` and `--model`.
 
-The planner writes a short brief covering the required Rust interface,
-observable behavior, implementation choices, and boundary cases. The
-translator uses the Rust contract for signatures and helper behavior, the C
-source for command-line behavior, and the brief for implementation guidance.
-Inspect the saved `translation-brief.md` to see what the planner supplied.
+The planner writes a step-by-step implementation brief. It covers the Rust
+interface, exact command-line behavior, C control flow, ownership and safety
+decisions, and verification cases. The translator receives the brief along
+with the original C and Rust contract for both generation and repair.
+`--planner-max-tokens` sets the planner's output cap and defaults to 4,096
+tokens. Inspect the saved `translation-brief.md` after a translation passes.
 
 For Ollama on a custom port, export `OLLAMA_HOST` in the shell running the
 script. For example, `OLLAMA_HOST=127.0.0.1:11435` selects

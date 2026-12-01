@@ -182,7 +182,10 @@ class HardeningAgentTest(unittest.TestCase):
             planner_input = planner["messages"][1]["content"]
             self.assertEqual(planner_input, f"## Rust contract\n{contract}\n\n## Original C\n{source}")
             self.assertEqual(translator["messages"][1]["content"], f"{planner_input}\n\n## Translation brief\nPlan.")
-            self.assertIn("Boundary cases", planner["messages"][0]["content"])
+            instructions = planner["messages"][0]["content"]
+            self.assertIn("## Step-by-step implementation", instructions)
+            self.assertIn("## Rust ownership and safety decisions", instructions)
+            self.assertIn("## Boundary cases and verification", instructions)
             self.assertIn("Use the Rust contract for exact public signatures", translator["messages"][0]["content"])
             self.assertEqual(self.kani_sources, [ATOMIC_CLAIM])
             report = Path(directory) / "atomic_work_index" / "kani-report.log"
