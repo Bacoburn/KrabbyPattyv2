@@ -57,6 +57,8 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
   - [The repair request used to carry the answer](#the-repair-request-used-to-carry-the-answer)
+  - [The verification command is discoverable, not remembered](#the-verification-command-is-discoverable-not-remembered)
+  - [What withholding the answer changed, measured](#what-withholding-the-answer-changed-measured)
   - [Every Rust claim in the context document is compiled or run](#every-rust-claim-in-the-context-document-is-compiled-or-run)
   - [The context document buys API facts, not correctness](#the-context-document-buys-api-facts-not-correctness)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
@@ -836,7 +838,7 @@ LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:3071be07   builtin   
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000         none   builtin    2   17    3/17    3/17      0/15
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07   builtin    1    3     0/3     0/3       2/3
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9   builtin    2   15    3/15    2/15      3/12
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    4   41    7/41    5/41      9/38
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    5   53    9/53    6/53     11/48
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f   builtin    1    3     0/3     0/3       0/1
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     32000 pin:b244dc8f   builtin    1    5     0/5     0/5       0/3
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin    2   11    0/11    0/11         -
@@ -1048,7 +1050,7 @@ LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:3071be07   buil
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000         none   builtin    2   17    3  0.176  build_failed 9, passed 3, reached_grading_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07   builtin    1    3    0  0.000  reached_grading_failed 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9   builtin    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    4   41    7  0.171  build_failed 27, passed 7, reached_grading_failed 4, token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    5   53    9  0.170  build_failed 34, passed 9, reached_grading_failed 5, token_limit 5
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f   builtin    1    3    0  0.000  build_failed 1, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       32000 pin:b244dc8f   builtin    1    5    0  0.000  build_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   builtin    2   11    0  0.000  token_limit 11
@@ -1361,19 +1363,23 @@ python3 -B scripts/repair_effect.py /Users/vansh/Development/_hermes-artifacts/2
 
 | scope | arms | runs | needed a repair | rescued | rate |
 | --- | --- | --- | --- | --- | --- |
-| pooled | 39 | 193 | 83 | 18 | 0.217 |
-| LFM3-1.7B-calibrated-oQ8e | 25 | 149 | 65 | 11 | 0.169 |
+| pooled | 42 | 229 | 113 | 24 | 0.212 |
+| LFM3-1.7B-calibrated-oQ8e | 28 | 185 | 95 | 17 | 0.179 |
 | Inkling-2-Mini-4bit | 9 | 25 | 3 | 3 | 1.000 |
 | arms with no recorded model | 5 | 19 | 15 | 4 | 0.267 |
 
 A rescued run is one that failed at least one attempt and still ended `passed`; the denominator is runs that
-needed a repair, not runs overall, so a zero-repair arm has no rate rather than a rate of zero. Seventeen of
-the eighteen rescues happened in arms run with `--attempts 3`, and ten of those needed **two** repairs, which
-means `--attempts 2` would have recorded them as failures. The default is three for a measured reason.
+needed a repair, not runs overall, so a zero-repair arm has no rate rather than a rate of zero. Twenty-three of
+the twenty-four rescues happened in arms run with `--attempts 3`, and fifteen of them needed **two** repairs,
+which means `--attempts 2` would have recorded those as failures. The default is three for a measured
+reason.
 
 The pooled line mixes models, fixtures and harness revisions, so it describes the archive and not any one
 condition. Inkling's 1.000 is three runs out of three and says almost nothing; LFM3's 11 of 65 is the arm
-with enough runs to mean something, and it reads as one rescue in six. Eight of those eighteen rescues are weaker than the rest: those runs had been shown the reference's expected bytes by a repair request, which is corrected below.
+with enough runs to mean something, and 17 of 95 reads as one rescue in six. Eight of those twenty-four rescues
+are weaker than the rest: those runs had been shown the reference's expected bytes by a repair request,
+which is corrected below. A ninth run whose log carries a `C:` line is in the post-fix arm, where the log
+keeps the record and the request did not.
 
 ### The recovery gate works, and has never had a reply it could rescue
 
@@ -1417,6 +1423,34 @@ stdout is the answer. `tests/test_repair_feedback.py` pins both halves: a mismat
 label and the input, carries neither output, and a `E0308` diagnostic still arrives intact. Every number in
 the table above predates that change, and arms run after it are not comparable to arms run before it.
 
+
+### The verification command is discoverable, not remembered
+
+The repo had no `Makefile` and no `pyproject.toml`, so any tool asking "what is this project's verify
+command" found nothing and asked for a one-off script instead. Three phony targets now name the entry points:
+`test` runs the suite, `check` runs `scripts/check_and_verify.sh`, and `claims` runs the context-document
+checker. The harness reads them as the project's verify commands, and the canonical gate keeps refusing a
+dirty tree.
+
+### What withholding the answer changed, measured
+
+A 12-run arm at the same settings as the ablation above, run after `repair_safe` landed, so that every repair
+that fires is a compile diagnostic and a mismatch is reported by label only:
+
+| arm | revision | dev | both splits | contract `api-ok` |
+| --- | --- | --- | --- | --- |
+| with context, repairs carried the answer | `4aba2b2` | 4/12 | 3/12 | 5/11 |
+| with context, repairs withheld it | `410fb97` | 2/12 | 1/12 | 2/10 |
+
+No comparison separates: 4 v 2 is 0.32, and the contract 5/11 v 2/10 is 0.22. That is the expected shape of
+a result at twelve runs, and it is worth stating plainly rather than reading the drop as harm: withholding the
+expected bytes removes a confound, it does not improve the model. What changes is the meaning of a repaired
+pass, and there were eight of those in the archive.
+
+The run logs still show the full `C:` and `Rust:` lines for a mismatch, because the record is written before
+the message is built and a reader needs it. The model does not: `repair_safe` is applied where the message is
+constructed, and `tests/test_repair_feedback.py` pins that difference with a sentinel that must not appear in
+the request while the log keeps it.
 
 ### Every Rust claim in the context document is compiled or run
 
