@@ -10,9 +10,13 @@ This script copies the candidate beside the fixture's `proof.rs`, runs Kani, and
 outcomes distinctly:
 
   proved        Kani verified every harness in the proof file
-  disproved     a property failed, with the failing harness named
+  disproved     a property failed
   not-provable  the candidate does not build against the proof (a missing symbol lands here, and it
                 is a contract failure even though no property was falsified)
+  timed-out     the prover was still running at the box; it proved nothing either way
+
+Division contracts make the last outcome common: the same property is proved in 1.0 s at i8 and not
+proved in 14 minutes at i32.
 
     python3 -B scripts/prove_candidate.py examples/C_source_files/checked_divide/proof.rs \
         --candidate tests/fixtures/checked_divide/reference.rs
@@ -83,14 +87,20 @@ def main(argv: list[str] | None = None) -> int:
         # proof.rs names its sibling candidate.rs, so the copy has to use that name.
         shutil.copy(candidate, workspace / "candidate.rs")
         environment = dict(os.environ, CARGO_TERM_COLOR="never")
-        completed = subprocess.run([str(kani), "proof.rs"], cwd=workspace, env=environment,
-                                   capture_output=True, text=True, timeout=arguments.timeout)
-        outcome, detail = classify(completed)
+        try:
+            completed = subprocess.run([str(kani), "proof.rs"], cwd=workspace, env=environment,
+                                       capture_output=True, text=True, timeout=arguments.timeout)
+        except subprocess.TimeoutExpired:
+            # A prover still running has proved nothing and falsified nothing. Saying so keeps a
+            # slow proof from being read as a contract failure.
+            outcome, detail = "timed-out", f"no verdict within {arguments.timeout}s"
+        else:
+            outcome, detail = classify(completed)
 
     print(f"{candidate.name}: {outcome}" + (f"  ({detail})" if detail else ""))
     if outcome != "proved":
-        print(f"prove_candidate.py: {candidate.name} is not proved against {proof.name}; a passing "
-              f"case list does not establish the contract.", file=sys.stderr)
+        print(f"prove_candidate.py: {candidate.name} is not proved against {proof.name} ({outcome}); "
+              f"a passing case list does not establish the contract.", file=sys.stderr)
         return 1
     return 0
 

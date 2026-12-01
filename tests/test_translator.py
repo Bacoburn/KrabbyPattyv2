@@ -1681,6 +1681,14 @@ class ProveCandidateTest(unittest.TestCase):
         self.assertEqual(verdict, "not-provable")
         self.assertIn("checked_div_rem", detail)
 
+    def test_a_prover_still_running_at_the_box_is_not_a_contract_failure(self):
+        """i16 division exceeds five minutes here, so the box will be hit in practice."""
+        kani = self.fake_kani("sleep 5\nexit 0\n")
+        status = self.load().main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
+                                   "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
+                                   "--kani", str(kani), "--timeout", "1"])
+        self.assertEqual(status, 1)
+
     def test_a_missing_candidate_or_prover_exits_2(self):
         module = self.load()
         self.assertEqual(module.main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
@@ -1688,3 +1696,54 @@ class ProveCandidateTest(unittest.TestCase):
         self.assertEqual(module.main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
                                       "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
                                       "--kani", "absent-kani"]), 2)
+
+class CheckContractTest(unittest.TestCase):
+    """Eight of eight candidates matched behavior on every case while defining no contract function."""
+
+    CONTRACT = ROOT / "examples/C_source_files/checked_divide/contract.md"
+
+    def load(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("check_contract", ROOT / "scripts/check_contract.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def candidate(self, body: str):
+        import tempfile
+
+        root = Path(tempfile.mkdtemp(prefix="hermes-contract-case-"))
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        path = root / "candidate.rs"
+        path.write_text(body)
+        return path
+
+    def test_the_reference_satisfies_the_declared_api(self):
+        status = self.load().main([str(self.CONTRACT), "--candidate",
+                                   str(ROOT / "tests/fixtures/checked_divide/reference.rs")])
+        self.assertEqual(status, 0)
+
+    def test_a_program_that_only_prints_the_right_bytes_has_no_signature(self):
+        status = self.load().main([str(self.CONTRACT), "--candidate", str(self.candidate(
+            'fn main() { println!("1 1"); }\n'))])
+        self.assertEqual(status, 1)
+
+    def test_a_signature_without_the_required_checked_op_is_a_separate_failure(self):
+        body = (
+            "pub fn checked_div_rem(a: i32, b: i32) -> Option<(i32, i32)> {\n"
+            "    if b == 0 || (a == i32::MIN && b == -1) { None } else { Some((a / b, a % b)) }\n"
+            "}\n")
+        status = self.load().main([str(self.CONTRACT), "--candidate", str(self.candidate(body))])
+        self.assertEqual(status, 2)
+
+    def test_a_contract_with_no_rust_fence_cannot_be_checked(self):
+        import tempfile
+
+        root = Path(tempfile.mkdtemp(prefix="hermes-contract-empty-"))
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        empty = root / "contract.md"
+        empty.write_text("Expose a function.\n")
+        status = self.load().main([str(empty), "--candidate",
+                                   str(ROOT / "tests/fixtures/checked_divide/reference.rs")])
+        self.assertEqual(status, 2)

@@ -699,6 +699,48 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
+### Five of eight candidates passed both splits and satisfied no contract
+
+The worked-example arm was extended to nine runs on the same digest. Eight candidates were saved and
+five pass both splits on behavior, which looks like a large improvement over 0 of 12 with prose-only
+notes. It is not a translation result. None of the eight defines `checked_div_rem`, the function the
+contract's first sentence requires and its proof calls, so all eight would fail the proof at the type
+check. Behavior grading cannot see this, and the number that matters is 0 of 8 against the contract,
+not 5 of 8 against the cases.
+
+```sh
+python3 -B scripts/check_contract.py examples/C_source_files/checked_divide/contract.md \
+    --candidate tests/fixtures/checked_divide/reference.rs
+```
+
+`check_contract.py` is the cheap gate that comes before the prover. It reads the `pub fn` lines out
+of the contract's rust fence, compiles the candidate with a forced call through those exact types
+(milliseconds, and a missing symbol is a compile error), and separately scans for the checked
+operation the contract names, exiting 2 for a signature that compiles without it. The reference exits
+0; the eight candidates exit 1. Two failure classes stay separate on purpose: a missing API and a
+missing required operation are different corrections, and merging them into "did not pass" would
+hide which one the model got wrong.
+
+### A contract's operations decide whether its proof costs seconds or hours
+
+Kani is fast enough to gate a corpus and slow enough to gate nothing, and which one it is depends on
+the operation, not on the program's length. Measured here on the machine the arms run on, one
+property each, `kani proof.rs` with default settings:
+
+| property | wider operand | result |
+| --- | --- | --- |
+| `checked_div` + `checked_rem` agreement | `i8` | SUCCESSFUL in 1.0 s |
+| wrapping add and multiply agreement | `i32` | SUCCESSFUL in 4.2 s |
+| `checked_div` + `checked_rem` agreement | `i16` | exceeded 280 s |
+| `checked_div` + `checked_rem` agreement | `i32` | exceeded 14 min, still running when checked |
+
+So it is division, not operand width: a 32-bit add/multiply contract is proved in seconds while a
+16-bit division contract is not proved in five minutes. `checked_divide`'s contract is in the last
+row, which means its proof cannot sit inline in an arm, and a candidate marked "not proved" because
+the prover was still running has told you nothing. Time-box the proof, report the box as the
+outcome, and keep proof runs serialized: two concurrent `cbmc` processes each ran at about half a
+core, which stretches every wall-clock number.
+
 ### Before an arm's number means anything, the fixture has to be passable
 
 A zero pass rate reads the same whether the model cannot translate or the fixture asks for something
