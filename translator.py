@@ -486,6 +486,29 @@ REPAIR_INSTRUCTION = (
     "block."
 )
 
+REPEAT_HINT = (
+    "This attempt failed with {code}. {code} has now appeared in {count} of the attempts in this run. "
+    "Change the code that produces it instead of resubmitting the same construct."
+)
+
+CODE_PATTERN = re.compile(r"error\[(E\d{4})\]")
+
+
+def repair_hint(detail, previous):
+    """Name the dominant error code so a repeated failure is visible to the model as a repetition.
+
+    Only compiler codes are named; a mismatch report carries none, so this stays silent there and cannot
+    reintroduce the expected bytes that `repair_safe` withholds.
+    """
+
+    codes = CODE_PATTERN.findall(detail)
+    if not codes:
+        return ""
+    code = max(sorted(set(codes)), key=codes.count)
+    count = sum(1 for text in previous + [detail] if code in CODE_PATTERN.findall(text))
+    return REPEAT_HINT.format(code=code, count=count) + "\n"
+
+
 WITHHELD = (
     "the reference output differs from the candidate for this case; its bytes are withheld, because a "
     "repair request that carried them would turn a repaired pass into a run that was told the answer"
@@ -643,6 +666,7 @@ def translate(args):
             check_explicit(args, args.verify_rust.resolve(), rust_binary, baselines, cwd)
         else:
             candidate = cwd / "candidate.rs"
+            repair_details = []
             for attempt in range(1, args.attempts + 1):
                 rust = request_translation(args, messages, max_tokens=args.max_tokens,
                                            temperature=args.temperature,
@@ -667,9 +691,12 @@ def translate(args):
                         keep_source(args.output, rust, sys.stderr)
                         raise
                     print(f"Attempt {attempt} failed. Requesting a repair.\n{error}", file=sys.stderr)
+                    detail = repair_safe(str(error))
+                    hint = repair_hint(detail, repair_details) if args.repair_hint else ""
+                    repair_details.append(detail)
                     messages.append({"role": "assistant", "content": rust})
                     messages.append({"role": "user",
-                                     "content": f"{REPAIR_INSTRUCTION}\n{repair_safe(str(error))}"})
+                                     "content": f"{REPAIR_INSTRUCTION}\n{hint}{detail}"})
                 else:
                     break
             keep_source(args.output, rust)
@@ -792,6 +819,8 @@ def main():
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--attempts", type=positive, default=3)
+    parser.add_argument("--repair-hint", action="store_true",
+                        help="name the dominant rustc error code in each repair request")
     parser.add_argument("--timeout", type=positive, default=2, help="per executable run, in seconds")
     parser.add_argument("--build-timeout", type=positive, default=60)
     parser.add_argument("--model-timeout", type=positive, default=120)
