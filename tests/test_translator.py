@@ -889,6 +889,28 @@ class ArmIdentityTest(unittest.TestCase):
         self.assertEqual(repeat_arm.forwarded_flag(forwarded, "--temperature"), "0.1")
         self.assertIsNone(repeat_arm.forwarded_flag(forwarded, "--not-forwarded"))
 
+    def test_an_arm_without_notes_is_describable_and_records_none(self):
+        """'No notes' is a condition worth recording, not an undescribable arm.
+
+        The notes control has to run one arm with the pinned notes and one without, and the
+        refusal fired before the output directory existed, so the notes-off arm could not start.
+        An absent notes file is recorded as `none` so a row still says which condition produced it.
+        """
+        repeat_arm = self.load()
+        identity = repeat_arm.arm_identity(
+            Path("input.c"), Path("dev.json"), ["--model", "stub", "--max-tokens", "5000"])
+        self.assertEqual(identity["context_sha256"], "none")
+        pinned = repeat_arm.arm_identity(
+            Path("input.c"), Path("dev.json"),
+            ["--model", "stub", "--max-tokens", "5000", "--context-file", "notes.txt",
+             "--context-sha256", "e5c4a667"])
+        self.assertEqual(pinned["context_sha256"], "e5c4a667")
+        file_only = repeat_arm.arm_identity(
+            Path("input.c"), Path("dev.json"),
+            ["--model", "stub", "--max-tokens", "5000", "--context-file", "notes.txt"])
+        self.assertIsNone(file_only["context_sha256"],
+                          "a notes file with no digest must stay undescribable")
+
     def test_the_runner_refuses_an_arm_it_could_not_describe(self):
         """A missing cap is how one family gets compared against another on different terms.
 
@@ -899,7 +921,8 @@ class ArmIdentityTest(unittest.TestCase):
         from io import StringIO
         from contextlib import redirect_stderr
         repeat_arm = self.load()
-        describe = ["--model", "stub", "--context-sha256", "e5c4a667", "--max-tokens", "5000"]
+        describe = ["--model", "stub", "--context-file", "notes.txt",
+                    "--context-sha256", "e5c4a667", "--max-tokens", "5000"]
         for name in ("--max-tokens", "--context-sha256"):
             pair = [name, "5000" if name == "--max-tokens" else "e5c4a667"]
             trimmed = [value for value in describe if value not in pair]

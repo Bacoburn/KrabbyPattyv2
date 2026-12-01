@@ -103,13 +103,16 @@ def harness_revision() -> str | None:
 
 
 def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
+    notes_file = forwarded_flag(forwarded, "--context-file")
+    digest = forwarded_flag(forwarded, "--context-sha256")
+    described_digest = "none" if notes_file is None and digest is None else digest
     return {
         "harness_revision": harness_revision(),
         "program": Path(input_c).name,
         "cases": Path(cases).name,
         "max_tokens": forwarded_flag(forwarded, "--max-tokens"),
         "model": forwarded_flag(forwarded, "--model"),
-        "context_sha256": forwarded_flag(forwarded, "--context-sha256"),
+        "context_sha256": described_digest,
     }
 
 

@@ -177,6 +177,12 @@ Measured 2026-11-30: that exit happens before the output directory is created, s
 but the time spent noticing, which is the actual risk if the batch is launched and left. Check the
 first run's row exists in the output directory before walking away from an arm.
 
+An arm that runs without notes records `context_sha256: none`. That is a describable condition, not
+a missing field: isolating what the notes do needs both an arm with the pinned digest and an arm
+with none, and until this was allowed the runner refused the second arm at startup, before its
+output directory existed. A notes file forwarded without its digest is still refused, because then
+the row would describe a file whose bytes were never pinned.
+
 ### The trait-scope failure had a documentation source after all
 
 The last wakeup left the `E0599` trait-scope gap recorded as deliberately open, on the grounds
