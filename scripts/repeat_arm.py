@@ -154,6 +154,17 @@ def contract_digest(forwarded: list[str]) -> str | None:
     return hashlib.sha256(contract.read_bytes()).hexdigest()
 
 
+def prompt_digest(forwarded: list[str]) -> str:
+    """The instruction set is part of the condition; a built-in prompt is named, a file is hashed."""
+    path = forwarded_flag(forwarded, "--system-prompt-file")
+    if path is None:
+        return "builtin"
+    file = Path(path)
+    if not file.is_file():
+        return "missing"
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
 def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
     notes_file = forwarded_flag(forwarded, "--context-file")
     digest = forwarded_flag(forwarded, "--context-sha256")
@@ -166,6 +177,7 @@ def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
         "model": forwarded_flag(forwarded, "--model"),
         "context_sha256": described_digest,
         "contract_sha256": contract_digest(forwarded),
+        "prompt_sha256": prompt_digest(forwarded),
     }
 
 

@@ -721,23 +721,27 @@ python3 scripts/grade_table.py /Users/vansh/Development/_hermes-artifacts/2026-1
 
 ```
 <!-- generated:grades -->
-model                        fixture               cap        notes arms runs     dev    both  contract
--------------------------------------------------------------------------------------------------------
-Inkling-2-Mini-4bit          bitmap_flags        32000 pin:b244dc8f    1    1     1/1     1/1       1/1
-Inkling-2-Mini-4bit          bitmap_flags         8000 pin:b244dc8f    2    4     0/4     0/4         -
-Inkling-2-Mini-4bit          checked_divide      32000 pin:b244dc8f    1    2     2/2     2/2       2/2
-Inkling-2-Mini-4bit          checked_divide       8000 pin:b244dc8f    1    3     1/3     1/3       1/1
-Inkling-2-Mini-4bit          csv_field_count      8000         none    1    5     5/5     5/5       5/5
-Inkling-2-Mini-4bit          csv_field_count      8000 pin:b244dc8f    2    5     5/5     5/5       5/5
-LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000 pin:b244dc8f    1    6     0/6     0/6       0/3
-LFM3-1.7B-calibrated-oQ8e    checked_divide      12000 pin:1ae1fd3f    1    3     0/3     0/3         -
-LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:1ae1fd3f    1    3     0/3     0/3         -
-LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:3071be07    1    3     0/3     0/3         -
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07    1    3     0/3     0/3       2/3
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9    2   15    3/15    2/15      3/12
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f    2   24    3/24    2/24      4/22
-LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f    1    3     0/3     0/3       0/1
-LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f    4   24    0/24    0/24       0/1
+model                        fixture               cap        notes    prompt arms runs     dev    both  contract
+-----------------------------------------------------------------------------------------------------------------
+Inkling-2-Mini-4bit          bitmap_flags        32000 pin:b244dc8f   builtin    1    1     1/1     1/1       1/1
+Inkling-2-Mini-4bit          bitmap_flags         8000 pin:b244dc8f   builtin    2    4     0/4     0/4         -
+Inkling-2-Mini-4bit          checked_divide      32000 pin:b244dc8f   builtin    1    2     2/2     2/2       2/2
+Inkling-2-Mini-4bit          checked_divide       8000 pin:b244dc8f   builtin    1    3     1/3     1/3       1/1
+Inkling-2-Mini-4bit          csv_field_count      8000         none   builtin    1    5     5/5     5/5       5/5
+Inkling-2-Mini-4bit          csv_field_count      8000 pin:b244dc8f   builtin    2    5     5/5     5/5       5/5
+LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000 pin:b244dc8f   builtin    1    6     0/6     0/6       0/3
+LFM3-1.7B-calibrated-oQ8e    checked_divide      12000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:3071be07   builtin    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000         none   builtin    1    5     1/5     1/5       0/5
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07   builtin    1    3     0/3     0/3       2/3
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9   builtin    2   15    3/15    2/15      3/12
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    3   29    3/29    2/29      4/27
+LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f   builtin    1    3     0/3     0/3       0/1
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin    1    6     0/6     0/6         -
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
 <!-- /generated -->
 ```
 
@@ -775,14 +779,40 @@ Five of five with the 7 KB pinned notes, five of five without them, first attemp
 repairs. On this fixture the model does not need the notes, so the notes are not the reason for the pass
 and a "context server" would have nothing to explain here.
 
+The same ablation on the model that fails, `LFM3-1.7B-calibrated-oQ8e` on `checked_divide` at cap 8000,
+one notes revision (`b244dc8f`), the built-in prompt in both arms, five runs each:
+
+```
+LFM3-1.7B-calibrated-oQ8e  checked_divide  8000  pin:b244dc8f  builtin  1 arm  5 runs  0/5 dev  0/5 both  0/5 contract
+LFM3-1.7B-calibrated-oQ8e  checked_divide  8000  none          builtin  1 arm  5 runs  1/5 dev  1/5 both  0/5 contract
+```
+
+Zero of five with the notes, one of five without; Fisher exact two-sided p = 1.00. So on this pair the
+notes are not merely insufficient, they are indistinguishable from absent, and the single no-notes pass is
+noise rather than a demonstration that the notes hurt. The arm does not show that documentation cannot
+help LFM3; it shows that this document, at this budget, does not.
+
+Both tables in this section are transcripts of `grade_table.py` on the two ablation roots; reproduce them
+with:
+
+```
+python3 -B scripts/grade_table.py /Users/vansh/Development/_hermes-artifacts/2026-12-02-notes-ablation /Users/vansh/Development/_hermes-artifacts/2026-12-02-lfm3-notes-ablation
+```
+
+Older rows predate prompt digests in `identity`, and are read from their recorded `arm_args` instead:
+arguments with no `--system-prompt-file` mean the built-in prompt, a named file is hashed, and a named file
+that no longer exists is reported `unknown` rather than guessed at. The backfill is mechanical, so a row
+that says `builtin` really was run that way.
+
 What this does not show, and should not be quoted as showing:
 
 - That notes never help. It shows they are not load-bearing on `csv_field_count` for a 4-bit Mini model
   that already knows `libc`'s string functions. `checked_divide` and `bitmap_flags` are the fixtures where
   the notes might matter, and the model that fails them (LFM3) fails on budget and format, not on
   knowledge: its capped runs spend 91 % of the budget on reasoning and produce no text.
-- That the notes are useless to a weaker model. Untested; LFM3 has no arm with and without the same
-  notes revision at the same cap, which is the arm that would answer it.
+- That the notes are useless to a weaker model in general. The matched LFM3 pair above answers it for one
+  fixture at one cap: no detectable effect, one pass either way. It does not answer it for a model at the
+  boundary of ability, which is where documentation would have to pay for itself.
 
 So the honest ordering, if more context is on the table, is: ablate first on a fixture where the model
 sits at the boundary, then decide whether to build retrieval. Two arms of five runs cost about twenty
@@ -818,23 +848,27 @@ python3 scripts/arm_inventory.py /Users/vansh/Development/_hermes-artifacts/2026
 
 ```
 <!-- generated:inventory -->
-model                          program                   cap        notes arms runs pass   rate  outcomes
----------------------------------------------------------------------------------------------------------
-Inkling-2-Mini-4bit            bitmap_flags.c          32000 pin:b244dc8f    1    1    1  1.000  passed 1
-Inkling-2-Mini-4bit            bitmap_flags.c           8000 pin:b244dc8f    2    4    0  0.000  token_limit 4
-Inkling-2-Mini-4bit            checked_divide.c        32000 pin:b244dc8f    1    2    2  1.000  passed 2
-Inkling-2-Mini-4bit            checked_divide.c         8000 pin:b244dc8f    1    3    1  0.333  passed 1, token_limit 2
-Inkling-2-Mini-4bit            csv_field_count.c        8000         none    1    5    5  1.000  passed 5
-Inkling-2-Mini-4bit            csv_field_count.c        8000 pin:b244dc8f    2    5    5  1.000  passed 5
-LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000 pin:b244dc8f    1    6    0  0.000  build_failed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000 pin:1ae1fd3f    1    3    0  0.000  token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:1ae1fd3f    1    3    0  0.000  token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:3071be07    1    3    0  0.000  token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07    1    3    0  0.000  reached_grading_failed 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f    2   24    3  0.125  build_failed 17, passed 3, reached_grading_failed 2, token_limit 2
-LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f    1    3    0  0.000  build_failed 1, token_limit 2
-LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f    4   24    0  0.000  build_failed 1, token_limit 23
+model                          program                   cap        notes    prompt arms runs pass   rate  outcomes
+-------------------------------------------------------------------------------------------------------------------
+Inkling-2-Mini-4bit            bitmap_flags.c          32000 pin:b244dc8f   builtin    1    1    1  1.000  passed 1
+Inkling-2-Mini-4bit            bitmap_flags.c           8000 pin:b244dc8f   builtin    2    4    0  0.000  token_limit 4
+Inkling-2-Mini-4bit            checked_divide.c        32000 pin:b244dc8f   builtin    1    2    2  1.000  passed 2
+Inkling-2-Mini-4bit            checked_divide.c         8000 pin:b244dc8f   builtin    1    3    1  0.333  passed 1, token_limit 2
+Inkling-2-Mini-4bit            csv_field_count.c        8000         none   builtin    1    5    5  1.000  passed 5
+Inkling-2-Mini-4bit            csv_field_count.c        8000 pin:b244dc8f   builtin    2    5    5  1.000  passed 5
+LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000 pin:b244dc8f   builtin    1    6    0  0.000  build_failed 3, token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:3071be07   builtin    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000         none   builtin    1    5    1  0.200  build_failed 2, passed 1, reached_grading_failed 2
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07   builtin    1    3    0  0.000  reached_grading_failed 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9   builtin    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    3   29    3  0.103  build_failed 21, passed 3, reached_grading_failed 3, token_limit 2
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f   builtin    1    3    0  0.000  build_failed 1, token_limit 2
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   builtin    1    6    0  0.000  token_limit 6
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
 <!-- /generated -->
 ```
 

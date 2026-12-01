@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import sys
 from collections import defaultdict
@@ -58,6 +59,30 @@ def notes_label(digest):
     return f"pin:{str(digest)[:8]}"
 
 
+def prompt_label(digest):
+    """A short name for the instructions a model was given."""
+    if not digest or digest == "unknown":
+        return "unknown"
+    if digest == "builtin":
+        return "builtin"
+    return f"p:{str(digest)[:8]}"
+
+
+def prompt_of(identity, arm_args):
+    """Read the prompt from the recorded arguments when the row predates prompt digests."""
+    digest = identity.get("prompt_sha256")
+    if digest:
+        return prompt_label(digest)
+    args = [str(a) for a in (arm_args or [])]
+    if "--system-prompt-file" not in args:
+        return "builtin" if args else "unknown"
+    try:
+        path = Path(args[args.index("--system-prompt-file") + 1])
+        return f"p:{hashlib.sha256(path.read_bytes()).hexdigest()[:8]}"
+    except (IndexError, OSError):
+        return "unknown"
+
+
 def load_arm(path):
     data = json.loads(Path(path).read_text())
     identity = data.get("identity") or {}
@@ -69,6 +94,7 @@ def load_arm(path):
         "cases": identity.get("cases") or "unknown",
         "max_tokens": identity.get("max_tokens") or "unknown",
         "notes": notes_label(identity.get("context_sha256")),
+        "prompt": prompt_of(identity, data.get("arm_args")),
         "runs": sum(tally.values()) or int(data.get("runs") or 0),
         "tally": tally,
     }
@@ -78,7 +104,7 @@ def group_arms(arms):
     """Pool arms that agree on all four identity fields, because only those are comparable."""
     groups = defaultdict(lambda: {"runs": 0, "tally": defaultdict(int), "arm_count": 0})
     for arm in arms:
-        key = (arm["model"], arm["program"], str(arm["max_tokens"]), arm["cases"], arm["notes"])
+        key = (arm["model"], arm["program"], str(arm["max_tokens"]), arm["cases"], arm["notes"], arm["prompt"])
         group = groups[key]
         group["runs"] += arm["runs"]
         group["arm_count"] += 1
@@ -96,6 +122,7 @@ def row_for(key, group):
         "max_tokens": key[2],
         "cases": key[3],
         "notes": key[4],
+        "prompt": key[5],
         "arms": group["arm_count"],
         "runs": group["runs"],
         "passed": passed,
@@ -105,14 +132,14 @@ def row_for(key, group):
 
 
 def format_table(rows):
-    header = (f"{'model':30s} {'program':22s} {'cap':>6s} {'notes':>12s} {'arms':>4s} {'runs':>4s} "
+    header = (f"{'model':30s} {'program':22s} {'cap':>6s} {'notes':>12s} {'prompt':>9s} {'arms':>4s} {'runs':>4s} "
               f"{'pass':>4s} {'rate':>6s}  outcomes")
     lines = [header, "-" * len(header)]
-    for row in sorted(rows, key=lambda r: (r["model"], r["program"], str(r["max_tokens"]), r["notes"])):
+    for row in sorted(rows, key=lambda r: (r["model"], r["program"], str(r["max_tokens"]), r["notes"], r["prompt"])):
         outcomes = ", ".join(f"{name} {count}" for name, count in row["tally"].items())
         lines.append(
             f"{row['model'][:30]:30s} {row['program'][:22]:22s} {row['max_tokens']:>6s} "
-            f"{row['notes']:>12s} {row['arms']:>4d} {row['runs']:>4d} {row['passed']:>4d} "
+            f"{row['notes']:>12s} {row['prompt']:>9s} {row['arms']:>4d} {row['runs']:>4d} {row['passed']:>4d} "
             f"{row['rate']:>6.3f}  {outcomes}"
         )
     return "\n".join(lines)

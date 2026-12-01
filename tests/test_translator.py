@@ -1033,7 +1033,7 @@ class ArmIdentityTest(unittest.TestCase):
             "harness_revision": repeat_arm.harness_revision(),
             "program": "checked_divide.c", "cases": "dev.json",
             "max_tokens": "5000", "model": "stub", "context_sha256": "e5c4a667",
-            "contract_sha256": "none",
+            "contract_sha256": "none", "prompt_sha256": "builtin",
         })
         self.assertEqual(repeat_arm.forwarded_flag(forwarded, "--temperature"), "0.1")
         self.assertIsNone(repeat_arm.forwarded_flag(forwarded, "--not-forwarded"))

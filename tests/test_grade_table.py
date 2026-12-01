@@ -114,31 +114,27 @@ class CacheTest(unittest.TestCase):
 class PoolingTest(unittest.TestCase):
     def test_counts_pool_within_an_identity_and_not_across_caps(self):
         records = [
-            {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "none", "grade": fake_grade(runs=3, dev=1, both=1, contract=1)},
-            {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "none", "grade": fake_grade(runs=6, dev=0, both=0, contract=0)},
-            {"model": "m", "stem": "p", "max_tokens": "16000", "notes": "none", "grade": fake_grade(runs=2, dev=2, both=2, contract=2)},
+            {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "none", "prompt": "builtin", "grade": fake_grade(runs=3, dev=1, both=1, contract=1)},
+            {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "none", "prompt": "builtin", "grade": fake_grade(runs=6, dev=0, both=0, contract=0)},
+            {"model": "m", "stem": "p", "max_tokens": "16000", "notes": "none", "prompt": "builtin", "grade": fake_grade(runs=2, dev=2, both=2, contract=2)},
         ]
         groups = grade_table.aggregate(records)
-        self.assertEqual(groups[("m", "p", "8000", "none")]["runs"], 9)
-        self.assertEqual(groups[("m", "p", "8000", "none")]["dev_runs"], 1)
-        self.assertEqual(groups[("m", "p", "8000", "none")]["arms"], 2)
-        self.assertEqual(groups[("m", "p", "16000", "none")]["dev_runs"], 2)
+        self.assertEqual(groups[("m", "p", "8000", "none", "builtin")]["runs"], 9)
+        self.assertEqual(groups[("m", "p", "8000", "none", "builtin")]["dev_runs"], 1)
+        self.assertEqual(groups[("m", "p", "8000", "none", "builtin")]["arms"], 2)
+        self.assertEqual(groups[("m", "p", "16000", "none", "builtin")]["dev_runs"], 2)
 
     def test_the_table_prints_a_dash_for_a_split_the_arm_never_checked(self):
-        groups = {("m", "p", "8000", "none"): {"runs": 2, "dev_runs": 0, "both_runs": 0, "contract_checked": 0,
+        groups = {("m", "p", "8000", "none", "builtin"): {"runs": 2, "dev_runs": 0, "both_runs": 0, "contract_checked": 0,
                                        "contract_runs": 0, "arms": 1}}
         text = grade_table.format_table(groups)
         self.assertIn("0/2", text)
         self.assertIn("-", text)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ContextIsPartOfThePoolingKeyTest(unittest.TestCase):
     def test_two_contexts_under_one_cap_stay_separate_rows(self):
-        record = {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "pin:aaaaaaaa",
+        record = {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "pin:aaaaaaaa", "prompt": "builtin",
                   "grade": {"counts": {"runs": 1, "dev_runs": 1, "both_runs": 1, "contract_checked": 1,
                                        "contract_runs": 1}}}
         bare = {**record, "notes": "none"}
@@ -146,3 +142,16 @@ class ContextIsPartOfThePoolingKeyTest(unittest.TestCase):
         self.assertEqual(len(groups), 2)
         table = grade_table.format_table(groups)
         self.assertIn("notes", table.splitlines()[0])
+
+
+class PromptIsPartOfThePoolingKeyTest(unittest.TestCase):
+    def test_two_prompts_under_one_cap_stay_separate_rows(self):
+        record = {"model": "m", "stem": "p", "max_tokens": "8000", "notes": "none", "prompt": "builtin",
+                  "grade": {"counts": {"runs": 1, "dev_runs": 1, "both_runs": 1, "contract_checked": 1,
+                                       "contract_runs": 1}}}
+        groups = grade_table.aggregate([record, {**record, "prompt": "p:cccccccc"}])
+        self.assertEqual(len(groups), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
