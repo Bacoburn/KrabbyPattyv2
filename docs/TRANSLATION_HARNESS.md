@@ -667,6 +667,11 @@ sh scripts/check_and_verify.sh
 
 That script refuses to run against a dirty tree, runs the documented suite (`python3 -m unittest discover -v`), and prints the verified commit alongside the fresh output, so a "verified" claim always maps to a specific commit. It contains no test exclusion and no local skip hack: the suite exits 0 as it stands, so nothing needs bypassing. A pass is fresh evidence only for the commit it names, not for later edits.
 
+Never pipe this script. `bash scripts/check_and_verify.sh | tail -4` reports the exit status of
+`tail`, so a failing suite reaches the push that follows it: that happened on 2026-11-30, when a
+no-op test still pushed a commit whose suite had one failure. Redirect to a file and read the file
+back instead, or run it unpiped.
+
 Two refusals were missing until they were observed producing false passes on 2026-11-30. The run
 printed `VERIFICATION PASSED at 36de26a: suite green` with `note: could not read the test count`,
 because the evidence file had already been removed by the script's own exit trap, and the count
@@ -743,6 +748,14 @@ Read three ways, because the headline supports none of them on its own:
 Six runs per arm with one program behind each pass leaves intervals compatible with almost
 anything. This is a direction, not a rate, and a second pass needs a cap the model can finish under
 or a repair loop before the numbers mean more.
+That single shared failure pointed at the notes rather than at the model's reach, and the fix that
+worked was an example, not more prose. Adding one worked example on bytes that appear in neither
+split (`12 5 99` uses 12 and 5, ignores 99) produced, in 3 runs on the new digest, one candidate that
+passes 4/4 dev and 4/4 held-out: the only held-out pass in this effort, against 0 of 12 runs with the
+prose-only notes. Run directly, that candidate answers `1 2 3` with `0 1` and `12 5 99` with `2 2`,
+so it generalizes rather than echoing the example. Three runs is not a rate, and one caveat stands:
+the candidate divides and takes the remainder with `/` and `%` after its own guard instead of the
+`checked_div`/`checked_rem` the contract names, which `--verify-rust` does not check.
 
 ### What this harness implements from that method
 

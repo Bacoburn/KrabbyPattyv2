@@ -1086,8 +1086,18 @@ class DocsCommandTest(unittest.TestCase):
         self.assertTrue(any("context-gone" in problem for problem in found), found)
 
     def test_a_stale_notes_digest_in_a_command_is_reported(self):
+        """Derive the pinned digest instead of hardcoding it.
+
+        The old version replaced one literal digest, so re-pinning the notes silently turned this
+        test into a no-op that asserted "no problems" about untouched text.
+        """
+        import hashlib
+
         checker = self.load()
-        text = self.GUIDE.read_text().replace("6a1c1ca95f293c8f", "e5c4a667f2f875a2", 1)
+        current = hashlib.sha256((ROOT / "docs/c11-rust2021-context.txt").read_bytes()).hexdigest()
+        original = self.GUIDE.read_text()
+        text = original.replace(current, "0" * 64, 1)
+        self.assertNotEqual(text, original, "the guide no longer pins the current notes digest")
         found = checker.problems(text, ROOT)
         self.assertTrue(any("digest" in problem.lower() for problem in found), found)
 
@@ -1620,3 +1630,61 @@ class FixtureCheckTest(unittest.TestCase):
                             [{"stdin": "-7 2\n", "stdout": "-3 -1\n"}], None)
         status = self.load().main([str(root), "--source", str(self.SOURCE)])
         self.assertEqual(status, 2)
+
+class ProveCandidateTest(unittest.TestCase):
+    """Behavior grading passes a program that ignores the contract; the proof is the missing gate."""
+
+    ROOT_SCRIPTS = ROOT / "scripts"
+
+    def load(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("prove_candidate",
+                                                      ROOT / "scripts/prove_candidate.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def fake_kani(self, body: str):
+        import stat
+        import tempfile
+
+        root = Path(tempfile.mkdtemp(prefix="hermes-fake-kani-"))
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        script = root / "kani"
+        script.write_text("#!/bin/sh\n" + body)
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+        return script
+
+    def test_a_successful_verification_is_reported_as_proved(self):
+        import subprocess
+
+        kani = self.fake_kani('echo "VERIFICATION:- SUCCESSFUL"\nexit 0\n')
+        status = self.load().main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
+                                   "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
+                                   "--kani", str(kani)])
+        self.assertEqual(status, 0)
+
+    def test_a_failed_property_is_reported_as_disproved(self):
+        kani = self.fake_kani('echo "VERIFICATION:- FAILED"\nexit 1\n')
+        status = self.load().main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
+                                   "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
+                                   "--kani", str(kani)])
+        self.assertEqual(status, 1)
+
+    def test_a_missing_contract_symbol_is_its_own_outcome(self):
+        """The candidate that passed both splits defined no checked_div_rem; that is not a false property."""
+        module = self.load()
+        verdict, detail = module.classify(
+            __import__("subprocess").CompletedProcess([], 1, "",
+                                                      "error[E0425]: cannot find function `checked_div_rem`"))
+        self.assertEqual(verdict, "not-provable")
+        self.assertIn("checked_div_rem", detail)
+
+    def test_a_missing_candidate_or_prover_exits_2(self):
+        module = self.load()
+        self.assertEqual(module.main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
+                                      "--candidate", "absent.rs"]), 2)
+        self.assertEqual(module.main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
+                                      "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
+                                      "--kani", "absent-kani"]), 2)
