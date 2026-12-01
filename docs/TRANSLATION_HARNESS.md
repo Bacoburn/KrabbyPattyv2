@@ -37,6 +37,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Grade every arm at once, and read the development and held-out columns side by side](#grade-every-arm-at-once-and-read-the-development-and-held-out-columns-side-by-side)
   - [The notes may be doing nothing, and that is measurable](#the-notes-may-be-doing-nothing-and-that-is-measurable)
   - [A cap says how many runs stopped, not why](#a-cap-says-how-many-runs-stopped-not-why)
+  - [A build failure has a code, and the codes are what tell you what to fix](#a-build-failure-has-a-code-and-the-codes-are-what-tell-you-what-to-fix)
   - [The tables here are generated, not typed](#the-tables-here-are-generated-not-typed)
   - [Every arm on disk, in one table, read out of the summaries](#every-arm-on-disk-in-one-table-read-out-of-the-summaries)
   - [A capped run now says how much of the budget was thinking](#a-capped-run-now-says-how-much-of-the-budget-was-thinking)
@@ -918,6 +919,29 @@ near it, and an arm whose runs cluster within a kilobyte of each other shows tha
 have hidden the one finding this arm produced. Passes: none at
 8000, 16000 or 32000. The cap is not the binding constraint on this fixture; the fourth attempt at a larger
 budget would buy more of the same.
+
+### A build failure has a code, and the codes are what tell you what to fix
+
+`run-summary.json` records `build_detail.error_code` for every failed build, which a pass count hides just as
+thoroughly as the cap hid the reason for a token limit. `scripts/error_shape.py` reads it back:
+
+```sh
+python3 -B scripts/error_shape.py /Users/vansh/Development/_hermes-artifacts/2026-12-0*
+```
+
+| fixture | cap | arm | runs | failed | compiler errors |
+| --- | --- | --- | --- | --- | --- |
+| `checked_divide` | 8000 | `runs-12` | 12 | 11 | `E0599` x4, `E0428` x3, `E0277` x3, `E0308` x1 |
+| `checked_divide` | 8000 | `no-notes` | 5 | 4 | `E0277` x2, `E0308` x1, `E0614` x1 |
+| `csv_field_count` | 32000 | `lfm3-csv-32000` | 5 | 3 | `E0425` x1, `E0599` x1, `E0308` x1 |
+
+Two readings, both bounded by five to twelve runs per arm and neither generalising past this model. On
+`checked_divide` the failures cluster: `E0599` (no method on this type) and `E0428` (defined multiple times)
+point at the same habits, a trait method the model assumes exists and a definition it emits twice, and
+`E0277` (unsatisfied trait bound) is the trait-scope problem the notes section already describes. On
+`csv_field_count` at cap 32000 there is no cluster at all: three failures, three different codes, which is
+what a model that has not got the program right looks like rather than a model with one repeated mistake.
+An error histogram over three runs is a lead for the next arm, not a diagnosis.
 
 A dash in the table means no capped run in that arm carried a `limit_detail`, which is different from a
 median of zero.
