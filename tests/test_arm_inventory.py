@@ -1,0 +1,96 @@
+"""Tests for scripts/arm_inventory.py, the table that keeps every rate attached to its arm."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import arm_inventory  # noqa: E402
+
+
+def write_summary(directory, name, model, program, max_tokens, tally, cases="dev.json"):
+    directory = Path(directory) / name
+    directory.mkdir(parents=True)
+    path = directory / "run-summary.json"
+    path.write_text(json.dumps({
+        "runs": sum(tally.values()),
+        "tally": tally,
+        "identity": {"model": model, "program": program, "max_tokens": str(max_tokens), "cases": cases},
+    }))
+    return path
+
+
+class GroupingTest(unittest.TestCase):
+    def test_arms_that_share_an_identity_are_pooled_and_others_are_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_summary(tmp, "a", "m1", "csv_field_count.c", 8000, {"token_limit": 6})
+            write_summary(tmp, "b", "m1", "csv_field_count.c", 8000, {"token_limit": 5, "build_failed": 1})
+            write_summary(tmp, "c", "m1", "csv_field_count.c", 16000, {"token_limit": 2, "build_failed": 1})
+            write_summary(tmp, "d", "m2", "csv_field_count.c", 8000, {"passed": 5})
+            arms = [arm_inventory.load_arm(path) for path in arm_inventory.summary_paths([tmp])]
+            groups = arm_inventory.group_arms(arms)
+            self.assertEqual(len(groups), 3)
+            rows = {key: arm_inventory.row_for(key, group) for key, group in groups.items()}
+            pooled = rows[("m1", "csv_field_count.c", "8000", "dev.json")]
+            self.assertEqual(pooled["arms"], 2)
+            self.assertEqual(pooled["runs"], 12)
+            self.assertEqual(pooled["passed"], 0)
+            self.assertEqual(pooled["tally"], {"build_failed": 1, "token_limit": 11})
+            higher = rows[("m1", "csv_field_count.c", "16000", "dev.json")]
+            self.assertEqual(higher["runs"], 3, "a different cap is a different arm and must not pool")
+
+    def test_a_summary_without_an_identity_block_still_appears(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "old"
+            directory.mkdir()
+            (directory / "run-summary.json").write_text(json.dumps({"runs": 3, "tally": {"token_limit": 3}}))
+            arms = [arm_inventory.load_arm(path) for path in arm_inventory.summary_paths([tmp])]
+            self.assertEqual(arms[0]["model"], "unknown")
+            self.assertEqual(arms[0]["program"], "old")
+            self.assertEqual(arms[0]["runs"], 3)
+
+    def test_the_rate_is_passes_over_runs_not_over_arms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_summary(tmp, "a", "m", "p.c", 8000, {"passed": 1, "token_limit": 3})
+            arms = [arm_inventory.load_arm(path) for path in arm_inventory.summary_paths([tmp])]
+            row = arm_inventory.row_for(("m", "p.c", "8000", "dev.json"), arm_inventory.group_arms(arms)[("m", "p.c", "8000", "dev.json")])
+            self.assertEqual(row["runs"], 4)
+            self.assertAlmostEqual(row["rate"], 0.25)
+
+
+class FisherTest(unittest.TestCase):
+    def test_a_perfect_separation_is_reported_with_its_own_p(self):
+        odds, p = arm_inventory.fisher(5, 0, 0, 6)
+        self.assertAlmostEqual(p, 0.0021645021645021645, places=12)
+        self.assertEqual(odds, float("inf"))
+
+    def test_no_separation_gives_p_of_one(self):
+        odds, p = arm_inventory.fisher(1, 5, 2, 4)
+        self.assertAlmostEqual(p, 1.0, places=9)
+        self.assertAlmostEqual(odds, 0.4)
+
+    def test_a_zero_cell_on_the_other_side_is_still_finite(self):
+        odds, p = arm_inventory.fisher(0, 6, 3, 3)
+        self.assertEqual(odds, 0.0)
+        self.assertGreater(p, 0.0)
+        self.assertLess(p, 1.0)
+
+
+class TableTest(unittest.TestCase):
+    def test_the_table_names_every_outcome_it_counted(self):
+        rows = [{
+            "model": "m", "program": "p.c", "max_tokens": "8000", "cases": "dev.json",
+            "arms": 1, "runs": 6, "passed": 1, "rate": 1 / 6,
+            "tally": {"build_failed": 2, "passed": 1, "token_limit": 3},
+        }]
+        text = arm_inventory.format_table(rows)
+        self.assertIn("build_failed 2", text)
+        self.assertIn("token_limit 3", text)
+        self.assertIn("0.167", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

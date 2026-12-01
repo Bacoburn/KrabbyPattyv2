@@ -708,6 +708,44 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### Every arm on disk, in one table, read out of the summaries
+
+`scripts/arm_inventory.py` scans `run-summary.json` files and groups arms by the four fields that make
+them comparable: model, program, cap, and cases. Nothing is typed from memory, so a rate cannot drift
+away from the arm that produced it.
+
+```sh
+python3 scripts/arm_inventory.py /Users/vansh/Development/_hermes-artifacts/2026-12-0*
+```
+
+```
+model                       program             cap arms runs pass   rate  outcomes
+Inkling-2-Mini-4bit         bitmap_flags.c    32000    1    1    1  1.000  passed 1
+Inkling-2-Mini-4bit         bitmap_flags.c     8000    2    4    0  0.000  token_limit 4
+Inkling-2-Mini-4bit         checked_divide.c  32000    1    2    2  1.000  passed 2
+Inkling-2-Mini-4bit         checked_divide.c   8000    1    3    1  0.333  passed 1, token_limit 2
+Inkling-2-Mini-4bit         csv_field_count.c  8000    2    5    5  1.000  passed 5
+LFM3-1.7B-calibrated-oQ8e   bitmap_flags.c     8000    1    6    0  0.000  build_failed 3, token_limit 3
+LFM3-1.7B-calibrated-oQ8e   checked_divide.c  12000    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e   checked_divide.c   5000    2    6    0  0.000  token_limit 6
+LFM3-1.7B-calibrated-oQ8e   checked_divide.c   8000    5   42    6  0.143  build_failed 26, passed 6, ...
+LFM3-1.7B-calibrated-oQ8e   csv_field_count.c 16000    1    3    0  0.000  build_failed 1, token_limit 2
+LFM3-1.7B-calibrated-oQ8e   csv_field_count.c  8000    4   24    0  0.000  build_failed 1, token_limit 23
+```
+
+Two corrections this table forced, both made in place above:
+
+- **"Thirty zero-pass runs" was twenty-seven.** Four prompt arms at cap 8000 (6 runs each) plus one arm at
+  16000 (3 runs). The claim that LFM3 never passes `csv_field_count` survives; the denominator did not.
+- **LFM3 does pass a fixture: 6 of 42 on `checked_divide` at cap 8000.** So "zero passes" is a fact about
+  `csv_field_count` and `bitmap_flags` only. Any sentence claiming LFM3 cannot translate at all is wrong,
+  and the honest form is "0 of 27 on `csv_field_count`, 0 of 6 on `bitmap_flags`, 6 of 42 on
+  `checked_divide`". The interesting inversion is that the fixture it fails completely is the one with a
+  byte-level streaming contract, not the one with the checked arithmetic.
+
+The table also shows why pooling by model alone would be dishonest: cap 5000, 8000, 12000 and 16000 arms
+of the same model are separate rows.
+
 ### A capped run now says how much of the budget was thinking
 
 The previous section rests on `text_chars: 0` meaning "the reasoning ate the budget". That is an
@@ -751,9 +789,11 @@ equal, and a cross-model claim has to say which one it is holding.
 did. Until that run, the only thing that had ever satisfied the call-form rule was the hand-written
 reference.
 
-Then the same model, same `bitmap_flags` fixture, same notes, prompt and contract, at cap 32000: **one run,
-passed on the first attempt, no repair, dev and holdout and `api-ok`**. The 0/3 at cap 8000 was budget,
-not capability, and the quote is "0 of 3 at 8000, 1 of 1 at 32000".
+Then the same model, same fixtures, same notes, prompt and contract, at cap 32000: `bitmap_flags` **one
+run, passed on the first attempt**, and `checked_divide` **two runs, both passed on the first attempt**,
+every one dev and holdout and `api-ok` with no repair used. So the three bitmap caps and the two
+checked_divide caps at 8000 were budget, not capability, and the quotes are "0 of 4 at 8000, 1 of 1 at
+32000" and "1 of 3 at 8000, 2 of 2 at 32000".
 
 That also corrects a sentence earlier in this document which said the cap "is not the lever". It was
 measured on LFM3, which writes commentary inside the code block and writes more of it when given more
@@ -792,7 +832,7 @@ appears in a declaration is not evidence that it is used.
 
 ### A second model passes the fixture five times out of five
 
-The open question after thirty zero-pass runs was whether `csv_field_count` is hard or LFM3 is unable.
+The open question after twenty-seven zero-pass runs was whether `csv_field_count` is hard or LFM3 is unable.
 `Inkling-2-Mini-4bit` ran the same fixture, notes (`b244dc8f…`), contract, built-in prompt, cap 8000,
 temperature 0.1, low reasoning effort: **5 of 5 runs pass dev and holdout**, five distinct candidates,
 two of them after a repair attempt.
@@ -802,8 +842,8 @@ two of them after a repair attempt.
 | LFM3-1.7B-calibrated-oQ8e | 0 of 6 | 0/6 |
 | Inkling-2-Mini-4bit | 5 of 5 | 5/5 |
 
-Fisher exact, two-sided, 5/5 against 0/6: p = 0.0022. Pooling all five LFM3 prompt arms gives 0 of 30 and
-p = 3.1e-06, but that compares five prompts to one, so the built-in-to-built-in number is the one to
+Fisher exact, two-sided, 5/5 against 0/6: p = 0.0022. Pooling all LFM3 csv arms gives 0 of 27 (four
+prompt arms, 6 runs each, at cap 8000, plus 3 at cap 16000) and p = 4.97e-06 against Inkling's 5 of 5, but that compares four prompts to one, so the built-in-to-built-in number is the one to
 quote.
 
 Three caveats the numbers do not carry on their own. Inkling spends reasoning tokens before its answer,
