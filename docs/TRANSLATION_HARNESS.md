@@ -48,7 +48,7 @@ Use the fixture manifest, not exit codes alone, to split supported inputs from e
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 6a1c1ca95f293c8fa4cc515cc368c6047c564fec3d88adbc264a26cdae06034e
+    --context-sha256 1ae1fd3f4ec5076a686a45993e3c2a39addacb014c77cd71970ca27633a1780e
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -729,8 +729,14 @@ Read three ways, because the headline supports none of them on its own:
 
 - The three passing notes-on runs are **one program**: identical bytes three times at temperature
   0.1. Per-run 3/6 is one solution resampled.
-- **Neither arm passes a held-out case.** The program that passes dev in each arm mismatches on the
-  second split, so a dev pass is not a correct translation.
+- **The split verdict hides how close the arms were.** Each arm's best candidate passes 4/4 dev and
+  3/4 held-out cases; the single failure is the same case in both, stdin `1 2 3`, where the reference
+  prints `0 1` (a `scanf` scan stops after two conversions) and both candidates print `invalid`. So
+  a dev pass is not a correct translation, and the held-out zero is one semantic gap, not four.
+- **The notes already contained that rule and both arms diverged anyway.** Lines 28-32 of the pinned
+  notes say trailing input is left unread and that requiring an exact field count diverges. A prose
+  rule that is present in the context and still not acted on is the difference between documentation
+  and behavior, and it is why the next measurement adds a worked example rather than more prose.
 - **The notes changed the failure mode.** Without notes, 4 of 6 runs failed to compile (`E0433`
   unresolved crate, then `E0308`); with notes, all 6 compiled and half stopped at the cap.
 

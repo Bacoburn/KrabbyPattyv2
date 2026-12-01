@@ -2,8 +2,8 @@
   "schema_version": 1,
   "notes": {
     "path": "c11-rust2021-context.txt",
-    "sha256": "6a1c1ca95f293c8fa4cc515cc368c6047c564fec3d88adbc264a26cdae06034e",
-    "bytes": 4581
+    "sha256": "1ae1fd3f4ec5076a686a45993e3c2a39addacb014c77cd71970ca27633a1780e",
+    "bytes": 4918
   },
   "toolchain": {
     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",

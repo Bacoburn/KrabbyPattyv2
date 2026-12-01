@@ -30,4 +30,8 @@ of, a matching input sequence, and the first character after that item remains u
 input is left unread rather than rejected. A translation that requires an exact field count therefore
 diverges on input the reference accepts, and an input item of length zero is a matching failure, so
 unparseable input leaves the arithmetic path rather than entering it.
+Concretely, a program that scans two %d items and receives `12 5 99` uses 12 and 5 and ignores 99:
+the scan stops after the second conversion, so the third token is not an error and must not produce
+a rejection line. Read the first N items the format asks for, then stop reading; do not require the
+input to consist of exactly N tokens.
 https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf
