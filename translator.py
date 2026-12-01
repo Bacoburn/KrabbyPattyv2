@@ -296,6 +296,13 @@ def token_limit_detail(choice: dict, content, usage) -> str:
     tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
     if isinstance(tokens, int):
         parts.append(f"completion_tokens={tokens}")
+    # A reasoning model spends the same budget thinking, and four of five capped Inkling runs recorded
+    # zero characters of text with no explanation. Recording the reasoning count makes "the budget went
+    # to thinking" a measurement in the log instead of an inference from an empty string.
+    details = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
+    reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+    if isinstance(reasoning, int):
+        parts.append(f"reasoning_tokens={reasoning}")
     text = content.strip() if isinstance(content, str) else ""
     parts.append(f"{len(text)} characters of text")
     # A model that answers by calling a file-writing tool streams the call as text when the server

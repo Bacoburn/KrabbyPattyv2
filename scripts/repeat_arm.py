@@ -88,6 +88,7 @@ def limit_detail(log: str) -> dict | None:
     match = re.search(
         r"\[finish_reason=(?P<reason>'[^']*'|None), "
         r"(?:completion_tokens=(?P<tokens>\d+), )?"
+        r"(?:reasoning_tokens=(?P<reasoning>\d+), )?"
         r"(?P<chars>\d+) characters of text", log)
     if not match:
         return None
@@ -99,6 +100,9 @@ def limit_detail(log: str) -> dict | None:
         # Kept apart from text_chars on purpose: a tool-call envelope is a different failure from a
         # long answer, and the two arms before this one were read as the same thing.
         "tool_call": "tool-call envelope" in log,
+        # The part of the cap that was spent before any text existed. Absent on servers that do not
+        # report it, which is why it is None rather than 0.
+        "reasoning_tokens": (int(match.group("reasoning")) if match.group("reasoning") else None),
     }
 
 

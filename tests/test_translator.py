@@ -820,6 +820,17 @@ class TranslatorTest(unittest.TestCase):
         self.assertIn("elides code", translator_module.elision_note("fn f() { todo!() }\n"))
         self.assertEqual(translator_module.elision_note("fn f() -> u8 { 1 }\n"), "")
 
+    def test_a_reasoning_only_cap_names_the_reasoning_not_the_text(self):
+        import translator as translator_module
+
+        choice = {"finish_reason": "length"}
+        usage = {"completion_tokens": 8000, "completion_tokens_details": {"reasoning_tokens": 7974}}
+        detail = translator_module.token_limit_detail(choice, "", usage)
+        self.assertIn("reasoning_tokens=7974", detail)
+        self.assertIn("no text at all", detail)
+        plain = translator_module.token_limit_detail(choice, "fn main() {}", {"completion_tokens": 8000})
+        self.assertNotIn("reasoning_tokens", plain)
+
     def test_a_capped_reply_that_is_a_tool_call_says_so(self):
         import translator as translator_module
 
@@ -923,6 +934,14 @@ class RepeatArmTest(unittest.TestCase):
         plain = "Translation failed: Rust compilation failed:\nerror[E0308]: mismatched types\n"
         self.assertEqual(self.arm.build_detail(plain), {"error_code": "E0308", "elision": False})
 
+    def test_a_capped_run_records_the_reasoning_tokens_it_spent(self):
+        log = ("Translation failed: model reached the token limit "
+               "[finish_reason='length', completion_tokens=8000, reasoning_tokens=7974, "
+               "0 characters of text, no text at all]\n")
+        self.assertEqual(self.arm.limit_detail(log),
+                         {"finish_reason": "length", "completion_tokens": 8000,
+                          "text_chars": 0, "tool_call": False, "reasoning_tokens": 7974})
+
     def test_a_capped_run_that_wrote_a_tool_call_is_recorded_as_one(self):
         log = ("Translation failed: model reached the token limit before finishing; x "
                "[finish_reason='length', completion_tokens=8000, 27575 characters of text, "
@@ -942,7 +961,7 @@ class RepeatArmTest(unittest.TestCase):
         self.assertEqual(self.arm.classify_run(log, 1, False), "token_limit")
         self.assertEqual(self.arm.limit_detail(log),
                          {"finish_reason": "length", "completion_tokens": 8000, "text_chars": 7000,
-                          "tool_call": False})
+                          "tool_call": False, "reasoning_tokens": None})
         self.assertIsNone(self.arm.limit_detail("something else failed\n"))
 
     def test_a_clean_run_is_passed(self):

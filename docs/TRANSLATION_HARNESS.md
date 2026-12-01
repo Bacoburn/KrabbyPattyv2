@@ -708,6 +708,28 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### A capped run now says how much of the budget was thinking
+
+The previous section rests on `text_chars: 0` meaning "the reasoning ate the budget". That is an
+inference from an empty string. The server reports the split in `usage.completion_tokens_details`, so
+`token_limit_detail` now records `reasoning_tokens=N` next to `completion_tokens`, and
+`repeat_arm.limit_detail` carries it as a number (None, not 0, when the server does not report it).
+
+First run under the new field, Inkling-2-Mini-4bit on `bitmap_flags`, cap 8000, one attempt:
+
+```
+token_limit {'finish_reason': 'length', 'completion_tokens': 8000,
+             'text_chars': 1606, 'tool_call': False, 'reasoning_tokens': 7284}
+```
+
+91% of the budget went to reasoning before 1,606 characters of text appeared. "The budget went to
+thinking" is now a recorded number in the arm summary rather than a reading of an empty string, and a
+later arm can quote the share instead of the character count.
+
+Arms recorded before this field existed carry `reasoning_tokens: null`; nothing retroactive can be
+recovered from their logs, and the guide's earlier claims about them remain inferences and are labelled
+as such.
+
 ### A fixed cap is not fixed effort across models
 
 The same model on the other two fixtures, same notes, contract, prompt and cap:
