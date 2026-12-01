@@ -98,6 +98,31 @@ def toc_block(text):
     return "\n".join(lines)
 
 
+TRUNCATION_ARMS = (
+    ("2026-12-02-byte-char-doc/doc-24", "without the flag"),
+    ("2026-12-02-truncation-salvage/salvage-24b", "with `--recover-fenced-truncation`"),
+)
+
+
+def truncation_table(artifact_pattern=DEFAULT_ARTIFACTS):
+    """Outcomes per arm, with what the flag salvaged, on the same fixture at the same settings."""
+
+    import json as _json
+
+    root = Path(artifact_pattern).parent
+    lines = [("arm", "passed", "build failed", "disagreed with a case", "capped", "salvaged")]
+    for relative, label in TRUNCATION_ARMS:
+        path = root / relative / "run-summary.json"
+        if not path.exists():
+            raise SystemExit(f"truncation block cannot read {relative}: no run summary")
+        summary = _json.loads(path.read_text())
+        tally = summary["tally"]
+        salvaged = sum(1 for row in summary.get("rows", []) if row.get("salvaged_from_truncation"))
+        lines.append((label, tally.get("passed", 0), tally.get("build_failed", 0),
+                      tally.get("reached_grading_failed", 0), tally.get("token_limit", 0), salvaged))
+    return markdown_table(lines)
+
+
 SALVAGE_REPORTS = (
     ("2026-12-02-truncation-salvage/replay-doc-24.json", "doc-24 (context 5a9436de)"),
 )
@@ -109,7 +134,7 @@ def salvage_table(artifact_pattern=DEFAULT_ARTIFACTS):
     import json as _json
 
     root = Path(artifact_pattern).parent
-    lines = ["arm                     capped  recovered  builds  passes  no closed program"]
+    lines = [("arm", "capped", "recovered", "builds", "passes", "no closed program")]
     for relative, label in SALVAGE_REPORTS:
         path = root / relative
         if not path.exists():
@@ -119,9 +144,20 @@ def salvage_table(artifact_pattern=DEFAULT_ARTIFACTS):
             verdicts = [verdict for _, verdict in entry["rows"]]
             recovered = sum(1 for v in verdicts if v != "no single closed block")
             builds = sum(1 for v in verdicts if v.startswith("builds"))
-            lines.append(f"{label:<23} {entry['capped_runs']:>6}  {recovered:>9}  {builds:>6}  "
-                         f"{verdicts.count('builds and passes'):>6}  {verdicts.count('no single closed block'):>17}")
-    return "\n".join(lines)
+            lines.append((label, entry["capped_runs"], recovered, builds,
+                          verdicts.count("builds and passes"), verdicts.count("no single closed block")))
+    return markdown_table(lines)
+
+
+def markdown_table(rows):
+    """A pipe table, because a generated block sits in prose and reflows unless it is markdown."""
+
+    header, *body = rows
+    out = ["| " + " | ".join(str(cell) for cell in header) + " |",
+           "| " + " | ".join("---" for _ in header) + " |"]
+    for row in body:
+        out.append("| " + " | ".join(str(cell) for cell in row) + " |")
+    return "\n".join(out)
 
 
 CONTEXT_ARMS = (
@@ -151,13 +187,7 @@ def context_table(artifact_pattern=DEFAULT_ARTIFACTS):
                 mismatches += 1
         rows.append((label, len(codes), tally.get("passed", 0), tally.get("build_failed", 0),
                      mismatches, tally.get("token_limit", 0), codes.count("E0308")))
-    widths = [len(rows[0][index]) for index in range(len(rows[0]))]
-    for row in rows:
-        for index, cell in enumerate(row):
-            widths[index] = max(widths[index], len(str(cell)))
-    out = ["  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)).rstrip() for row in rows]
-    out.insert(1, "-" * len(out[0]))
-    return "\n".join(out)
+    return markdown_table(rows)
 
 
 CONTRACT_ARMS = (
@@ -206,6 +236,7 @@ GENERATORS = {
     "contract": contract_table,
     "context": context_table,
     "salvage": salvage_table,
+    "truncation": truncation_table,
     "grades": grades_table,
     "toc": toc_block,
 }

@@ -852,7 +852,7 @@ LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
-LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:5a9436de   builtin    1   24    5/24    5/24      2/12
+LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:5a9436de   builtin    2   48    8/48    8/48      4/35
 LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:b244dc8f   builtin    2   48    9/48    9/48      4/35
 LFM3-1.7B-calibrated-oQ8e    run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
 <!-- /generated -->
@@ -1014,8 +1014,9 @@ python3 -B scripts/replay_salvage.py /Users/vansh/Development/_hermes-artifacts/
 ```
 
 <!-- generated:salvage -->
-arm                     capped  recovered  builds  passes  no closed program
-doc-24 (context 5a9436de)     11          8       0       0                  3
+| arm | capped | recovered | builds | passes | no closed program |
+| --- | --- | --- | --- | --- | --- |
+| doc-24 (context 5a9436de) | 11 | 8 | 0 | 0 | 3 |
 <!-- /generated -->
 
 Eight of the eleven capped runs do contain a program, and none of the eight compiles. That is the result: on
@@ -1024,9 +1025,26 @@ repair would finish. Run 1 is representative — it calls `io::read` on a `Vec` 
 from an empty buffer, which is a wrong model of the API rather than a typo. The three runs it cannot recover
 (11, 12, 15) opened a single fence and never closed it, so the program really was cut in half.
 
-What this does not measure is the path that runs through the repair loop: a salvaged block that fails to build
-gets a repair attempt, which an outright `token_limit` never did. That comparison needs a live arm on the same
-fixture, and it is the arm recorded beside this section.
+The live arm answers the other half, on the same fixture and settings with only the flag changed:
+
+<!-- generated:truncation -->
+| arm | passed | build failed | disagreed with a case | capped | salvaged |
+| --- | --- | --- | --- | --- | --- |
+| without the flag | 5 | 8 | 0 | 11 | 0 |
+| with `--recover-fenced-truncation` | 3 | 17 | 3 | 1 | 6 |
+<!-- /generated -->
+
+The cap stops being the dominant outcome: eleven capped runs become one, six replies are salvaged, and every
+salvaged block reaches the compiler and the grader, which is information the arm did not have before. Passes
+still fall, 5 to 3 (Fisher 0.461, capped 1 of 24 against 11, Fisher 0.188), and that fall is sampling noise
+rather than a cost of the flag: a model that stops early with a good answer is unaffected by what the harness
+does with a rambling reply. The two numbers that moved causally are the capped count and the seventeen build
+failures, because salvaged blocks are mostly code that does not compile, and one of the six did pass after two
+repairs.
+
+So the flag is worth keeping for what it does to measurement, not for what it does to the pass count. An arm
+recorded with it grades nearly every run; an arm recorded without it silently drops half its runs and reports a
+pass rate over the survivors. That is the same error as the capped-run denominator fixed earlier, one level up.
 
 ### A build failure has a code, and the codes are what tell you what to fix
 
@@ -1124,7 +1142,7 @@ LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
-LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:5a9436de   builtin    1   24    5  0.208  build_failed 8, passed 5, token_limit 11
+LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:5a9436de   builtin    2   48    8  0.167  build_failed 25, passed 8, reached_grading_failed 3, token_limit 12
 LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:b244dc8f   builtin    2   48    9  0.188  build_failed 17, passed 9, reached_grading_failed 9, token_limit 13
 LFM3-1.7B-calibrated-oQ8e      run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
 <!-- /generated -->
@@ -1462,11 +1480,11 @@ log can classify.
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
 ------------------------------------------------------------------------------------------------------------
-pooled                     260   231               31       50        30     13         99      8      0.134
+pooled                     284   255               34       61        35     15         100     10     0.133
 Inkling-2-Mini-4bit        25    14                3        0         0      0          11      0      0.214
-LFM3-1.7B-calibrated-oQ8e  235   217               28       50        30     13         88      8      0.129
+LFM3-1.7B-calibrated-oQ8e  259   241               31       61        35     15         89      10     0.129
 
-repeated (50) is the largest class, 1.7x moved (30), 1.6x rescued (31).
+repeated (61) is the largest class, 1.7x moved (35), 1.8x rescued (34).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
@@ -1655,10 +1673,10 @@ needs. Six lines now say it, at digest `5a9436de`, and both arms below are 24 ru
 8000, attempts 3, temperature 0.1, reasoning effort low:
 
 <!-- generated:context -->
-arm                           runs  passed  build failed  case mismatch  capped  E0308 first
---------------------------------------------------------------------------------------------
-b244dc8f (no byte paragraph)  24    6       9             4              5       7
-5a9436de (byte paragraph)     24    5       8             0              11      2
+| arm | runs | passed | build failed | case mismatch | capped | E0308 first |
+| --- | --- | --- | --- | --- | --- | --- |
+| b244dc8f (no byte paragraph) | 24 | 6 | 9 | 4 | 5 | 7 |
+| 5a9436de (byte paragraph) | 24 | 5 | 8 | 0 | 11 | 2 |
 <!-- /generated -->
 
 Read the columns as a shift rather than a win: the first-error `E0308` count falls by five, the runs that
