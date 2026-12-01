@@ -13,12 +13,12 @@ With Ollama, Rust, Clippy, and Kani installed, translate the atomic worker examp
 The translation, brief, and Kani report are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Run the same command again to recheck a saved translation.
 
 The [memory ownership and lifetimes corpus](examples/mem_ownership_lifetimes/README.md)
-contains 20 C examples of use-after-free, double-free, dangling stack pointers,
+contains 40 C examples of use-after-free, double-free, dangling stack pointers,
 and uninitialized reads. Run `./translate.sh --corpus mem_ownership_lifetimes`
-to translate and check all 20.
+to translate and check all 40.
 
 The [buffers, pointers, and strings corpus](examples/buf_ptr_str/README.md)
-covers four more classes of C bugs with 20 examples. Run
+covers four more classes of C bugs with 40 examples. Run
 `./translate.sh --corpus buf_ptr_str` to translate and check the batch.
 
 The [arithmetic and error handling corpus](examples/arith_and_err/README.md)
