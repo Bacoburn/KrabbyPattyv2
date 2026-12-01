@@ -48,7 +48,7 @@ Use the fixture manifest, not exit codes alone, to split supported inputs from e
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 1ae1fd3f4ec5076a686a45993e3c2a39addacb014c77cd71970ca27633a1780e
+    --context-sha256 3071be078883d241dd0c73d74641ac78d3a5332a4ce3b83133baea8f2bf0f68a
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -699,6 +699,35 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
+### A timed-out proof has to take its solver with it
+
+`kani` is the parent and `cbmc` the grandchild, so killing the prover on timeout kills the wrong
+process: one `cbmc` solver was still running four minutes after a 20 s box had closed, and a proof
+run that is abandoned keeps a core busy for as long as nobody notices. `prove_candidate.py` now
+starts the prover in its own session and kills the whole group on timeout, and
+`test_a_timed_out_prover_takes_its_solver_with_it` fails on the old code (`the solver outlived the
+proof's timeout`) and passes on this one.
+
+The same box is why the `i32` division proof is reported as `timed-out` at 1800 s rather than
+"still running": the second reading is not a verdict, and only the first one can be counted.
+
+### The contract has to be in the prompt, not only in the proof
+
+Eight candidates matched the reference byte for byte on every case and none defined the function the
+contract requires, which is a strange thing for a model to get wrong until you look at the prompt: it
+contained the C source, the notes, and a deterministic structure summary, and the contract was never
+sent. The proof file called a function the model had no reason to write, and `--verify-rust` graded
+the C behavior that was all it was asked for.
+
+`--contract <file>` appends the fixture's contract to the prompt as data, after the notes, and
+`repeat_arm.py` records its digest in the arm row as `contract_sha256` (or `none` when absent, and
+refuses the arm when the path does not resolve, so a row cannot claim a contract it never sent). The
+contract is the specification, so it is safe to show: it names `checked_div_rem`, the `i32` types, the
+`undefined`/`invalid` words, and none of the split's stdin values.
+
+Whether it fixes the API gap is a question for runs, not for the guide: see the arm recorded in
+`_hermes-artifacts/2026-12-01-contract-in-prompt/`.
+
 ### Five of eight candidates passed both splits and satisfied no contract
 
 The worked-example arm was extended to nine runs on the same digest. Eight candidates were saved and
@@ -732,12 +761,15 @@ property each, `kani proof.rs` with default settings:
 | `checked_div` + `checked_rem` agreement | `i8` | SUCCESSFUL in 1.0 s |
 | wrapping add and multiply agreement | `i32` | SUCCESSFUL in 4.2 s |
 | `checked_div` + `checked_rem` agreement | `i16` | exceeded 280 s |
-| `checked_div` + `checked_rem` agreement | `i32` | exceeded 14 min, still running when checked |
+| `checked_div` + `checked_rem` agreement | `i32` | no verdict within 1800 s, killed at the box |
 
 So it is division, not operand width: a 32-bit add/multiply contract is proved in seconds while a
 16-bit division contract is not proved in five minutes. `checked_divide`'s contract is in the last
-row, which means its proof cannot sit inline in an arm, and a candidate marked "not proved" because
-the prover was still running has told you nothing. Time-box the proof, report the box as the
+row, and the number is final: 1800 s with no verdict, killed at the box, and a deliberately wrong
+implementation of the same contract also reached 1500 s without being falsified. Its proof cannot sit
+inline in an arm, and a candidate marked "not proved" because the prover was still running has told
+you nothing, which is why `prove_candidate.py` reports `timed-out` as its own outcome (verified
+against the real prover at a 20 s box: `reference.rs: timed-out`) rather than raising. Time-box the proof, report the box as the
 outcome, and keep proof runs serialized: two concurrent `cbmc` processes each ran at about half a
 core, which stretches every wall-clock number.
 

@@ -787,6 +787,24 @@ class TranslatorTest(unittest.TestCase):
         self.assertNotIn("print nothing", system)
         self.assertNotIn("exit 1", system)
 
+    def test_the_system_prompt_forbids_tool_calls(self):
+        """A model that answers with a tool call returns no source at all.
+
+        Measured with the checked_divide contract in the prompt: 2 of 2 replies came back as
+        finish_reason='tool_calls' with empty content, and `tool_choice: none` in the payload did
+        not stop it. The sentence has to be in the prompt; 2 of 2 replies were text with it.
+        """
+
+        _process, requests, _output = self.invoke([SUBTRACTION_RUST])
+        system = next(
+            message["content"]
+            for _path, payload in requests
+            for message in payload["messages"]
+            if message["role"] == "system"
+        )
+        self.assertIn("Do not call tools", system)
+        self.assertIn("one fenced", system)
+
     def test_the_repair_request_asks_for_the_compilers_own_fix_to_be_applied(self):
         """The repair already shows rustc's suggested line; ask the model to use it.
 
@@ -885,9 +903,31 @@ class ArmIdentityTest(unittest.TestCase):
             "harness_revision": repeat_arm.harness_revision(),
             "program": "checked_divide.c", "cases": "dev.json",
             "max_tokens": "5000", "model": "stub", "context_sha256": "e5c4a667",
+            "contract_sha256": "none",
         })
         self.assertEqual(repeat_arm.forwarded_flag(forwarded, "--temperature"), "0.1")
         self.assertIsNone(repeat_arm.forwarded_flag(forwarded, "--not-forwarded"))
+
+    def test_a_forwarded_contract_appears_in_the_row_as_its_digest(self):
+        """The contract is prompt input: a row without it is not comparable with one that has it."""
+        import hashlib
+
+        repeat_arm = self.load()
+        contract = Path("examples/C_source_files/checked_divide/contract.md")
+        identity = repeat_arm.arm_identity(
+            Path("examples/C_source_files/checked_divide/checked_divide.c"),
+            Path("tests/fixtures/checked_divide/dev.json"),
+            ["--model", "stub", "--max-tokens", "5000", "--contract", str(contract)])
+        self.assertEqual(identity["contract_sha256"],
+                         hashlib.sha256(contract.read_bytes()).hexdigest())
+
+    def test_an_unreadable_contract_is_undescribable_rather_than_none(self):
+        repeat_arm = self.load()
+        identity = repeat_arm.arm_identity(
+            Path("examples/C_source_files/checked_divide/checked_divide.c"),
+            Path("tests/fixtures/checked_divide/dev.json"),
+            ["--model", "stub", "--max-tokens", "5000", "--contract", "absent.md"])
+        self.assertIsNone(identity["contract_sha256"])
 
     def test_an_arm_without_notes_is_describable_and_records_none(self):
         """'No notes' is a condition worth recording, not an undescribable arm.
@@ -1671,6 +1711,39 @@ class ProveCandidateTest(unittest.TestCase):
                                    "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
                                    "--kani", str(kani)])
         self.assertEqual(status, 1)
+
+    def test_a_timed_out_prover_takes_its_solver_with_it(self):
+        """kani drives cbmc as a grandchild, and killing only kani left a solver burning a core.
+
+        Observed: a cbmc process still alive four minutes after a 20 s box had closed. The box has to
+        close the whole session, or a timed-out proof keeps costing the machine.
+        """
+
+        import os
+        import tempfile
+        import time
+
+        directory = Path(tempfile.mkdtemp(prefix="hermes-kani-child-"))
+        self.addCleanup(__import__("shutil").rmtree, directory, True)
+        pidfile = directory / "child.pid"
+        kani = self.fake_kani(f'sleep 60 & echo $! > "{pidfile}"\nsleep 60\nexit 0\n')
+        started = time.time()
+        status = self.load().main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
+                                   "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
+                                   "--kani", str(kani), "--timeout", "1"])
+        self.assertEqual(status, 1)
+        self.assertLess(time.time() - started, 30)
+        child = int(pidfile.read_text().strip())
+        deadline = time.time() + 10
+        alive = True
+        while time.time() < deadline:
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                alive = False
+                break
+            time.sleep(0.1)
+        self.assertFalse(alive, "the solver outlived the proof's timeout")
 
     def test_a_missing_contract_symbol_is_its_own_outcome(self):
         """The candidate that passed both splits defined no checked_div_rem; that is not a false property."""

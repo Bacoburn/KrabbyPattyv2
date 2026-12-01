@@ -25,6 +25,7 @@ path itself, one per run.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -102,6 +103,17 @@ def harness_revision() -> str | None:
     return revision.stdout.strip() or None
 
 
+def contract_digest(forwarded: list[str]) -> str | None:
+    """The contract is prompt input, so a row that omits it cannot be compared with a row that has it."""
+    path = forwarded_flag(forwarded, "--contract")
+    if path is None:
+        return "none"
+    contract = Path(path)
+    if not contract.is_file():
+        return None
+    return hashlib.sha256(contract.read_bytes()).hexdigest()
+
+
 def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
     notes_file = forwarded_flag(forwarded, "--context-file")
     digest = forwarded_flag(forwarded, "--context-sha256")
@@ -113,6 +125,7 @@ def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
         "max_tokens": forwarded_flag(forwarded, "--max-tokens"),
         "model": forwarded_flag(forwarded, "--model"),
         "context_sha256": described_digest,
+        "contract_sha256": contract_digest(forwarded),
     }
 
 

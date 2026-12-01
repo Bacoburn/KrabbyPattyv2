@@ -27,12 +27,27 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 DEFAULT_KANI = Path.home() / ".cargo" / "bin" / "kani"
+
+
+def kill_session(process):
+    """Kill the prover and everything it spawned.
+
+    kani drives cbmc as a child process; a plain process.kill() leaves the solver running, burning a
+    core after the proof has already been reported as timed out. The prover is started in its own
+    session so the whole group can be signalled at once.
+    """
+
+    try:
+        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        process.kill()
 
 
 def kani_path(explicit: str | None) -> Path | None:
@@ -87,14 +102,23 @@ def main(argv: list[str] | None = None) -> int:
         # proof.rs names its sibling candidate.rs, so the copy has to use that name.
         shutil.copy(candidate, workspace / "candidate.rs")
         environment = dict(os.environ, CARGO_TERM_COLOR="never")
+        # Own session, so the timeout can kill the solver too: kani is the parent and cbmc the
+        # grandchild, and killing kani alone left a cbmc solver running after the box had closed
+        # (one observed at four minutes past a 20 s box).
+        prover = subprocess.Popen([str(kani), "proof.rs"], cwd=workspace, env=environment,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  start_new_session=True)
         try:
-            completed = subprocess.run([str(kani), "proof.rs"], cwd=workspace, env=environment,
-                                       capture_output=True, text=True, timeout=arguments.timeout)
+            stdout, stderr = prover.communicate(timeout=arguments.timeout)
         except subprocess.TimeoutExpired:
             # A prover still running has proved nothing and falsified nothing. Saying so keeps a
             # slow proof from being read as a contract failure.
+            kill_session(prover)
+            prover.communicate()
             outcome, detail = "timed-out", f"no verdict within {arguments.timeout}s"
         else:
+            completed = subprocess.CompletedProcess([str(kani), "proof.rs"], prover.returncode,
+                                                    stdout, stderr)
             outcome, detail = classify(completed)
 
     print(f"{candidate.name}: {outcome}" + (f"  ({detail})" if detail else ""))

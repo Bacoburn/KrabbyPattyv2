@@ -35,3 +35,14 @@ the scan stops after the second conversion, so the third token is not an error a
 a rejection line. Read the first N items the format asks for, then stop reading; do not require the
 input to consist of exactly N tokens.
 https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf
+Two Rust facts that a translation of this shape runs into, stated with the compiler's own answer.
+`i32::checked_div` and `i32::checked_rem` exist, are stable, and return `Option<i32>`:
+`7.checked_div(2)` is `Some(3)` and `7.checked_rem(2)` is `Some(1)`. Use them; do not conclude from
+memory that they are unavailable, and do not emulate them with a guard around `/` when the contract
+asks for checked division. Separately, the `?` operator requires a function that returns `Result` or
+`Option`, and `fn main()` returns `()`: a `?` inside such a `main` is error E0277 and the program does
+not compile. Either match on the value explicitly or write
+`fn main() -> Result<(), Box<dyn std::error::Error>>` and end with `Ok(())`.
+
+https://doc.rust-lang.org/1.100.0/std/primitive.i32.html
+https://doc.rust-lang.org/1.100.0/reference/expressions/operator-expr.html
