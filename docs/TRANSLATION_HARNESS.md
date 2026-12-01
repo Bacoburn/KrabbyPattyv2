@@ -298,6 +298,25 @@ the current checkout, that line goes to stderr rather than blocking, since the r
 contract is what an older row means. Run against the archived `repeat-divide-16b` summary, it
 reproduced the arm's sixteen runs, model, cap and notes digest exactly.
 
+### The guide's own commands are checked, not just rewritten
+
+Commands in this file are instructions, so they are tested as such:
+
+```sh
+python3 scripts/check_docs.py
+```
+
+It reads the fenced shell blocks and, for each command that names a script here, requires every
+long option to appear in that script's own `--help`, every path that starts at `docs/`, `examples/`,
+`tests/` or `scripts/` to exist, and a full `--context-sha256` digest to match the notes file the
+same command names. Placeholders such as `input.c` and `/path/to/candidate.rs` are the reader's own
+files and are not paths of this checkout. Prose is not scanned, so historical digests and removed
+flags discussed as history do not count as instructions. Wakeup 32 found a stale digest in an
+example by hand; `DocsCommandTest` is the mechanical version, and its four cases include mutations
+that must be reported, so a checker that silently stopped matching cannot pass. The first version
+of this check skipped `--verify_rust` because the token did not match a strict flag pattern, which
+is the failure mode it now has a test for.
+
 ### The C side of the notes was missing, and the pins had never been checked against their pages
 
 The notes pinned five rustdoc pages and described the C program only as input to translate, so the

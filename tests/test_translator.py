@@ -1025,6 +1025,49 @@ class ArmIdentityTest(unittest.TestCase):
                              "the refusal must be a message, not a crash")
 
 
+class DocsCommandTest(unittest.TestCase):
+    """The guide's commands are instructions to a reader, so they have to still run.
+
+    An option renamed in a parser leaves the guide telling a reader to pass a flag that no longer
+    exists, and a path or digest that moved makes the copy-paste fail after the reader has already
+    spent the setup. Wakeup 32 found a stale notes digest in the guide by hand; this is the
+    mechanical form of that check.
+    """
+
+    GUIDE = ROOT / "docs" / "TRANSLATION_HARNESS.md"
+
+    def load(self):
+        spec = importlib.util.spec_from_file_location("check_docs", ROOT / "scripts" / "check_docs.py")
+        assert spec is not None and spec.loader is not None, "check_docs"
+        loaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded)
+        return loaded
+
+    def test_the_guide_commands_use_only_options_their_scripts_accept(self):
+        checker = self.load()
+        found = checker.problems(self.GUIDE.read_text(), ROOT)
+        self.assertEqual(found, [], "\n".join(found))
+
+    def test_an_option_a_script_does_not_accept_is_reported(self):
+        checker = self.load()
+        text = self.GUIDE.read_text().replace("--verify-rust", "--verify_rust")
+        found = checker.problems(text, ROOT)
+        self.assertTrue(any("--verify_rust" in problem for problem in found), found)
+
+    def test_a_guide_path_that_does_not_exist_is_reported(self):
+        checker = self.load()
+        text = self.GUIDE.read_text().replace(
+            "docs/c11-rust2021-context.txt", "docs/c11-rust2021-context-gone.txt", 1)
+        found = checker.problems(text, ROOT)
+        self.assertTrue(any("context-gone" in problem for problem in found), found)
+
+    def test_a_stale_notes_digest_in_a_command_is_reported(self):
+        checker = self.load()
+        text = self.GUIDE.read_text().replace("6a1c1ca95f293c8f", "e5c4a667f2f875a2", 1)
+        found = checker.problems(text, ROOT)
+        self.assertTrue(any("digest" in problem.lower() for problem in found), found)
+
+
 class ReproduceArmTest(unittest.TestCase):
     """A recorded arm is only evidence if its command can be rebuilt from the record.
 
