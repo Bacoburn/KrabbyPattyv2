@@ -57,6 +57,19 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(len(changes), 1)
         self.assertEqual(changes[0][0], "grades")
 
+    def test_a_marker_with_no_body_is_an_error_not_a_silent_skip(self):
+        # The pattern needs at least one content line, so adjacent tags used to be skipped without a word
+        # while the run still reported that every block matched.
+        text = "<!-- generated:grades -->\n<!-- /generated -->"
+        with self.assertRaises(SystemExit):
+            sync_doc_tables.render(text, generators()[0])
+
+    def test_a_placeholder_body_is_rewritten_normally(self):
+        text = "<!-- generated:grades -->\nplaceholder\n<!-- /generated -->"
+        rendered, changes = sync_doc_tables.render(text, generators()[0])
+        self.assertEqual(len(changes), 1)
+        self.assertIn("\nfresh table\n", rendered)
+
     def test_an_unknown_generator_name_is_an_error_not_a_silent_skip(self):
         text = "<!-- generated:who_knows -->\nx\n<!-- /generated -->"
         with self.assertRaises(SystemExit):

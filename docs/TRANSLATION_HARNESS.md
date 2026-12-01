@@ -55,6 +55,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [A second fixture has to be built before a second number means anything](#a-second-fixture-has-to-be-built-before-a-second-number-means-anything)
   - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
+  - [A repair usually repeats the error rather than moving it](#a-repair-usually-repeats-the-error-rather-than-moving-it)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
   - [The repair request used to carry the answer](#the-repair-request-used-to-carry-the-answer)
   - [The verification command is discoverable, not remembered](#the-verification-command-is-discoverable-not-remembered)
@@ -1380,6 +1381,33 @@ with enough runs to mean something, and 17 of 95 reads as one rescue in six. Eig
 are weaker than the rest: those runs had been shown the reference's expected bytes by a repair request,
 which is corrected below. A ninth run whose log carries a `C:` line is in the post-fix arm, where the log
 keeps the record and the request did not.
+
+### A repair usually repeats the error rather than moving it
+
+The rescue rate says a repair sometimes works. It does not say what the second attempt did with the first
+attempt's diagnostics, so each run log's attempt blocks are read and the dominant rustc error code of the
+first failed attempt is compared with the last one: `repeated` when the code is unchanged, `moved` when the
+failure changed shape instead of going away, `capped` when the run ended on the token limit, `other` when the
+failure carried no compiler code at all (a mismatch report).
+
+<!-- generated:trajectory -->
+scope                      runs  needing a repair  rescued  repeated  moved  capped  other  rate
+-------------------------------------------------------------------------------------------------
+pooled                     170   79                15       33        18     4       9      0.190
+Inkling-2-Mini-4bit        25    3                 3        0         0      0       0      1.000
+LFM3-1.7B-calibrated-oQ8e  145   76                12       33        18     4       9      0.158
+
+repeated (33) is the largest class, 1.8x moved (18), 2.2x rescued (15).
+<!-- /generated -->
+
+The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
+the archive-wide repair table above spans every 2026 root and so pools more arms and more runs. The line
+under the table is computed from it rather than written by hand. Read it as a description of this
+archive, not as a property of the model: the dominant trajectory of a repair is "same error again", which is
+the opposite of what a repair loop is for, and it is the largest actionable finding about the loop so far. `other` holds the runs whose failure carried no
+`error[E....]` line at all, mostly pre-fix mismatches; they are counted rather than dropped, which is why the
+classes sum to the runs needing a repair. A repair instruction that is silent about *what the previous attempt
+got wrong* is the obvious suspect, and it is not yet tested.
 
 ### The recovery gate works, and has never had a reply it could rescue
 

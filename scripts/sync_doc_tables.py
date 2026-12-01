@@ -30,6 +30,7 @@ from pathlib import Path
 
 import arm_inventory
 import grade_table
+import repair_trajectory
 
 DEFAULT_ARTIFACTS = os.environ.get("HERMES_ARM_ARTIFACTS",
                                    "/Users/vansh/Development/_hermes-artifacts/2026-12-0*")
@@ -96,8 +97,17 @@ def toc_block(text):
     return "\n".join(lines)
 
 
+def trajectory_table(artifact_pattern=DEFAULT_ARTIFACTS):
+    rows = repair_trajectory.collect(artifact_pattern)
+    if not rows:
+        raise SystemExit(f"no run summaries under {artifact_pattern}")
+    table = repair_trajectory.aggregate(rows)
+    return repair_trajectory.format_table(table) + "\n\n" + repair_trajectory.shape_sentence(table)
+
+
 GENERATORS = {
     "inventory": inventory_table,
+    "trajectory": trajectory_table,
     "grades": grades_table,
     "toc": toc_block,
 }
@@ -123,7 +133,13 @@ def render(text, generators=None):
             changes.append((name, current, fresh))
         return f"<!-- generated:{name} -->\n{fresh}\n<!-- /generated -->"
 
-    return BLOCK.sub(replace, text), changes
+    rendered = BLOCK.sub(replace, text)
+    # A marker whose closing tag is missing (or that has no body at all) is silently skipped by the
+    # pattern, which is how one block sat empty while this script reported that every block matched.
+    if rendered.count("<!-- generated:") != len(BLOCK.findall(text)):
+        raise SystemExit("a generated marker has no matching <!-- /generated --> with a body; "
+                         "give the block one placeholder line so it can be rewritten")
+    return rendered, changes
 
 
 def main(argv=None, generators=None):
