@@ -217,55 +217,62 @@ The finding worth keeping is narrower and does not depend on the pin: this arm h
 produced a first-attempt compile with zero repairs at any digest, so the observation "attempt 1
 compiled" is new, not merely unrepeated.
 
-What would decide it is the sixteen-run arm at this digest, which is also now the only valid
-comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
-### Sixteen runs of the second family at 20000 tokens, and the first thing the number says is how wide it is
+Testing the cap on this family requires matched runs at both caps with the same notes and
+harness. The `checked_divide` arm below is a separate experiment, not that comparison.
 
-The arm that had been missing since wakeup 22 is now on disk. `scripts/repeat_arm.py --runs 16`,
-`checked_divide` against its dev cases, cap 20000, three attempts, temperature 0.1, reasoning
-effort low, model `LFM3-1.7B-calibrated-oQ8e`, notes digest `6a1c1ca9…` with the C11 paragraphs
-in them, harness revision `0627ea8`. Result: **11 passed, 4 build_failed, 1
-reached_grading_failed**, pass rate 0.688 with a Clopper-Pearson 95% interval of 0.413 to 0.890.
-Nine of the eleven passes took zero repairs, so they were first-try compiles.
+### Sixteen checked-divide runs at 20,000 tokens
 
-The three failed runs did not look like the second family's earlier failures. Two of the four
-build failures never reached a compile error at all: the transcripts show a run whose first
-attempt called `std::parse_str`, and another that compared against `is_whitespace` as if it were
-a method on a string. The candidate source and the log are on disk for each run, and the
-`first_error_code` field labels the failure by rustc's own diagnostic.
+`scripts/repeat_arm.py --runs 16` used the `checked_divide` dev cases, three attempts, temperature
+0.1, low reasoning effort, `LFM3-1.7B-calibrated-oQ8e`, notes digest `6a1c1ca9…`, and harness
+revision `0627ea8`. The runner recorded **11 `passed`, 4 `build_failed`, and 1
+`reached_grading_failed`**. Nine passes needed no repairs. The observed dev pass rate was
+11/16 (68.8%); the 95% Clopper–Pearson interval is 41.3–89.0% under an independent binomial
+sampling model. It is not an interval for holdout performance.
 
-The comparison against the earlier arm is not one. Wakeup 26 ran three runs at the same cap and
-the same family and got 0/3, but under notes digest `e5c4a667`, and a change in the notes digest
-disqualifies an arm as a control for another. So the record is the interval, not a claim that the
-C11 paragraphs moved anything, and the guide says that rather than doing the arithmetic of
-comparing across a changed variable.
+The four build failures started with `E0425`, `E0599`, `E0599`, and `E0308`. The runner's
+`first_error_code` records the earliest diagnostic, not necessarily the final one. The remaining
+failure compiled but omitted a required trailing newline. The earlier 0/3 arm used a different
+notes digest and harness revision; it is not a matched control. Neither arm isolates an effect
+of the C11 notes or the token cap.
 
-### The eleven passes were re-graded off-split, and most of them did not survive it
+### Offline re-grade: 3 of 16 runs passed both splits
 
-The arm graded on the dev cases only, and the dev cases do not contain a three-token input. The
-twelve distinct candidates were rebuilt offline with `rustc --edition 2021` and re-run against
-both splits. Six pass 4/4 dev, and of those six **only two pass holdout**, at 4/4. The other four
-print `invalid` where the C reference prints `0 1` for the input `1 2 3`, because they require
-exactly two tokens, while the C reference reads the first two and leaves the rest unread, which is
-the input-item rule now pinned in the notes. The seventh distinct candidate, from the run
-classified `reached_grading_failed`, prints its answer without the trailing newline and so is 2/4
-on both splits. Four candidates never build at all: hallucinated APIs (`std::parse_str`,
-`is_whitespace`), a value used out of scope, a type mismatch.
+The original arm graded only on dev. For the re-grade, group saved candidates by full SHA-256
+and run the offline JSON grader on one reviewed, self-contained source per group. Compare exit
+status, stdout, and stderr against the C oracle. The holdout check rejects exact stdin overlap
+with dev:
 
-So the honest statement of the family's position is: pass rate on the split it is graded on is
-0.688 with a wide interval, the failure mode of the passing candidates is now identifiable and
-named by a sentence already in the notes, and the notes' presence did not change any of these
-runs. The sentence is in the notes; nothing about this arm says the model read it.
+```sh
+python3 -B translator.py examples/C_source_files/checked_divide/checked_divide.c \
+  --verify-rust /path/to/candidate.rs --json \
+  --cases tests/fixtures/checked_divide/holdout.json \
+  --dev-cases tests/fixtures/checked_divide/dev.json
+```
+
+For the dev re-grade, use `--cases tests/fixtures/checked_divide/dev.json` and omit
+`--dev-cases`. Neither invocation sends data to a model. Count both the unique sources and the
+original runs represented by those sources:
+
+| Outcome | Original runs | Distinct sources |
+| --- | ---: | ---: |
+| Passed dev and holdout | 3 | 3 |
+| Passed dev only | 8 | 4 |
+| Built but failed both splits | 1 | 1 |
+| Did not build | 4 | 4 |
+| Total | 16 | 12 |
+
+Runs 4, 9, and 15 passed both splits. The four distinct dev-only passes all required exactly two
+input tokens where the C reference consumes the first two conversions without requiring input
+to end there. The pinned notes already cover the C behavior; this arm cannot tell us whether
+the notes helped.
 
 ### A launcher error was almost recorded as a model result
 
-The first launch of this arm went into a directory that already held the output of a run that had
-been killed at the 600-second foreground cap. The translator refuses to overwrite an existing
-output, which is right, so all sixteen runs stopped at exit 2 before the model was reached, and
-seven of them had already been recorded as `unknown` and counted into the tally. The runner now
-refuses such a directory before the first run is launched, naming the files it found, labels a
-refused run `refused_stale_output` rather than `unknown`, and every row records the harness
-revision that produced it, because a row without one cannot be reproduced.
+A relaunch reused the output directory from an interrupted attempt. Seven saved logs show the
+translator refusing to overwrite existing candidates before contacting the model. The relaunch
+was stopped, so those logs are launcher failures, not a scored 16-run arm. The runner now checks
+for prior run artifacts before launching, classifies translator overwrite refusals as
+`refused_stale_output`, and records the harness revision in each row.
 
 ### The C side of the notes was missing, and the pins had never been checked against their pages
 
@@ -345,7 +352,7 @@ Three runs on `checked_divide` at the recorded settings (`--attempts 3 --max-tok
 
 | run | outcome | what happened |
 | --- | --- | --- |
-| 1 | `build_failed` | token limit again, this time on a program with no long output requirement: the 5000 cap is not a subtraction-family problem |
+| 1 | `failed_other` | Model hit the 5000-token limit before producing a candidate; no compiler diagnostic was recorded. |
 | 2 | `reached_grading_failed` | compiled, then printed `2147483648 0` where the C reference prints `undefined` |
 | 3 | `build_failed` | `error[E0433]` with rustc suggesting `i8::stdin()` |
 
