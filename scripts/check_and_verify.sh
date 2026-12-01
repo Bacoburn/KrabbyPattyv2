@@ -74,7 +74,7 @@ fi
 # script is absent, so a copy carrying only this shell script still runs.
 doc_evidence=$(mktemp "${TMPDIR:-/tmp}/hermes-verify-docs.XXXXXX") || exit 1
 trap 'rm -f "$evidence" "$doc_evidence"' EXIT INT TERM
-for check in scripts/check_docs.py scripts/check_pins.py; do
+for check in scripts/check_docs.py scripts/check_pins.py scripts/check_context_claims.py; do
     [ -f "$check" ] || continue
     if python3 -B "$check" >"$doc_evidence" 2>&1; then
         echo "$check: ok"

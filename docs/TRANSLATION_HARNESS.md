@@ -57,6 +57,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
   - [The repair request used to carry the answer](#the-repair-request-used-to-carry-the-answer)
+  - [Every Rust claim in the context document is compiled or run](#every-rust-claim-in-the-context-document-is-compiled-or-run)
   - [The context document buys API facts, not correctness](#the-context-document-buys-api-facts-not-correctness)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
   - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
@@ -1416,6 +1417,34 @@ stdout is the answer. `tests/test_repair_feedback.py` pins both halves: a mismat
 label and the input, carries neither output, and a `E0308` diagnostic still arrives intact. Every number in
 the table above predates that change, and arms run after it are not comparable to arms run before it.
 
+
+### Every Rust claim in the context document is compiled or run
+
+The context document is 66 lines of prompt text, and a wrong line in it is worse than a missing one because
+the model will follow it. `scripts/check_context_claims.py` therefore pairs each claim with a verbatim
+anchor from the document and a snippet that settles it with the local `rustc`. The anchor is required, so a
+claim cannot outlive the sentence it defends.
+
+| claim | how it is settled |
+| --- | --- |
+| `checked_div`/`checked_rem` exist and return `Option<i32>` | prints `Some(3) Some(1)` |
+| `7.checked_div(2)` is `Some(3)` and division by zero is `None` | prints `None` |
+| `i32::MIN.checked_div(-1)` does not panic | prints `None`, not an overflow |
+| `?` inside a `fn main()` returning `()` is `E0277` | the compiler prints `E0277` |
+| `fn main() -> Result<(), Box<dyn std::error::Error>>` accepts `?` | prints `7` |
+| integer operators panic on overflow in debug mode | exits non-zero with `attempt to add with overflow` |
+| `wrapping_add` does not panic | prints `-2147483648` |
+
+All seven hold against `rustc 1.100.0` on this machine, and the checker now runs inside
+`scripts/check_and_verify.sh`, so a claim that stops being true turns the canonical verification red rather
+than being noticed later.
+
+One nuance the document does not yet state, found while writing the sixth claim: a *constant* expression that
+overflows, `let y = i32::MAX + 1;`, is rejected at compile time with `error: this arithmetic operation will
+overflow`, so the runtime panic appears only for values the compiler cannot see. The claim as written is true
+and the test has to feed the value through stdin to exercise it, which is itself the evidence that the
+sentence is incomplete. Correcting the document is a separate change, because its digest is pinned by
+`check_pins.py` and quoted by every arm that sends it.
 
 ### The context document buys API facts, not correctness
 
