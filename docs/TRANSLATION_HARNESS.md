@@ -274,6 +274,13 @@ was stopped, so those logs are launcher failures, not a scored 16-run arm. The r
 for prior run artifacts before launching, classifies translator overwrite refusals as
 `refused_stale_output`, and records the harness revision in each row.
 
+### Token limits are counted separately in new runs
+
+A run ending with the translator's token-limit error is tallied as `token_limit`, even if an
+earlier attempt emitted a compiler diagnostic. That diagnostic is still available as
+`first_error_code`; it does not describe why the run ended. Older summaries retain their original
+labels, so check the terminal log line before comparing token-limit counts across revisions.
+
 ### The C side of the notes was missing, and the pins had never been checked against their pages
 
 The notes pinned five rustdoc pages and described the C program only as input to translate, so the

@@ -817,6 +817,14 @@ class RepeatArmTest(unittest.TestCase):
         self.assertEqual(self.arm.classify_run(log, 1, False), "build_failed")
         self.assertEqual(self.arm.count_repairs(log), 0)
 
+    def test_a_terminal_token_limit_is_counted_separately(self):
+        limit = ("Translation failed: model reached the token limit before finishing; "
+                 "the request allowed 5000 tokens; raise the cap or reduce reasoning effort\n")
+        for history in ("", "Attempt 1 failed. Requesting a repair.\n"
+                            "Rust compilation failed:\nerror[E0599]: no method\n"):
+            with self.subTest(history=history):
+                self.assertEqual(self.arm.classify_run(history + limit, 1, False), "token_limit")
+
     def test_repairs_and_staged_blocks_are_counted_from_the_log(self):
         log = (
             "Attempt 1 failed. Requesting a repair.\n"

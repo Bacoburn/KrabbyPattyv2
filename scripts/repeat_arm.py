@@ -46,6 +46,11 @@ def classify_run(log: str, exit_code: int, output_exists: bool) -> str:
         return "passed"
     if "error: output already exists" in log:
         return "refused_stale_output"
+    # The one-line terminal message wins over diagnostics from prior attempts.
+    if log.rstrip().split("\n")[-1].startswith(
+        "Translation failed: model reached the token limit before finishing;"
+    ):
+        return "token_limit"
     if "Translation failed: case" in log:
         return "reached_grading_failed"
     if "Rust compilation failed" in log or "error[E" in log:
