@@ -64,6 +64,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [The verification command is discoverable, not remembered](#the-verification-command-is-discoverable-not-remembered)
   - [What withholding the answer changed, measured](#what-withholding-the-answer-changed-measured)
   - [Every Rust claim in the context document is compiled or run](#every-rust-claim-in-the-context-document-is-compiled-or-run)
+  - [A byte-versus-char paragraph moved the failures and not the passes](#a-byte-versus-char-paragraph-moved-the-failures-and-not-the-passes)
   - [The context document buys API facts, not correctness](#the-context-document-buys-api-facts-not-correctness)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
   - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
@@ -850,6 +851,7 @@ LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
+LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:5a9436de   builtin    1   24    5/24    5/24      2/12
 LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:b244dc8f   builtin    2   48    9/48    9/48      4/35
 LFM3-1.7B-calibrated-oQ8e    run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
 <!-- /generated -->
@@ -1085,6 +1087,7 @@ LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:5a9436de   builtin    1   24    5  0.208  build_failed 8, passed 5, token_limit 11
 LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:b244dc8f   builtin    2   48    9  0.188  build_failed 17, passed 9, reached_grading_failed 9, token_limit 13
 LFM3-1.7B-calibrated-oQ8e      run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
 <!-- /generated -->
@@ -1422,11 +1425,11 @@ log can classify.
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
 ------------------------------------------------------------------------------------------------------------
-pooled                     236   208               27       44        29     13         88      7      0.130
+pooled                     260   231               31       50        30     13         99      8      0.134
 Inkling-2-Mini-4bit        25    14                3        0         0      0          11      0      0.214
-LFM3-1.7B-calibrated-oQ8e  211   194               24       44        29     13         77      7      0.124
+LFM3-1.7B-calibrated-oQ8e  235   217               28       50        30     13         88      8      0.129
 
-repeated (44) is the largest class, 1.5x moved (29), 1.6x rescued (27).
+repeated (50) is the largest class, 1.7x moved (30), 1.6x rescued (31).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
@@ -1605,9 +1608,33 @@ and the test has to feed the value through stdin to exercise it, which is itself
 sentence is incomplete. Correcting the document is a separate change, because its digest is pinned by
 `check_pins.py` and quoted by every arm that sends it.
 
+### A byte-versus-char paragraph moved the failures and not the passes
+
+`length_prefixed` failed in a way the document invited: the first control run wrote `payload[collected % 8] = c`
+into a `Vec<u8>` and took `expected u8, found char`, and a repair of that run compiled while rejecting valid
+frames as `invalid length byte`. The document said to use byte-oriented `Read` and `Write` and never said that a
+C `char` holds one byte while a Rust `char` is a Unicode scalar value, which is the distinction the program
+needs. Six lines now say it, at digest `5a9436de`, and both arms below are 24 runs on the same fixture at cap
+8000, attempts 3, temperature 0.1, reasoning effort low:
+
+<!-- generated:context -->
+arm                           runs  passed  build failed  case mismatch  capped  E0308 first
+--------------------------------------------------------------------------------------------
+b244dc8f (no byte paragraph)  24    6       9             4              5       7
+5a9436de (byte paragraph)     24    5       8             0              11      2
+<!-- /generated -->
+
+Read the columns as a shift rather than a win: the first-error `E0308` count falls by five, the runs that
+compiled and then disagreed with a case fall from four to none, and the capped count rises by six. Passes are
+5 against 6, Fisher 1.000, and no single column reaches 0.05 (`E0308` 0.137, mismatches 0.109, capped 0.125).
+The honest statement is that the paragraph changed which failure these runs hit, in the direction it was written
+to change, and that the arm spent the freed budget on the cap instead of on passes. At 24 runs and eleven caps
+this fixture cannot separate the arms, and the next version of this test needs either a bigger cap or a fixture
+whose failures are not dominated by `token_limit`.
+
 ### The context document buys API facts, not correctness
 
-Every arm in the archive sends `docs/c11-rust2021-context.txt`, 7,094 bytes of reviewed C11 and Rust 2021
+Every arm in the archive sends `docs/c11-rust2021-context.txt`, 8,220 bytes of reviewed C11 and Rust 2021
 notes, and no arm had ever run without it, so the guide could not say what it was worth. Two arms now differ
 in exactly one flag, `--context-file`, at harness revision `4aba2b2`, LFM3 on `checked_divide`, cap 8000,
 `--attempts 3`, temperature 0.1, reasoning effort low, 12 runs each:

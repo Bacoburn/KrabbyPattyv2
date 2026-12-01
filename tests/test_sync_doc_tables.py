@@ -82,6 +82,16 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(calls, ["grades", "inventory"])
 
 
+class ContextTableTest(unittest.TestCase):
+    def test_a_missing_arm_is_an_error_rather_than_a_short_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit):
+                sync_doc_tables.context_table(artifact_pattern=str(Path(tmp) / "*"))
+
+    def test_the_block_is_registered(self):
+        self.assertIn("context", sync_doc_tables.GENERATORS)
+
+
 class CommandTest(unittest.TestCase):
     def test_check_mode_exits_one_on_drift_and_leaves_the_file_alone(self):
         with tempfile.TemporaryDirectory() as tmp:

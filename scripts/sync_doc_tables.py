@@ -98,6 +98,42 @@ def toc_block(text):
     return "\n".join(lines)
 
 
+CONTEXT_ARMS = (
+    ("2026-12-02-length-prefixed-arms/control-24", "b244dc8f (no byte paragraph)"),
+    ("2026-12-02-byte-char-doc/doc-24", "5a9436de (byte paragraph)"),
+)
+
+
+def context_table(artifact_pattern=DEFAULT_ARTIFACTS):
+    """Per arm: outcomes, plus the two failure signals the byte paragraph is aimed at."""
+
+    import json as _json
+
+    root = Path(artifact_pattern).parent
+    rows = [("arm", "runs", "passed", "build failed", "case mismatch", "capped", "E0308 first")]
+    for relative, label in CONTEXT_ARMS:
+        summary_path = root / relative / "run-summary.json"
+        if not summary_path.exists():
+            raise SystemExit(f"context block cannot read {relative}: no run summary")
+        summary = _json.loads(summary_path.read_text())
+        tally = summary["tally"]
+        codes = [row.get("first_error_code") for row in summary.get("rows", [])]
+        mismatches = 0
+        for row in summary.get("rows", []):
+            log = Path(row.get("log") or "")
+            if log.exists() and "Translation failed: case" in log.read_text(errors="replace"):
+                mismatches += 1
+        rows.append((label, len(codes), tally.get("passed", 0), tally.get("build_failed", 0),
+                     mismatches, tally.get("token_limit", 0), codes.count("E0308")))
+    widths = [len(rows[0][index]) for index in range(len(rows[0]))]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(str(cell)))
+    out = ["  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)).rstrip() for row in rows]
+    out.insert(1, "-" * len(out[0]))
+    return "\n".join(out)
+
+
 CONTRACT_ARMS = (
     ("2026-12-02-length-prefixed-arms/control-24", "length_prefixed, control"),
     ("2026-12-02-repair-postfix/runs-12", "checked_divide, control"),
@@ -142,6 +178,7 @@ GENERATORS = {
     "trajectory": trajectory_table,
     "hint": hint_table,
     "contract": contract_table,
+    "context": context_table,
     "grades": grades_table,
     "toc": toc_block,
 }
