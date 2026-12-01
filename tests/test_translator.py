@@ -813,6 +813,13 @@ class TranslatorTest(unittest.TestCase):
             translator_module.build_messages(args, "int main(void) { return 0; }\n")
         self.assertIn("/nonexistent/prompt.txt", str(raised.exception))
 
+    def test_an_elided_body_is_named_as_elided(self):
+        import translator as translator_module
+
+        self.assertIn("elides code", translator_module.elision_note("match x { Ok(_) => { ... } }\n"))
+        self.assertIn("elides code", translator_module.elision_note("fn f() { todo!() }\n"))
+        self.assertEqual(translator_module.elision_note("fn f() -> u8 { 1 }\n"), "")
+
     def test_a_capped_reply_that_is_a_tool_call_says_so(self):
         import translator as translator_module
 
@@ -906,6 +913,15 @@ class RepeatArmTest(unittest.TestCase):
         )
         cls.arm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.arm)
+
+    def test_a_build_failure_records_whether_the_candidate_elided_code(self):
+        elided = ("Translation failed: Rust compilation failed:\n"
+                  "error[E0586]: inclusive range with no end\n"
+                  "the candidate elides code ({ ... }) instead of writing it\n")
+        self.assertEqual(self.arm.build_detail(elided),
+                         {"error_code": "E0586", "elision": True})
+        plain = "Translation failed: Rust compilation failed:\nerror[E0308]: mismatched types\n"
+        self.assertEqual(self.arm.build_detail(plain), {"error_code": "E0308", "elision": False})
 
     def test_a_capped_run_that_wrote_a_tool_call_is_recorded_as_one(self):
         log = ("Translation failed: model reached the token limit before finishing; x "

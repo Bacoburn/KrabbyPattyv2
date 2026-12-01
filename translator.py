@@ -351,13 +351,30 @@ def request_translation(args, messages, *, model=None, reasoning_effort=None, ma
     return content + "\n"
 
 
+# A model that has not worked out a piece of logic can leave a placeholder instead of guessing: `{ ... }`
+# in a match arm, todo!(), unimplemented!(). That is a candidate constructor's way of saying "not
+# finished", and it is not the same failure as a type error, so the compile message names it.
+ELISION = re.compile(r"\{[^{}\n]{0,40}\.\.\.[^{}\n]{0,40}\}|todo!\(|unimplemented!\(|/\*\s*\.\.\.\s*\*/")
+
+
+def elision_note(source: str) -> str:
+    """Name the placeholders in a candidate that make it uncompilable by construction."""
+
+    markers = sorted({match.group(0) for match in ELISION.finditer(source)})
+    if not markers:
+        return ""
+    return (f"; the candidate elides code ({', '.join(markers[:3])}) instead of writing it")
+
+
 def build_candidate(args, candidate, rust_binary, cwd):
     result = run(
         [args.rustc, *RUST_FLAGS, candidate, "-o", rust_binary],
         cwd, timeout=args.build_timeout,
     )
     if result.exit_code != 0:
-        raise CandidateError("Rust compilation failed:\n" + result.stderr.decode(errors="replace")[:6000])
+        text = candidate.read_text(errors="replace") if candidate.exists() else ""
+        raise CandidateError("Rust compilation failed:\n" + result.stderr.decode(errors="replace")[:6000]
+                             + elision_note(text) + "\n")
 
 
 def check_explicit(args, candidate, rust_binary, baselines, cwd):

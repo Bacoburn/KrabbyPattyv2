@@ -708,6 +708,25 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### An unfinished candidate is not a wrong one, and now says so
+
+Iteration 60 ended with a run whose candidate contained a match arm of literal `{ ... }`: `rustc`
+reported `unexpected token: ...` and `E0586`, the repair reproduced the placeholder, and the summary
+recorded `build_failed (E0586)` exactly as it records a type error. Those two need different fixes, and
+the summary could not tell them apart.
+
+`elision_note()` now inspects the candidate that failed to compile and, when it carries `{ ... }`,
+`todo!()`, `unimplemented!()` or `/* ... */`, appends to the compile message:
+
+```
+; the candidate elides code ({ ... }) instead of writing it
+```
+
+`repeat_arm.build_detail()` records `{"error_code": ..., "elision": true|false}` on every build failure,
+so an elided candidate is countable from the summary alone. Verified end to end on a deliberately elided
+candidate: `rustc`'s own text is kept and the note is the last line, which keeps the message-last rule
+the arm's classifier depends on.
+
 ### The sentence about tools is what the envelope obeyed
 
 Fourth prompt arm on `csv_field_count`, six runs, cap 8000: `docs/no-tools-prompt.txt` (sha256

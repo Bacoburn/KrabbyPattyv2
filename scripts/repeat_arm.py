@@ -66,6 +66,18 @@ def first_error_code(log: str) -> str | None:
     return match.group(1) if match else None
 
 
+def build_detail(log: str) -> dict | None:
+    """A build failure has two shapes worth telling apart: a wrong translation and an unfinished one.
+
+    A candidate carrying `{ ... }` or todo!() never had a chance to compile, so it belongs in a
+    different column from a candidate that compiled-adjacent mistakes into a type error.
+    """
+
+    if "Rust compilation failed" not in log and "error[E" not in log:
+        return None
+    return {"error_code": first_error_code(log), "elision": "elides code" in log}
+
+
 def limit_detail(log: str) -> dict | None:
     """Read back the cap line's own evidence: why the reply stopped and what it was writing.
 
@@ -219,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
                 "outcome": classify_run(log, process.returncode, candidate.exists()),
                 "first_error_code": first_error_code(log),
                 "limit_detail": limit_detail(log),
+                "build_detail": build_detail(log),
                 "repairs": count_repairs(log),
                 "used_recovery": used_recovery(log),
                 "log": str(log_path),
