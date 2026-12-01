@@ -56,6 +56,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [A repair usually repeats the error rather than moving it](#a-repair-usually-repeats-the-error-rather-than-moving-it)
+  - [A repair that names the error stops repeating it](#a-repair-that-names-the-error-stops-repeating-it)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
   - [The repair request used to carry the answer](#the-repair-request-used-to-carry-the-answer)
   - [The verification command is discoverable, not remembered](#the-verification-command-is-discoverable-not-remembered)
@@ -839,7 +840,7 @@ LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:3071be07   builtin   
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000         none   builtin    2   17    3/17    3/17      0/15
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07   builtin    1    3     0/3     0/3       2/3
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9   builtin    2   15    3/15    2/15      3/12
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    5   53    9/53    6/53     11/48
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    6   65   15/65    8/65     17/59
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f   builtin    1    3     0/3     0/3       0/1
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     32000 pin:b244dc8f   builtin    1    5     0/5     0/5       0/3
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin    2   11    0/11    0/11         -
@@ -1051,7 +1052,7 @@ LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:3071be07   buil
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000         none   builtin    2   17    3  0.176  build_failed 9, passed 3, reached_grading_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07   builtin    1    3    0  0.000  reached_grading_failed 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9   builtin    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    5   53    9  0.170  build_failed 34, passed 9, reached_grading_failed 5, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    6   65   15  0.231  build_failed 38, passed 15, reached_grading_failed 6, token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f   builtin    1    3    0  0.000  build_failed 1, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       32000 pin:b244dc8f   builtin    1    5    0  0.000  build_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   builtin    2   11    0  0.000  token_limit 11
@@ -1393,21 +1394,44 @@ failure carried no compiler code at all (a mismatch report).
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  capped  other  rate
 -------------------------------------------------------------------------------------------------
-pooled                     170   79                15       33        18     4       9      0.190
+pooled                     182   89                19       34        22     5       9      0.213
 Inkling-2-Mini-4bit        25    3                 3        0         0      0       0      1.000
-LFM3-1.7B-calibrated-oQ8e  145   76                12       33        18     4       9      0.158
+LFM3-1.7B-calibrated-oQ8e  157   86                16       34        22     5       9      0.186
 
-repeated (33) is the largest class, 1.8x moved (18), 2.2x rescued (15).
+repeated (34) is the largest class, 1.5x moved (22), 1.8x rescued (19).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
 the archive-wide repair table above spans every 2026 root and so pools more arms and more runs. The line
 under the table is computed from it rather than written by hand. Read it as a description of this
 archive, not as a property of the model: the dominant trajectory of a repair is "same error again", which is
-the opposite of what a repair loop is for, and it is the largest actionable finding about the loop so far. `other` holds the runs whose failure carried no
+the opposite of what a repair loop is for. The hint arm above is the one exception measured so far, and it is
+a single arm inside this pool rather than a property of the loop. `other` holds the runs whose failure carried no
 `error[E....]` line at all, mostly pre-fix mismatches; they are counted rather than dropped, which is why the
 classes sum to the runs needing a repair. A repair instruction that is silent about *what the previous attempt
 got wrong* is the obvious suspect, and it is not yet tested.
+
+### A repair that names the error stops repeating it
+
+The trajectory finding has an obvious intervention: tell the model which code it just hit. `--repair-hint`
+adds one line to the repair request naming the dominant rustc code and how many attempts in the run have
+shown it. It names codes only, so a mismatch report, which has none, gets no hint and the withheld bytes stay
+withheld.
+
+One twelve-run arm at `b3ceaec`, otherwise identical to the post-fix arm:
+
+- **passes** 6/12 against 2/12, Fisher one-sided 0.10
+- **contract `api-ok`** 6/11 against 2/10, 0.12
+- **rescues** 4 of the 10 runs that needed a repair, against 15 of the 79 that existed before this arm, 0.13
+- **`repeated`** 1 of those 10, against 33 of those 79
+
+The baseline there is the pool *without* this arm. The generated table below now pools 89 repair-needing runs
+because this arm is in it, and quoting the arm against a pool that contains the arm would be circular.
+
+Only the last line is a mechanism result rather than a rate: the class the arm was built to attack nearly
+disappeared, while the pass-rate movement is consistent with an effect the size of twelve runs cannot
+confirm. Two runs passed without any repair at all, which is the arm's floor rather than its effect. The next
+step is more runs, not more prose.
 
 ### The recovery gate works, and has never had a reply it could rescue
 
