@@ -708,6 +708,45 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### Grade every arm at once, and read the development and held-out columns side by side
+
+`arm_inventory.py` pools what the run summaries recorded, which is the development outcome only. The
+held-out split and the contract verdict live in the saved candidates, so `scripts/grade_table.py`
+resolves each arm's fixture from its own identity block, grades it, caches the result next to the arm
+keyed by the summary's sha256, and prints one pooled table.
+
+```sh
+python3 scripts/grade_table.py /Users/vansh/Development/_hermes-artifacts/2026-12-0*
+```
+
+```
+model                       fixture             cap arms runs     dev    both  contract
+Inkling-2-Mini-4bit         bitmap_flags      32000    1    1     1/1     1/1       1/1
+Inkling-2-Mini-4bit         bitmap_flags       8000    2    4     0/4     0/4         -
+Inkling-2-Mini-4bit         checked_divide    32000    1    2     2/2     2/2       2/2
+Inkling-2-Mini-4bit         checked_divide     8000    1    3     1/3     1/3       1/1
+Inkling-2-Mini-4bit         csv_field_count    8000    2    5     5/5     5/5       5/5
+LFM3-1.7B-calibrated-oQ8e   bitmap_flags       8000    1    6     0/6     0/6       0/3
+LFM3-1.7B-calibrated-oQ8e   checked_divide    12000    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e   checked_divide     5000    2    6     0/6     0/6         -
+LFM3-1.7B-calibrated-oQ8e   checked_divide     8000    5   42    6/42    4/42      9/37
+LFM3-1.7B-calibrated-oQ8e   csv_field_count   16000    1    3     0/3     0/3       0/1
+LFM3-1.7B-calibrated-oQ8e   csv_field_count    8000    4   24    0/24    0/24       0/1
+```
+
+Three things the three columns separate that a single pass count cannot:
+
+- **6 of 42 on development is 4 of 42 on both splits.** Two LFM3 candidates pass every development case
+  and fail a held-out case. That gap is what the held-out set is for, and it is invisible in the
+  `passed` column of a run summary, which only ever knows the development cases.
+- **A candidate can satisfy the contract and still fail behaviour, and the reverse.** LFM3 reaches 9 of
+  37 on the contract column while passing behaviour 4 of 42; the contract is a shape check, not a
+  correctness check, and the two columns are reported apart for that reason.
+- **A dash is a fact.** `-` means no candidate existed to check, which is different from `0/n`. Three of
+  the bitmap and checked_divide rows have nothing to grade, so the contract column has no denominator.
+
+A dash and a zero must never be confused, so the table never prints `0/0`.
+
 ### Every arm on disk, in one table, read out of the summaries
 
 `scripts/arm_inventory.py` scans `run-summary.json` files and groups arms by the four fields that make
