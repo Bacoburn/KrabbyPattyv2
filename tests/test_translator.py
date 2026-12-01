@@ -1769,6 +1769,28 @@ class VerifyScriptTest(unittest.TestCase):
         self.assertIn("no readable", run.stdout)
         self.assertNotIn("VERIFICATION PASSED", run.stdout)
 
+    def test_a_failing_document_check_refuses_the_pass(self):
+        root, env = self.repo()
+        (root / "scripts" / "check_docs.py").write_text("import sys\nsys.exit(3)\n")
+        run = self.run_script(root, env, "echo Ran 4 tests in 0.1s")
+        self.assertEqual(run.returncode, 3, run.stdout + run.stderr)
+        self.assertIn("REFUSED to report pass: scripts/check_docs.py failed", run.stdout)
+        self.assertNotIn("VERIFICATION PASSED", run.stdout)
+
+    def test_a_document_check_that_is_absent_is_skipped_not_faked(self):
+        root, env = self.repo()
+        run = self.run_script(root, env, "echo Ran 4 tests in 0.1s")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("VERIFICATION PASSED", run.stdout)
+        self.assertNotIn("check_docs.py", run.stdout)
+
+    def test_a_clean_document_check_is_named_in_the_evidence(self):
+        root, env = self.repo()
+        (root / "scripts" / "check_docs.py").write_text("print('docs ok')\n")
+        run = self.run_script(root, env, "echo Ran 4 tests in 0.1s")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("scripts/check_docs.py: ok", run.stdout)
+
     def test_the_count_is_the_one_the_suite_printed(self):
         root, env = self.repo()
         run = self.run_script(root, env, "echo Ran 7 tests in 0.01s")

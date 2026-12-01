@@ -665,7 +665,7 @@ Run the suite through one canonical entry point:
 sh scripts/check_and_verify.sh
 ```
 
-That script refuses to run against a dirty tree, runs the documented suite (`python3 -m unittest discover -v`), and prints the verified commit alongside the fresh output, so a "verified" claim always maps to a specific commit. It contains no test exclusion and no local skip hack: the suite exits 0 as it stands, so nothing needs bypassing. A pass is fresh evidence only for the commit it names, not for later edits.
+That script refuses to run against a dirty tree, runs the documented suite (`python3 -m unittest discover -v`), runs `check_docs.py`, `check_pins.py` and `sync_doc_tables.py --check` when those scripts and an artifact root are present, and prints the verified commit alongside the fresh output, so a "verified" claim always maps to a specific commit. Before the documentation gate existed, a commit could carry a green suite and a stale generated table: it happened, and `sync_doc_tables.py --check` failed only after the commit had been made. Each documentary check is skipped when its script is absent, so the script still runs from a copy that carries only itself. It contains no test exclusion and no local skip hack: the suite exits 0 as it stands, so nothing needs bypassing. A pass is fresh evidence only for the commit it names, not for later edits.
 
 Never pipe this script. `bash scripts/check_and_verify.sh | tail -4` reports the exit status of
 `tail`, so a failing suite reaches the push that follows it: that happened on 2026-11-30, when a

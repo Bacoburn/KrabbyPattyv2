@@ -9,7 +9,7 @@
 # exits 0 in practice (verified 2026-11-30), so nothing needs bypassing.
 #
 # Usage:
-#   sh scripts/check_and_verify.sh          # suite + pyright if available
+#   sh scripts/check_and_verify.sh          # suite + doc checks + pyright if available
 #   STRICT_STATIC=1 sh scripts/check_and_verify.sh   # pyright absence = failure
 #
 # The script refuses to report against a dirty tree, so "verified" always
@@ -68,6 +68,43 @@ if [ "$suite_status" -ne 0 ]; then
     exit "$suite_status"
 fi
 
+# --- Gate 2b: the documentation must agree with the code and with the artifacts ---
+# These ran only by hand until now, so a stale table could be committed with a green suite and a clean tree
+# (it happened: sync --check failed after the commit had already been made). Each check is skipped when its
+# script is absent, so a copy carrying only this shell script still runs.
+doc_evidence=$(mktemp "${TMPDIR:-/tmp}/hermes-verify-docs.XXXXXX") || exit 1
+trap 'rm -f "$evidence" "$doc_evidence"' EXIT INT TERM
+for check in scripts/check_docs.py scripts/check_pins.py; do
+    [ -f "$check" ] || continue
+    if python3 -B "$check" >"$doc_evidence" 2>&1; then
+        echo "$check: ok"
+    else
+        check_status=$?
+        echo "--- $check output ---"
+        tail -20 "$doc_evidence"
+        echo "REFUSED to report pass: $check failed."
+        exit "$check_status"
+    fi
+done
+if [ -f scripts/sync_doc_tables.py ]; then
+    artifacts="${HERMES_ARM_ARTIFACTS:-/Users/vansh/Development/_hermes-artifacts/2026-12-0*}"
+    # shellcheck disable=SC2086
+    # Unquoted on purpose: the default carries a glob that must expand to be tested for existence.
+    if ls -d $artifacts >/dev/null 2>&1; then
+        if python3 -B scripts/sync_doc_tables.py docs/TRANSLATION_HARNESS.md >"$doc_evidence" 2>&1; then
+            echo "scripts/sync_doc_tables.py: every generated block matches its source"
+        else
+            sync_status=$?
+            echo "--- sync_doc_tables output ---"
+            tail -20 "$doc_evidence"
+            echo "REFUSED to report pass: a generated table drifted from its source."
+            exit "$sync_status"
+        fi
+    else
+        echo "sync_doc_tables: skipped (no artifact root at ${artifacts})"
+    fi
+fi
+
 # --- Gate 3: static analysis, only if the toolchain is actually present ---
 # pyright-cli is NOT installed in this environment and `npx --offline` fails
 # (no npm registry cache). Recorded 2026-11-30. The config below pins pyright's
@@ -75,7 +112,7 @@ fi
 # scratch directories and emit false diagnostics. Absence is a skip by default;
 # set STRICT_STATIC=1 to make it a failure.
 static_evidence=$(mktemp "${TMPDIR:-/tmp}/hermes-verify-static.XXXXXX") || exit 1
-trap 'rm -f "$evidence" "$static_evidence"' EXIT INT TERM
+trap 'rm -f "$evidence" "$doc_evidence" "$static_evidence"' EXIT INT TERM
 if command -v pyright >/dev/null 2>&1; then
     if pyright -P docs/pyrightconfig.json -p . ./translator.py >"$static_evidence" 2>&1; then
         echo "pyright exit: 0 (command: pyright -P docs/pyrightconfig.json -p . ./translator.py)"
