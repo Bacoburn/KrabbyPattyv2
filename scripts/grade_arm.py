@@ -84,10 +84,16 @@ def clopper_pearson(k: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
     return lower, upper
 
 
-def counts(development: dict[int, str], holdout: dict[int, str], identifiers: dict[int, int]) -> dict:
-    """The same outcomes counted by run and by distinct program, because they differ."""
+def counts(development: dict[int, str], holdout: dict[int, str], identifiers: dict[int, int],
+           contract: dict[int, str] | None = None) -> dict:
+    """The same outcomes counted by run and by distinct program, because they differ.
+
+    `contract` is a separate axis, not a stricter pass: a candidate can match every graded byte and
+    still define no function the contract names, which is what eight of eight saved candidates did.
+    """
     passed = [run for run, status in development.items() if status == "pass"]
     both = [run for run in passed if holdout.get(run) == "pass"]
+    satisfying = [run for run, verdict in (contract or {}).items() if verdict == "api-ok"]
     first = {}
     for run, identifier in identifiers.items():
         first.setdefault(identifier, run)
@@ -98,6 +104,12 @@ def counts(development: dict[int, str], holdout: dict[int, str], identifiers: di
         "dev_distinct": len({identifiers[run] for run in passed if run in identifiers}),
         "both_runs": len(both),
         "both_distinct": len({identifiers[run] for run in both if run in identifiers}),
+        # The contract denominators are the candidates that were checked, not every run: a run that
+        # saved nothing was never offered to the gate and cannot dilute the rate.
+        "contract_checked": len(contract or {}),
+        "contract_programs": len({identifiers[run] for run in (contract or {}) if run in identifiers}),
+        "contract_runs": len(satisfying),
+        "contract_distinct": len({identifiers[run] for run in satisfying if run in identifiers}),
     }
 
 
@@ -109,20 +121,54 @@ def rate(k: int, n: int) -> str:
 
 
 def table(rows: list[dict], development: dict[int, str], holdout: dict[int, str],
-          identifiers: dict[int, int]) -> str:
-    lines = [f"{'run':>3}  {'program':>7}  {'repairs':>7}  {'dev':>9}  {'holdout':>7}  recorded"]
+          identifiers: dict[int, int], contract: dict[int, str] | None = None) -> str:
+    header = f"{'run':>3}  {'program':>7}  {'repairs':>7}  {'dev':>9}  {'holdout':>7}  contract  recorded"
+    lines = [header]
     for row in sorted(rows, key=lambda item: item["run"]):
         run = row["run"]
         lines.append(f"{run:>3}  {identifiers.get(run, '-'):>7}  {row.get('repairs', 0):>7}  "
                      f"{development.get(run, 'n/a'):>9}  {holdout.get(run, 'n/a'):>7}  "
-                     f"{row.get('outcome', '')}")
-    summary = counts(development, holdout, identifiers)
+                     f"{(contract or {}).get(run, '-'):>8}  {row.get('outcome', '')}")
+    summary = counts(development, holdout, identifiers, contract)
     lines.append("")
     lines.append(f"dev passes     per run {rate(summary['dev_runs'], summary['runs'])}"
                  f"  per distinct {rate(summary['dev_distinct'], summary['distinct'])}")
     lines.append(f"both splits    per run {rate(summary['both_runs'], summary['runs'])}"
                  f"  per distinct {rate(summary['both_distinct'], summary['distinct'])}")
+    if contract is None:
+        # Silence here reads as "no contract failures". It has to read as "nobody looked".
+        lines.append("contract       not checked (pass --contract CONTRACT.md to check the API "
+                     "each candidate exposes)")
+    else:
+        lines.append(f"contract       per run "
+                     f"{rate(summary['contract_runs'], summary['contract_checked'])}"
+                     f"  per distinct "
+                     f"{rate(summary['contract_distinct'], summary['contract_programs'])}"
+                     f"  ({summary['contract_checked']} candidate(s) checked; a run that saved "
+                     f"nothing is in no contract denominator)")
     return "\n".join(lines)
+
+
+def contract_verdict(candidate: Path, contract: Path) -> str:
+    """The contract's own verdict on one candidate, kept separate from its behaviour.
+
+    `api-ok` means the declared signatures compile and the checked operation the contract names is
+    present. `signature` and `no-checked-op` are different defects and are counted apart, because a
+    candidate missing the symbol cannot be a contract pass by being behaviourally correct.
+    """
+
+    completed = subprocess.run(
+        [sys.executable, "-B", str(ROOT / "scripts" / "check_contract.py"), str(contract),
+         "--candidate", str(candidate)],
+        cwd=ROOT, capture_output=True, text=True, timeout=300)
+    if completed.returncode == 0:
+        return "api-ok"
+    detail = completed.stdout + completed.stderr
+    if "signature MISSING" in detail:
+        return "signature"
+    if "which the contract requires" in detail:
+        return "no-checked-op"
+    return "unreadable"
 
 
 def grade(candidate: Path, cases: Path, source: Path) -> str:
@@ -144,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", help="the C source the arm translated")
     parser.add_argument("--no-run", action="store_true",
                         help="report only what the summary supports; do not compile anything")
+    parser.add_argument("--contract", help="the contract the arm was given, for the API verdict")
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     arguments = parser.parse_args(argv)
 
@@ -165,11 +212,20 @@ def main(argv: list[str] | None = None) -> int:
     identifiers = distinct_ids(rows)
     recorded = {row["run"]: "pass" if row["outcome"] == "passed" else row["outcome"] for row in rows}
 
+    contract = None
+    if arguments.contract:
+        contract_path = Path(arguments.contract)
+        if not contract_path.exists():
+            print(f"grade_arm.py: error: {contract_path} is missing", file=sys.stderr)
+            return 2
+        contract = {row["run"]: contract_verdict(Path(row["candidate"]), contract_path)
+                    for row in rows if row.get("candidate")}
+
     if arguments.no_run:
-        payload = {"counts": counts(recorded, {}, identifiers), "recorded": recorded,
-                   "distinct": identifiers}
+        payload = {"counts": counts(recorded, {}, identifiers, contract), "recorded": recorded,
+                   "distinct": identifiers, "contract": contract}
         print(json.dumps(payload, indent=2) if arguments.json
-              else table(rows, recorded, {}, identifiers))
+              else table(rows, recorded, {}, identifiers, contract))
         return 0
 
     dev_path, holdout_path = Path(arguments.dev), Path(arguments.holdout)
@@ -196,11 +252,11 @@ def main(argv: list[str] | None = None) -> int:
                      and (development[run] == "pass") != (recorded[run] == "pass")]
 
     if arguments.json:
-        print(json.dumps({"counts": counts(development, holdout, identifiers),
-                          "development": development, "holdout": holdout,
+        print(json.dumps({"counts": counts(development, holdout, identifiers, contract),
+                          "development": development, "holdout": holdout, "contract": contract,
                           "distinct": identifiers, "disagreements": disagreements}, indent=2))
     else:
-        print(table(rows, development, holdout, identifiers))
+        print(table(rows, development, holdout, identifiers, contract))
         if disagreements:
             print()
             print(f"re-grade disagrees with the record on runs {disagreements}")

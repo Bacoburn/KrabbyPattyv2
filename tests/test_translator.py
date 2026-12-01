@@ -1431,6 +1431,41 @@ class GradeArmTest(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def test_the_contract_rate_counts_programs_and_says_what_was_measured(self):
+        """Two runs that saved the same bytes satisfy the contract once, not twice.
+
+        Behaviour and the contract are separate axes: 5 of 8 candidates passed both splits while
+        none of them defined the function the contract requires, so a table that shows only the
+        behaviour rate invites exactly the wrong reading.
+        """
+
+        grader = self.load()
+        rows = [{"run": 1, "candidate": str(self.write("a.rs", "fn main() {}\n"))},
+                {"run": 2, "candidate": str(self.write("b.rs", "fn main() {}\n"))},
+                {"run": 3, "candidate": str(self.write("c.rs", "fn main() { }\n"))}]
+        identifiers = grader.distinct_ids(rows)
+        tally = grader.counts({1: "pass", 2: "pass", 3: "mismatch"}, {},
+                              identifiers, {1: "api-ok", 2: "api-ok", 3: "signature"})
+        self.assertEqual(tally["contract_runs"], 2)
+        self.assertEqual(tally["contract_distinct"], 1)
+        self.assertEqual(tally["contract_checked"], 3)
+
+    def test_the_contract_verdict_separates_a_missing_signature_from_a_missing_operation(self):
+        grader = self.load()
+        contract = ROOT / "examples/C_source_files/checked_divide/contract.md"
+        reference = ROOT / "tests/fixtures/checked_divide/reference.rs"
+        bare = self.write("bare.rs", "fn main() {}\n")
+        self.assertEqual(grader.contract_verdict(reference, contract), "api-ok")
+        self.assertEqual(grader.contract_verdict(bare, contract), "signature")
+
+    def test_a_report_without_a_contract_says_the_contract_was_not_checked(self):
+        grader = self.load()
+        rows = [{"run": 1, "candidate": str(self.write("a.rs", "fn main() {}\n"))}]
+        identifiers = grader.distinct_ids(rows)
+        rendered = grader.table(rows, {1: "pass"}, {1: "pass"}, identifiers)
+        self.assertIn("contract", rendered)
+        self.assertIn("not checked", rendered)
+
     def test_identical_bytes_count_as_one_program(self):
         grader = self.load()
         rows = [{"run": 1, "candidate": str(self.write("a.rs", "fn main() {}"))},

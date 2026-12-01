@@ -699,6 +699,21 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
+### An arm summary reports the contract too, or says nobody looked
+
+Behaviour and the contract are separate axes, and an arm summary that shows only the first invites
+the reading this run disproved: 4 of 6 runs passed dev and 3 of 4 distinct programs passed both
+splits, while **0 of 5 candidates** exposed the function the contract names. `grade_arm.py` takes
+`--contract CONTRACT.md` and prints a third column (`api-ok`, `signature`, `no-checked-op`) and a
+third rate whose denominators are the candidates that were actually checked, so a run that saved
+nothing cannot dilute it. Without the flag the report says `contract  not checked`, because a blank
+column reads as a clean one.
+
+| arm | dev per distinct | both splits per distinct | contract per distinct |
+| --- | --- | --- | --- |
+| notes-example `runs-extra` | 3/4 (0.19-0.99) | 3/4 (0.19-0.99) | **0/4 (0.00-0.60)** |
+| contract-in-prompt `runs-text-only` | 0/3 (0.00-0.71) | 0/3 (0.00-0.71) | **2/3 (0.09-0.99)** |
+
 ### A timed-out proof has to take its solver with it
 
 `kani` is the parent and `cbmc` the grandchild, so killing the prover on timeout kills the wrong
