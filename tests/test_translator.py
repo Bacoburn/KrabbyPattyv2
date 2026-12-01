@@ -1571,3 +1571,52 @@ class VerifyScriptTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
         self.assertIn("tracked files are modified", run.stdout)
 
+
+
+class FixtureCheckTest(unittest.TestCase):
+    """A zero pass rate is only about the model if the fixture is passable at all."""
+
+    SOURCE = ROOT / "examples/C_source_files/checked_divide/checked_divide.c"
+
+    def load(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("check_fixture", ROOT / "scripts/check_fixture.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def fixture(self, dev, holdout, reference):
+        import json
+        import tempfile
+
+        root = Path(tempfile.mkdtemp(prefix="hermes-fixture-"))
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        (root / "dev.json").write_text(json.dumps(dev))
+        (root / "holdout.json").write_text(json.dumps(holdout))
+        if reference is not None:
+            (root / "reference.rs").write_text(reference)
+        return root
+
+    def test_the_checked_divide_fixture_is_passable_by_its_reference(self):
+        status = self.load().main(["tests/fixtures/checked_divide", "--source", str(self.SOURCE)])
+        self.assertEqual(status, 0)
+
+    def test_a_case_shared_between_splits_is_refused_before_compiling(self):
+        shared = [{"stdin": "4 3\n", "stdout": "1 1\n"}]
+        root = self.fixture(shared, shared, "fn main() {}\n")
+        status = self.load().main([str(root), "--source", str(self.SOURCE)])
+        self.assertEqual(status, 1)
+
+    def test_a_reference_that_mismatches_is_reported_as_a_broken_fixture(self):
+        root = self.fixture([{"stdin": "4 3\n", "stdout": "1 1\n"}],
+                            [{"stdin": "-7 2\n", "stdout": "-3 -1\n"}],
+                            "fn main() { println!(\"wrong\"); }\n")
+        status = self.load().main([str(root), "--source", str(self.SOURCE)])
+        self.assertEqual(status, 1)
+
+    def test_a_fixture_without_a_reference_is_not_gradable(self):
+        root = self.fixture([{"stdin": "4 3\n", "stdout": "1 1\n"}],
+                            [{"stdin": "-7 2\n", "stdout": "-3 -1\n"}], None)
+        status = self.load().main([str(root), "--source", str(self.SOURCE)])
+        self.assertEqual(status, 2)

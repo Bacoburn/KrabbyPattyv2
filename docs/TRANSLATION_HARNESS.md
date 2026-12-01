@@ -694,6 +694,25 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
+### Before an arm's number means anything, the fixture has to be passable
+
+A zero pass rate reads the same whether the model cannot translate or the fixture asks for something
+no correct translation produces. That second case was unruled-out for the arms below until a
+hand-written `checked_divide` reference was graded against the same splits, where it passes 4/4 dev
+and 4/4 held-out cases. So the arms' held-out zero is the model's result, not a broken expectation.
+
+```sh
+python3 -B scripts/check_fixture.py tests/fixtures/checked_divide \
+    --source examples/C_source_files/checked_divide/checked_divide.c
+```
+
+The script refuses three ways, because each of them silently turns an arm summary into noise: a
+fixture with no `reference.rs` exits 2, a reference that fails either split exits 1 and says the
+zero rate means nothing about the model, and a stdin case that appears in both splits exits 1 before
+compiling anything, since a shared case hands the held-out answer to the development split. The
+reference compiles through `translator.py --verify-rust`, the same path `grade_arm.py` grades with,
+so passing here is the same claim as passing there.
+
 ### The no-notes arm, run once against the pinned-notes arm
 
 FABRICA's fourth item asks for an equal-budget no-notes arm before any claim about context quality.
