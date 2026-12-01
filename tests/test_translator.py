@@ -73,6 +73,23 @@ class TranslatorTest(unittest.TestCase):
             with self.assertRaises(ModelTokenLimitError):
                 request_translation(args, [], recover_fenced_truncation=True)
 
+    def test_the_salvaged_block_is_the_largest_one_that_could_be_a_program(self):
+        # Recorded truncated replies carry a program and then dozens of snippet fences while the model talks.
+        # The rule takes the largest closed Rust block that declares fn main, and ignores the snippets.
+        from translator import recovered_block
+
+        reply = (
+            "```rust\nfn main() { println!(\"a\"); }\n```\n"
+            "then I reconsider the length check:\n```rust\nif len > 8 { return None; }\n```\n"
+            "and the whole program is\n```rust\nuse std::io::{self, Read};\n\nfn main() {\n"
+            "    let mut input = Vec::new();\n    io::stdin().read_to_end(&mut input).unwrap();\n"
+            "    println!(\"{}\", input.len());\n}\n```\nand then it kept talking into the cap"
+        )
+        block = recovered_block(reply)
+        self.assertIn("read_to_end", block)
+        self.assertNotIn("then I reconsider", block)
+        self.assertEqual(recovered_block("```rust\nlet x = 1;\n```"), None)
+
     def test_recovery_uses_the_block_that_builds_without_spending_a_repair(self):
         # A reply that carries more than one block is returned verbatim, so it cannot compile.
         # When exactly one of its blocks builds and passes the cases, that block is the staged

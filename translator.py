@@ -333,6 +333,33 @@ def report_failure(error, stream=None) -> None:
     print(f"Translation failed: {error}", file=stream)
 
 
+FENCED_BLOCK = re.compile(
+    r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$", re.MULTILINE | re.DOTALL,
+)
+
+SALVAGE_MARKER = ("Recovered a closed fenced block from a reply that hit the token limit; "
+                  "the block is complete and was graded as the candidate.")
+
+
+def recovered_block(content):
+    """The program in a cut-off reply, or None if the reply does not contain one.
+
+    A reply that runs out of budget usually closes a program and then keeps talking: the recorded truncated
+    replies on this fixture are 27 to 31 KB with up to 52 fence lines, because the model illustrates its own
+    reasoning with small snippets after the program. Requiring exactly one block salvaged none of them, so the
+    rule is now the largest closed Rust block that declares `fn main`, which is the only block that can be a
+    whole program here. A reply with no such block is still a failed run. The rule lives here so the translator
+    and `scripts/replay_salvage.py` cannot disagree about which replies are salvageable.
+    """
+
+    blocks = FENCED_BLOCK.findall((content or "").replace("\r\n", "\n"))
+    programs = [code for _, language, code in blocks
+                if language.strip().lower() in ("rust", "rs", "") and "fn main" in code]
+    if not programs:
+        return None
+    return max(programs, key=len).rstrip() + "\n"
+
+
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
                         temperature=None, require_rust_fence=False, recover_fenced_truncation=False):
     truncation = None
@@ -344,19 +371,14 @@ def request_translation(args, messages, *, model=None, reasoning_effort=None, ma
             raise
         truncation = error
         content = error.content
-    blocks = re.findall(
-        r"^[ \t]*(`{3,})([^`\n]*)\n(.*?)^[ \t]*\1[ \t]*$",
-        content.replace("\r\n", "\n"), re.MULTILINE | re.DOTALL,
-    )
+    blocks = FENCED_BLOCK.findall(content.replace("\r\n", "\n"))
     languages = ("rust", "rs") if require_rust_fence or truncation is not None else ("", "rust", "rs")
+    if truncation is not None:
+        salvaged = recovered_block(content)
+        if salvaged is not None:
+            print(SALVAGE_MARKER, file=sys.stderr)
+            return salvaged
     if len(blocks) == 1 and blocks[0][1].strip().lower() in languages and blocks[0][2].strip():
-        if truncation is not None:
-            # The reply ran out of budget after closing its one code block, so the file is complete even
-            # though the message is not. Say so in the log: this run is not the same evidence as a reply
-            # that stopped on its own, and the arm records which runs were like this.
-            print("Recovered a closed fenced block from a reply that hit the token limit; "
-                  "the block is complete and was graded as the candidate.",
-                  file=sys.stderr)
         return blocks[0][2].rstrip() + "\n"
     if truncation is not None:
         raise truncation
