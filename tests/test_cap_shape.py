@@ -39,6 +39,28 @@ class CapShapeTest(unittest.TestCase):
             self.assertEqual(arm["median_chars"], 2000)
             self.assertEqual(arm["reasoning_share"], 0.9)
 
+    def test_a_bimodal_arm_reports_the_range_the_median_hides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_summary(Path(tmp) / "arm", [capped(121007, 32000), capped(608, 32000, 31831)])
+            arm = cap_shape.read_arm(path)
+            self.assertEqual(arm["median_chars"], 60807)
+            self.assertEqual((arm["min_chars"], arm["max_chars"]), (608, 121007))
+            table = cap_shape.format_table([arm])
+            self.assertIn("0.6-118.2", table, "the row must show both runs, not their mean")
+
+    def test_one_capped_run_reports_a_single_size_not_a_range(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_summary(Path(tmp) / "arm", [capped(28672, 8000)])
+            table = cap_shape.format_table([cap_shape.read_arm(path)])
+            self.assertIn("28.0", table)
+            self.assertNotIn("28.0-28.0", table, "a range of one point is noise")
+
+    def test_an_arm_with_no_capped_run_prints_dashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_summary(Path(tmp) / "arm", [{"run": 1, "outcome": "passed"}])
+            table = cap_shape.format_table([cap_shape.read_arm(path)])
+            self.assertNotIn("None", table)
+
     def test_a_tool_call_is_counted_apart_from_verbosity(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_summary(Path(tmp) / "arm", [capped(10, 8000, 0, tool_call=True)])

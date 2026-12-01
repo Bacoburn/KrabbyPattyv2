@@ -2,7 +2,9 @@
 
 A run that stops at the token limit can have spent its budget on reasoning, on a tool call, or on plain
 verbosity, and those need opposite fixes. The per-run evidence is already in `run-summary.json` under each
-row's `limit_detail`; this reads it back and puts the median in one line per arm.
+row's `limit_detail`; this reads it back and puts the median, and the range it sits inside, on one line
+per arm. The range matters: two capped runs of 118 KB and 0.6 KB have a median of 59 KB that describes
+neither of them, and that spread is itself the finding.
 
 Usage: python3 -B scripts/cap_shape.py <artifact-root> [<artifact-root> ...] [--json]
 """
@@ -43,21 +45,30 @@ def read_arm(path: Path) -> dict:
         "median_tokens": int(statistics.median(tokens)) if tokens else None,
         "reasoning_share": (round(sum(reasoning) / sum(tokens), 3)
                             if reasoning and tokens and sum(tokens) else None),
+        "min_chars": min(chars) if chars else None,
+        "max_chars": max(chars) if chars else None,
         "tool_calls": sum(1 for d in details if d.get("tool_call") is True),
     }
 
 
 def format_table(arms: list[dict]) -> str:
     header = (f"{'model':28s} {'program':18s} {'cap':>6s} {'arm':22s} {'runs':>4s} {'capped':>6s} "
-              f"{'median KB':>9s} {'median tok':>10s} {'reasoning':>9s} {'tool calls':>10s}")
+              f"{'median KB':>9s} {'KB range':>13s} {'median tok':>10s} {'reasoning':>9s} {'tool calls':>10s}")
     lines = [header, "-" * len(header)]
     for row in arms:
         kb = f"{row['median_chars'] / 1024:.1f}" if row["median_chars"] is not None else "-"
+        low, high = row.get("min_chars"), row.get("max_chars")
+        if low is None or high is None:
+            spread = "-"
+        elif low == high:
+            spread = f"{low / 1024:.1f}"
+        else:
+            spread = f"{low / 1024:.1f}-{high / 1024:.1f}"
         share = f"{row['reasoning_share']:.3f}" if row["reasoning_share"] is not None else "-"
         lines.append(
             f"{row['model'][:28]:28s} {row['program'][:18]:18s} {row['cap']:>6s} "
             f"{row.get('arm_name', '-')[:22]:22s} {row['runs']:>4d} "
-            f"{row['capped']:>6d} {kb:>9s} {str(row['median_tokens'] or '-'):>10s} {share:>9s} "
+            f"{row['capped']:>6d} {kb:>9s} {spread:>13s} {str(row['median_tokens'] or '-'):>10s} {share:>9s} "
             f"{row['tool_calls']:>10d}"
         )
     return "\n".join(lines)

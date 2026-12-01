@@ -897,12 +897,12 @@ python3 -B scripts/cap_shape.py /Users/vansh/Development/_hermes-artifacts/2026-
 
 The two models in this guide fail in opposite shapes, which no pass count could tell you:
 
-| model | fixture | cap | capped | median text | median tokens | reasoning share |
-| --- | --- | --- | --- | --- | --- | --- |
-| Inkling-2-Mini-4bit | `bitmap_flags` | 8000 | 1 | 1.6 KB | 8000 | 0.910 |
-| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 8000 | 6 | 28.6 KB | 8000 | 0.000 |
-| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 16000 | 2 | 56.1 KB | 16000 | 0.000 |
-| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 32000 | 2 | 59.4 KB | 32000 | 0.497 |
+| model | fixture | cap | capped | median text | KB range | median tokens | reasoning share |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Inkling-2-Mini-4bit | `bitmap_flags` | 8000 | 1 | 1.6 KB | 1.6 | 8000 | 0.910 |
+| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 8000 | 6 | 28.6 KB | 27.5-29.8 | 8000 | 0.000 |
+| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 16000 | 2 | 56.1 KB | 56.1 | 16000 | 0.000 |
+| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 32000 | 2 | 59.4 KB | 0.6-118.2 | 32000 | 0.497 |
 
 Inkling reasons itself out of the cap and shows almost nothing for it; LFM3 writes twenty-eight kilobytes of
 C-style Rust and never closes the fence, so doubling the cap to 16000 doubles the text instead of finishing
@@ -912,7 +912,10 @@ on `csv_field_count` at cap 8000 with effort low were `token_limit`, all with `r
 Raising the cap far enough stops being a verbosity problem and turns into two different ones. At cap 32000
 the same fixture gives three `build_failed` runs (`E0425`, `E0599`, `E0308`) and two `token_limit` runs whose
 shapes disagree: one wrote 118 KB of text having reasoned nothing, the other produced 608 characters after
-31 831 reasoning tokens, which is the reasoning loop LFM3 does not exhibit at cap 8000. Passes: none at
+31 831 reasoning tokens, which is the reasoning loop LFM3 does not exhibit at cap 8000. That disagreement is
+why the table carries a range column: the median of 59.4 KB is the mean of two runs, neither of which is
+near it, and an arm whose runs cluster within a kilobyte of each other shows that too. A median alone would
+have hidden the one finding this arm produced. Passes: none at
 8000, 16000 or 32000. The cap is not the binding constraint on this fixture; the fourth attempt at a larger
 budget would buy more of the same.
 
