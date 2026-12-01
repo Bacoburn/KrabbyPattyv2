@@ -486,6 +486,31 @@ REPAIR_INSTRUCTION = (
     "block."
 )
 
+WITHHELD = (
+    "the reference output differs from the candidate for this case; its bytes are withheld, because a "
+    "repair request that carried them would turn a repaired pass into a run that was told the answer"
+)
+
+
+def repair_safe(detail: str) -> str:
+    """Strip the reference's expected bytes from a mismatch before the model sees it.
+
+    compare() reports a mismatch with the reference and candidate streams side by side, which is what a
+    reader needs. It is also the answer, and it is the one thing that must not enter a repair request:
+    a run told what to print can pass without translating, and a held-out split handed to --cases would
+    put its expectations in a prompt. Compile diagnostics carry no answers, so they pass through as-is.
+    """
+    kept, changed = [], False
+    for line in detail.splitlines():
+        if line.startswith("C:") or line.startswith("Rust:"):
+            changed = True
+            continue
+        kept.append(line)
+    if not changed:
+        return detail
+    return "\n".join(kept + [WITHHELD])
+
+
 SUMMARY_HEADER = (
     "C structure summary (deterministic scan of the visible source; best-effort prompt guidance, "
     "not compiler IR)"
@@ -643,7 +668,8 @@ def translate(args):
                         raise
                     print(f"Attempt {attempt} failed. Requesting a repair.\n{error}", file=sys.stderr)
                     messages.append({"role": "assistant", "content": rust})
-                    messages.append({"role": "user", "content": f"{REPAIR_INSTRUCTION}\n{error}"})
+                    messages.append({"role": "user",
+                                     "content": f"{REPAIR_INSTRUCTION}\n{repair_safe(str(error))}"})
                 else:
                     break
             keep_source(args.output, rust)

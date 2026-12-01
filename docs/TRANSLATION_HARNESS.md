@@ -56,6 +56,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
+  - [The repair request used to carry the answer](#the-repair-request-used-to-carry-the-answer)
   - [The context document buys API facts, not correctness](#the-context-document-buys-api-facts-not-correctness)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
   - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
@@ -1371,7 +1372,7 @@ means `--attempts 2` would have recorded them as failures. The default is three 
 
 The pooled line mixes models, fixtures and harness revisions, so it describes the archive and not any one
 condition. Inkling's 1.000 is three runs out of three and says almost nothing; LFM3's 11 of 65 is the arm
-with enough runs to mean something, and it reads as one rescue in six.
+with enough runs to mean something, and it reads as one rescue in six. Eight of those eighteen rescues are weaker than the rest: those runs had been shown the reference's expected bytes by a repair request, which is corrected below.
 
 ### The recovery gate works, and has never had a reply it could rescue
 
@@ -1392,6 +1393,29 @@ keys on appears zero times in 211 archived run logs, two independent readings of
 logs contain two or more fenced blocks, so the gate was eligible, and it adopted a candidate in none of them:
 every one of those replies was cut off at the token cap, and a truncated reply cannot pass a build, which
 means the gate's only eligibility so far has been in the one situation where it cannot help.
+### The repair request used to carry the answer
+
+`compare` reports a mismatch with both streams side by side, `C:    exit=0, stdout=b'...'` and
+`Rust: exit=0, stdout=b'...'`, which is exactly what a reader needs and exactly what the model must not
+receive. `translate` pasted that text into the repair request, so a run that failed on an output mismatch was
+told the expected output before being asked to try again. A pass earned that way is a weaker measurement than
+it appears: the model no longer had to infer what the reference prints. It also meant that any held-out split
+handed to `--cases` would have had its expectations written into a prompt, which the project's own rule
+forbids.
+
+The size of it, measured from the run logs: 186 repair requests in the archive, 170 caused by a compile
+failure and 16 by an output mismatch, so 16 requests carried the reference's bytes across 16 distinct runs.
+Eight of those 16 runs passed and every one of them counted as a repair rescue, which is 8 of the archive's
+18. The rescue rate in the section above was computed before this was found and its rescued passes are not
+uniformly clean evidence.
+
+`repair_safe` now strips any `C:` or `Rust:` line from a mismatch before it enters a request and replaces it
+with a sentence saying the reference output differs and its bytes are withheld. Compiler diagnostics pass
+through untouched, because a type error is information the model is meant to act on while an expected
+stdout is the answer. `tests/test_repair_feedback.py` pins both halves: a mismatch repair carries the case
+label and the input, carries neither output, and a `E0308` diagnostic still arrives intact. Every number in
+the table above predates that change, and arms run after it are not comparable to arms run before it.
+
 
 ### The context document buys API facts, not correctness
 
