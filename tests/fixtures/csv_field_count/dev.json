@@ -1,0 +1,22 @@
+[
+ {
+  "stdin": "a,b,c\n",
+  "stdout": "3\n"
+ },
+ {
+  "stdin": "\"x,y\",z\n",
+  "stdout": "2\n"
+ },
+ {
+  "stdin": "\"\"\"\"\n",
+  "stdout": "1\n"
+ },
+ {
+  "stdin": "a,,b\n",
+  "stdout": "3\n"
+ },
+ {
+  "stdin": "a\"b\n",
+  "stdout": "invalid\n"
+ }
+]

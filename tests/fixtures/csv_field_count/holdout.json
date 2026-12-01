@@ -1,0 +1,22 @@
+[
+ {
+  "stdin": ",\n",
+  "stdout": "2\n"
+ },
+ {
+  "stdin": "",
+  "stdout": "invalid\n"
+ },
+ {
+  "stdin": "\"unterminated\n",
+  "stdout": "invalid\n"
+ },
+ {
+  "stdin": "\"a\"\"b\",c\n",
+  "stdout": "2\n"
+ },
+ {
+  "stdin": "a,b",
+  "stdout": "2\n"
+ }
+]

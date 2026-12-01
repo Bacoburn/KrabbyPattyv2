@@ -1398,7 +1398,7 @@ class FixtureFamilyTest(unittest.TestCase):
         families = sorted(q.name for q in self.FIXTURES.iterdir() if q.is_dir())
         # A pin, not a glob: adding a fixture is a deliberate act with a reference behind it, so the
         # list grows only when someone edits this line.
-        self.assertEqual(families, ["bitmap_flags", "checked_divide"], families)
+        self.assertEqual(families, ["bitmap_flags", "checked_divide", "csv_field_count"], families)
         for family in families:
             with self.subTest(family=family):
                 dev = json.loads((self.FIXTURES / family / "dev.json").read_text())

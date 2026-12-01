@@ -708,6 +708,26 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### When a cap is a wall, doubling it doubles the text
+
+`csv_field_count`, six runs at cap 8000: six caps, zero candidates, 28,150 to 30,494 characters of
+text each. Three runs at cap 16000: two caps at 57,462 and 57,402 characters, one build failure, zero
+passes.
+
+The scaling is the point. A run that writes 29,339 characters at 8000 tokens and 57,462 at 16000 is
+not being cut off mid-answer; it is narrating without end, and the cap only decides where the log
+stops. Doubling a cap is therefore a cheap and decisive test, and it belongs before any claim that a
+larger budget would help:
+
+| cap | characters of text | passes |
+| --- | --- | --- |
+| 8000 | 28,150-30,494 across six runs | 0/6 |
+| 16000 | 57,402-57,462 across two runs | 0/3 |
+
+The kept partial text is what makes this readable. Run 1 writes a complete `csv_step` and `main`, then
+spends the rest of its budget simulating examples to itself ("Let's simulate: start state=0 ..."), so
+the model understood the task and could not stop writing about it.
+
 ### The first number from a second program, and it is zero
 
 `bitmap_flags`, 6 runs, same model and notes and cap as the `checked_divide` arms: **0/6 dev, 0/6 both
