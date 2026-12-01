@@ -42,6 +42,8 @@ Give numbered steps from input and validation to computation and output.
 For each relevant C routine, identify its Rust counterpart, input types,
 preconditions, and result. Trace branch order, loop bounds, state updates,
 and cleanup. Use short pseudocode for tricky loops or state transitions.
+Identify contract-required input checks inside each public Rust helper.
+The verifier may call the helper directly with values beyond the CLI limits.
 Name the order of arithmetic, conversion, and bounds checks when order
 matters. For concurrency, give the worker count, work ownership, shared
 state and synchronization, wakeup conditions, join points, and output order.
@@ -82,6 +84,9 @@ Before returning the code, check these points against the inputs:
 - Validate sizes and ranges before converting signed values, allocating,
   indexing, or shifting. Handle invalid inputs through the specified
   error paths. Use checked arithmetic where overflow is possible.
+- Put contract-required guards in the public helper before computing a
+  result. A harness can call that helper directly with inputs outside the
+  CLI's accepted range.
 - Preserve required concurrency and synchronization. Join workers before
   using their results and preserve the C program's output ordering.
 - Check Rust imports, ownership, and return types. Import the traits used
@@ -253,6 +258,12 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, requ
                 "Preserve the public Rust interface, CLI behavior, and required concurrency. "
                 "Return the complete corrected Rust source."
             )
+            if "VERIFICATION:- FAILED" in str(error):
+                feedback += (
+                    "\nCheck the exact input domain in the Rust contract against the public helper. "
+                    "Apply its required validation before arithmetic or other work, including "
+                    "when the verifier calls the helper directly."
+                )
             if "error[E0308]" in str(error) and "found `()`" in str(error):
                 feedback += (
                     "\nMake every branch of a value-producing expression return the expected "

@@ -11,5 +11,9 @@ fn verify() {
         (-99..=99, 0) => Some(value + 2),
         _ => None,
     };
-    assert_eq!(candidate::uninit_empty_loop(value, mode), expected);
+    assert_eq!(
+        candidate::uninit_empty_loop(value, mode),
+        expected,
+        "mode 0 with value in -99..=99 returns Some(value + 2). All other inputs return None"
+    );
 }
