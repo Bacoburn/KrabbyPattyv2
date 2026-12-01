@@ -98,6 +98,32 @@ def toc_block(text):
     return "\n".join(lines)
 
 
+SALVAGE_REPORTS = (
+    ("2026-12-02-truncation-salvage/replay-doc-24.json", "doc-24 (context 5a9436de)"),
+)
+
+
+def salvage_table(artifact_pattern=DEFAULT_ARTIFACTS):
+    """Verdicts from `replay_salvage.py` over recorded capped replies, one row per capped run."""
+
+    import json as _json
+
+    root = Path(artifact_pattern).parent
+    lines = ["arm                     capped  recovered  builds  passes  no closed program"]
+    for relative, label in SALVAGE_REPORTS:
+        path = root / relative
+        if not path.exists():
+            raise SystemExit(f"salvage block cannot read {relative}: run replay_salvage.py --json first")
+        report = _json.loads(path.read_text())
+        for name, entry in report.items():
+            verdicts = [verdict for _, verdict in entry["rows"]]
+            recovered = sum(1 for v in verdicts if v != "no single closed block")
+            builds = sum(1 for v in verdicts if v.startswith("builds"))
+            lines.append(f"{label:<23} {entry['capped_runs']:>6}  {recovered:>9}  {builds:>6}  "
+                         f"{verdicts.count('builds and passes'):>6}  {verdicts.count('no single closed block'):>17}")
+    return "\n".join(lines)
+
+
 CONTEXT_ARMS = (
     ("2026-12-02-length-prefixed-arms/control-24", "b244dc8f (no byte paragraph)"),
     ("2026-12-02-byte-char-doc/doc-24", "5a9436de (byte paragraph)"),
@@ -179,6 +205,7 @@ GENERATORS = {
     "hint": hint_table,
     "contract": contract_table,
     "context": context_table,
+    "salvage": salvage_table,
     "grades": grades_table,
     "toc": toc_block,
 }

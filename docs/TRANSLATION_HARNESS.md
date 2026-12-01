@@ -39,6 +39,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [A passing run can still miss the contract](#a-passing-run-can-still-miss-the-contract)
   - [The notes may be doing nothing, and that is measurable](#the-notes-may-be-doing-nothing-and-that-is-measurable)
   - [A cap says how many runs stopped, not why](#a-cap-says-how-many-runs-stopped-not-why)
+  - [A capped run may already hold a complete program, and the harness was deleting it](#a-capped-run-may-already-hold-a-complete-program-and-the-harness-was-deleting-it)
   - [A build failure has a code, and the codes are what tell you what to fix](#a-build-failure-has-a-code-and-the-codes-are-what-tell-you-what-to-fix)
   - [The two models fail in opposite shapes on a program neither has seen](#the-two-models-fail-in-opposite-shapes-on-a-program-neither-has-seen)
   - [The tables here are generated, not typed](#the-tables-here-are-generated-not-typed)
@@ -990,6 +991,42 @@ near it, and an arm whose runs cluster within a kilobyte of each other shows tha
 have hidden the one finding this arm produced. Passes: none at
 8000, 16000 or 32000. The cap is not the binding constraint on this fixture; the fourth attempt at a larger
 budget would buy more of the same.
+
+### A capped run may already hold a complete program, and the harness was deleting it
+
+The cap is not always the whole story. LFM3's capped replies are 27 to 31 KB of text, and the first kilobyte of
+one of them is a `fn frame_stats` with a plausible byte loop: the model writes a program, then keeps talking
+until the budget runs out. Until now every such run was a total loss, because a truncation raised before the
+reply was ever looked at. `--recover-fenced-truncation` looks: if the reply closed a fenced block that declares
+`fn main`, that block becomes the candidate, and the run is graded like any other. The flag is off by default
+because an arm recorded without it must keep its meaning, and a salvaged run prints where its candidate came
+from and is counted in `run-summary.json` under `salvaged_from_truncation`.
+
+The first rule was "exactly one closed fenced block", and it salvaged nothing: the recorded replies carry up to
+52 fence lines, because the model illustrates its own argument with snippets after the program. The rule is now
+the largest closed Rust block that declares `fn main`. `scripts/replay_salvage.py` applies it to replies that
+were already recorded, so the question is answered without spending a single token of generation:
+
+```sh
+python3 -B scripts/replay_salvage.py /Users/vansh/Development/_hermes-artifacts/2026-12-02-byte-char-doc/doc-24 \
+  --input-c examples/C_source_files/length_prefixed/length_prefixed.c \
+  --cases tests/fixtures/length_prefixed/dev.json --json <out>.json
+```
+
+<!-- generated:salvage -->
+arm                     capped  recovered  builds  passes  no closed program
+doc-24 (context 5a9436de)     11          8       0       0                  3
+<!-- /generated -->
+
+Eight of the eleven capped runs do contain a program, and none of the eight compiles. That is the result: on
+this fixture the salvage recovers text the harness was throwing away, and the text is not a near-miss that one
+repair would finish. Run 1 is representative — it calls `io::read` on a `Vec` slice and reads a length byte
+from an empty buffer, which is a wrong model of the API rather than a typo. The three runs it cannot recover
+(11, 12, 15) opened a single fence and never closed it, so the program really was cut in half.
+
+What this does not measure is the path that runs through the repair loop: a salvaged block that fails to build
+gets a repair attempt, which an outright `token_limit` never did. That comparison needs a live arm on the same
+fixture, and it is the arm recorded beside this section.
 
 ### A build failure has a code, and the codes are what tell you what to fix
 

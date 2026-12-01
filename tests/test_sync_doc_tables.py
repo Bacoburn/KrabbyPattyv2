@@ -82,6 +82,16 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(calls, ["grades", "inventory"])
 
 
+class SalvageTableTest(unittest.TestCase):
+    def test_a_missing_replay_report_is_an_error_rather_than_an_empty_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit):
+                sync_doc_tables.salvage_table(artifact_pattern=str(Path(tmp) / "*"))
+
+    def test_the_block_is_registered(self):
+        self.assertIn("salvage", sync_doc_tables.GENERATORS)
+
+
 class ContextTableTest(unittest.TestCase):
     def test_a_missing_arm_is_an_error_rather_than_a_short_table(self):
         with tempfile.TemporaryDirectory() as tmp:
