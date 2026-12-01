@@ -71,12 +71,14 @@ def classify(outcome, blocks):
     wrong, which is a different problem from the one a compile-error hint can address.
     """
 
+    if outcome == "token_limit":
+        # A capped run belongs in the table whether or not it produced a failed attempt block: the cap is
+        # the outcome, and dropping it made "runs needing a repair" quietly exclude the hardest runs.
+        return "capped"
     if not blocks:
         return None
     if outcome == "passed":
         return "rescued"
-    if outcome == "token_limit":
-        return "capped"
     last = blocks[-1]
     if last[2] == "behaviour":
         return "behaviour"

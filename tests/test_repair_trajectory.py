@@ -66,6 +66,12 @@ class ClassificationTest(unittest.TestCase):
                 "Attempt 2 failed. Requesting a repair.\nTranslation failed: case 1, stdin=b'\\x03'\n")
         self.assertEqual(rt.classify("reached_grading_failed", rt.attempt_blocks(text)), "behaviour")
 
+    def test_a_capped_run_needs_a_repair_even_with_no_failed_attempt_logged(self):
+        self.assertEqual(rt.classify("token_limit", []), "capped")
+
+    def test_a_pass_with_no_failed_attempt_is_not_a_rescue(self):
+        self.assertIsNone(rt.classify("passed", []))
+
     def test_a_grading_failure_with_no_marker_is_other(self):
         text = "Attempt 1 failed. Requesting a repair.\ncase 1, stdin=b''\n"
         self.assertEqual(rt.classify("reached_grading_failed", rt.attempt_blocks(text)), "other")

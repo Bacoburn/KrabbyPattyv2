@@ -58,6 +58,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [A repair usually repeats the error rather than moving it](#a-repair-usually-repeats-the-error-rather-than-moving-it)
   - [A repair that names the error stops repeating it](#a-repair-that-names-the-error-stops-repeating-it)
+  - [The second fixture did not replicate it, and the fixture is why](#the-second-fixture-did-not-replicate-it-and-the-fixture-is-why)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
   - [The repair request used to carry the answer](#the-repair-request-used-to-carry-the-answer)
   - [The verification command is discoverable, not remembered](#the-verification-command-is-discoverable-not-remembered)
@@ -849,7 +850,7 @@ LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
-LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:b244dc8f   builtin    1   24    6/24    6/24      2/19
+LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:b244dc8f   builtin    2   48    9/48    9/48      4/35
 LFM3-1.7B-calibrated-oQ8e    run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
 <!-- /generated -->
 ```
@@ -1084,7 +1085,7 @@ LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
-LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:b244dc8f   builtin    1   24    6  0.250  build_failed 9, passed 6, reached_grading_failed 4, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:b244dc8f   builtin    2   48    9  0.188  build_failed 17, passed 9, reached_grading_failed 9, token_limit 13
 LFM3-1.7B-calibrated-oQ8e      run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
 <!-- /generated -->
 ```
@@ -1421,11 +1422,11 @@ log can classify.
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
 ------------------------------------------------------------------------------------------------------------
-pooled                     212   109               24       39        27     9          5       5      0.220
-Inkling-2-Mini-4bit        25    3                 3        0         0      0          0       0      1.000
-LFM3-1.7B-calibrated-oQ8e  187   106               21       39        27     9          5       5      0.198
+pooled                     236   208               27       44        29     13         88      7      0.130
+Inkling-2-Mini-4bit        25    14                3        0         0      0          11      0      0.214
+LFM3-1.7B-calibrated-oQ8e  211   194               24       44        29     13         77      7      0.124
 
-repeated (39) is the largest class, 1.4x moved (27), 1.6x rescued (24).
+repeated (44) is the largest class, 1.5x moved (29), 1.6x rescued (27).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
@@ -1433,7 +1434,12 @@ the archive-wide repair table above spans every 2026 root and so pools more arms
 under the table is computed from it rather than written by hand. Read it as a description of this
 archive, not as a property of the model: the dominant trajectory of a repair is "same error again", which is
 the opposite of what a repair loop is for. The hint arm above is the one exception measured so far, and it is
-a single arm inside this pool rather than a property of the loop. Two classes keep their own names because they mean different things:
+a single arm inside this pool rather than a property of the loop. A capped run counts as needing a repair even when the cap hit before any error was logged, because it did fail
+and the cap is the failure. That was not always true here: an earlier version of this table dropped capped runs
+whose first attempt had no failed block, which excluded the hardest runs from the denominator and made every
+rescue rate look better than it is. Rates quoted before this correction are not comparable with the table below.
+
+Two classes keep their own names because they mean different things:
 `behaviour` is a repair that got the compiler satisfied and the output wrong, which is the class a compile
 error hint cannot reach, and `other` is a log with no code and no mismatch marker, which is a gap in what the
 harness records rather than a property of the model. Every class is counted rather than dropped, which is why
@@ -1455,15 +1461,15 @@ Two twelve-run arms on `checked_divide`, identical apart from the flag:
 <!-- generated:hint -->
 scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
 ------------------------------------------------------------------------------------------------------------
-2026-12-02-repair-postfix  12    10                1        3         4      0          1       1      0.100
+2026-12-02-repair-postfix  12    11                1        3         4      0          2       1      0.091
 2026-12-02-repair-hint     12    10                4        1         4      0          1       0      0.400
 <!-- /generated -->
 
 The pass counts are read from the two `runs-12/run-summary.json` files, whose rows are frozen; the class
 counts above are generated from the same logs, so the mechanism result cannot drift away from the arm it
-describes. That mechanism result is the `rescued` column: with the flag, repeats fall and rescues rise, on the
-same ten runs that needed a repair. The rate movement points the same way and is not significant at twelve
-runs, so it is stated with its p value rather than as an improvement. Passes that needed no repair at all are part of the
+describes. That mechanism result is the `rescued` column: with the flag, repeats fall and rescues rise, over two
+arms of the same size at the same settings. The rate movement points the same way and is not significant at
+twelve runs, so it is stated with its p value rather than as an improvement. Passes that needed no repair at all are part of the
 arm's floor, not its effect.
 
 The result is one fixture's, and not by choice. LFM3 does not fit the other three: `csv_field_count` is
@@ -1474,6 +1480,19 @@ never produced a repair to observe. `run_length_encode` passes nowhere at 8000 w
 smaller fixture exists, the hint's evidence is `checked_divide` only, which is a capacity limit rather than a
 measurement choice.
 
+
+### The second fixture did not replicate it, and the fixture is why
+
+`length_prefixed` gave the flag a second program that LFM3 can fit, and 24 runs per arm at the same settings:
+
+- **control** 6 passed, 5 capped, 9 build failures, 4 grading failures
+- **`--repair-hint`** 3 passed, 8 capped, 8 build failures, 5 grading failures
+
+Passes 6/24 against 3/24, Fisher 0.461; capped 5 against 8, 0.517. Neither arm differs from the other beyond
+noise, and the direction of the pass count is the opposite of the first fixture. Thirteen of the forty-eight
+runs stopped on the cap, so this arm is bound by capacity before it can say anything about the flag, and the
+honest reading is that `length_prefixed` does not test the hint. The hint's evidence remains the twelve
+`checked_divide` runs, and the mechanism result there stands on its own logs.
 
 ### The recovery gate works, and has never had a reply it could rescue
 
