@@ -899,6 +899,20 @@ class ArmIdentityTest(unittest.TestCase):
                 self.assertIn("forward " + name, message)
                 self.assertNotIn("Traceback", message, "the refusal must be a message, not a crash")
 
+    def test_arm_identity_uses_the_same_last_value_as_translator(self):
+        repeat_arm = self.load()
+        for first, last in ((["--max-tokens", "2500"], ["--max-tokens=5000"]),
+                            (["--max-tokens=2500"], ["--max-tokens", "5000"])):
+            with self.subTest(first=first, last=last):
+                forwarded = ["--model=old", "--model", "new",
+                             "--context-sha256", "a" * 64, "--context-sha256=" + "b" * 64,
+                             *first, *last]
+                identity = repeat_arm.arm_identity(Path("input.c"), Path("dev.json"), forwarded)
+                self.assertEqual(
+                    (identity["max_tokens"], identity["model"], identity["context_sha256"]),
+                    ("5000", "new", "b" * 64),
+                )
+
 
     def test_a_row_names_the_harness_revision_that_produced_it(self):
         """A row that does not say which revision of the runner made it cannot be reproduced.

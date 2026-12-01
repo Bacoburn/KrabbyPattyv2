@@ -128,6 +128,9 @@ own output only and orders the outcomes so a compile error in an early attempt c
 fact that a later attempt reached grading; an unrecognized failure is labelled `unknown` rather
 than dropped. The classifier's ordering and its counting of repairs and staged blocks are pinned
 by `RepeatArmTest`.
+For explicitly named `--model`, `--context-sha256`, and `--max-tokens`, the identity records the
+last occurrence, matching the translator when the same option is supplied more than once.
+Prefer supplying each identity option once, especially when reading archived summaries.
 
 Baseline, five runs with the shape-only repair instruction: `build_failed: 5`, every run
 `E0599` on `read_to_string` for `Stdin`, all three attempts, never reaching grading, never
@@ -136,14 +139,11 @@ hitting the token cap. The repair request already carried rustc's suggestion and
 ("apply the changes the compiler's diagnostics suggest, including any missing import").
 
 Five runs after that clause: `build_failed: 2`, `failed_other: 2`, `passed: 1`. The two
-`failed_other` runs died on attempt 1 with "the request allowed 2500 tokens", a failure mode the
-baseline never produced, so the clause redistributed outcomes rather than fixing the arm and one
-new ceiling appeared. Ten runs, five per instruction, cannot separate the clause's effect from
-the arm's spread; what is measured is that neither instruction makes the arm reliable and that a
-longer prompt can now spend the token budget. The obvious next measurement is to raise
-`--max-tokens` and re-run the same five, which has not been done.
+`failed_other` runs ended on attempt 1 at the 2500-token cap; today's classifier would call
+them `token_limit`. No terminal cap was observed in the five baseline runs. These ten runs do
+not establish that the clause caused the caps. The raised-cap follow-up is recorded below.
 
-### The cap was the constraint, and five runs is still five runs
+### Two runs hit the 2500-token cap; none hit it in the 5000-token batch
 
 Three arms at otherwise identical settings, five runs each, from
 `scripts/repeat_arm.py`:
@@ -154,12 +154,10 @@ Three arms at otherwise identical settings, five runs each, from
 | with the compiler-fix action clause | 2500 | `build_failed: 2`, `failed_other: 2`, `passed: 1` |
 | action clause, raised cap | 5000 | `build_failed: 2`, `passed: 3` |
 
-The mechanism is legible: the action clause made the reply longer, two runs spent the whole
-2500-token budget and died on the first attempt before compiling at all, and raising the cap to
-5000 (prompt plus reply sits far inside the 65536 context the model registers) removed that
-failure mode entirely. The remaining two failures are the trait-scope `E0599` this arm has had
-throughout. One run in the earlier arms had already given a hint that the cap mattered: the
-`--max-tokens 900` arms hit it while a direct probe of the same settings returned 545 tokens.
+Two runs in the 2500-token action-clause batch reached the cap before compiling. None of the
+five runs at 5000 ended at the cap; two still failed with the trait-scope error `E0599`. The
+observed cap exits show that the cap stopped those individual requests, not that the action
+clause caused longer replies or that 5000 eliminates this failure mode.
 
 The three runs that passed were graded offline on the held-out split as well as the dev split,
 and all three pass four of four cases on both, including the case whose reference rejects its
@@ -167,13 +165,10 @@ input silently. That is the first time this arm has produced more than one candi
 up outside the cases it was tuned against, and it says nothing yet about translation skill in
 general, which remains one seven-line program.
 
-What the numbers do not support: a claim that the cap improved the arm. Two-sided Fisher exact
-tests on the tallies give p = 0.17 for 3/5 against 0/5 and p = 0.52 for 3/5 against 1/5, so the
-direction is consistent and the significance is not there. At a 60% pass rate against the 0%
-baseline, eight runs per arm would decide it; at 60% against the 20% the clause arm suggests,
-sixteen would, and sixteen runs per arm is the next measurement; the guide will not call the
-change an improvement until it exists. Sixteen runs is about ninety minutes of model time per
-arm, so it needs a machine that is otherwise idle.
+Treat these as exploratory counts. A cap-only comparison would hold the instruction, notes,
+model, harness revision, and fixtures fixed while changing only the cap. Choose the target
+effect and run budget before collecting data; no fixed number of runs guarantees a conclusion.
+
 ### The trait-scope failure had a documentation source after all
 
 The last wakeup left the `E0599` trait-scope gap recorded as deliberately open, on the grounds
@@ -196,11 +191,10 @@ and an inline `<code>` element inside the second. The claim is verified by a whi
 match, and the sidecar says so. Had this been checked with `grep` alone it would have been recorded
 as absent, which is how the previous, wrong record came about.
 
-This changes what the next measured arm can attribute. With the rule in the pinned notes, a
-`build_failed: 2` outcome can no longer be explained by "the notes never mentioned it", so the
-remaining failures become about the model applying the rule rather than not having it. The notes
-digest changed, so every earlier arm record is a different experiment and the comparison against
-it would be invalid; run the arm again at the new digest before comparing.
+The new notes explicitly state the trait-import rule. A future failure at this digest cannot be
+explained by the rule's absence from the notes, but the pin does not tell us why the model failed
+to apply it. Do not pool runs across digests as replicates. A test of the notes themselves would
+change only the notes and measure both arms with the same harness and grading split.
 
 ### One run at the new digest compiled first try, which is not a measurement
 

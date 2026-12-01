@@ -74,13 +74,14 @@ def used_recovery(log: str) -> bool:
 
 
 def forwarded_flag(forwarded: list[str], name: str) -> str | None:
-    """Read one value out of the forwarded flags, the way translator.py will see them.
+    """Read the last value of an explicit option, as argparse's store action does.
 
     The runner forwards its arguments verbatim, so the arm's identity is in that list and the
     summary can record it rather than restating it: a row that does not say which program or
     which notes digest it ran cannot be compared with a row that does.
     """
-    for index, value in enumerate(forwarded):
+    for index in range(len(forwarded) - 1, -1, -1):
+        value = forwarded[index]
         if value == name and index + 1 < len(forwarded):
             return forwarded[index + 1]
         if value.startswith(name + "="):
