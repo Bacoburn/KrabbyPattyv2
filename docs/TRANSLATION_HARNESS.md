@@ -48,7 +48,7 @@ Use the fixture manifest, not exit codes alone, to split supported inputs from e
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 48ef3ae9b381e337cd464065656799f712b36175234c17b590f2537761b825f5
+    --context-sha256 b244dc8f5b5003b399ec283ddae8fa5b78534af955603e2a4cc6eb4c3f1cd2a2
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -707,6 +707,24 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `[finish_reason='length', completion_tokens=8000, 7000 characters of text]`, and
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
+
+### Two notes, twelve runs each, and no measurable difference
+
+The three-run numbers in the section above are a first success, not a rate. Raising the same arm to
+twelve runs put it at 1 of 12 passing both splits, and a second arm with one further measured note
+(that `is_some()` discards the `Option`'s value, so the value cannot be `unwrap`ped out of the
+`bool`) reached 2 of 12:
+
+| axis | first arm (12 runs) | second arm (12 runs) | Fisher exact, two-sided |
+| --- | --- | --- | --- |
+| dev pass | 2/12 (0.02-0.48) | 3/12 (0.05-0.57) | p = 1.000 |
+| both splits | 1/12 (0.00-0.38) | 2/12 (0.02-0.48) | p = 1.000 |
+| contract | 2/10 (0.03-0.56) | 4/11 (0.11-0.69) | p = 0.635 |
+
+Both arms move in the same direction and neither move is distinguishable from noise. `E0599` on a
+`bool` remains the most common first error after the note that names it, which is evidence about the
+model's capacity rather than about the note. Twelve runs is enough to stop calling a single pass a
+result, and not enough to rank two prompts.
 
 ### Refusal is data, not a panic
 

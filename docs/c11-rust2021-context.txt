@@ -56,3 +56,11 @@ that message on stdout and empty stderr. Take the message and the exit status fr
 write them on the branch that handles the error, and never substitute a diagnostic of your own.
 
 https://doc.rust-lang.org/1.100.0/std/result/enum.Result.html
+
+`Option` is not a boolean, and `is_some` throws the value away. Measured here with rustc 1.100.0:
+`let ok = 7i32.checked_div(2).is_some(); ok.unwrap();` is `error[E0599]: no method named 'unwrap'
+found for type 'bool'`. Testing with `is_some` and then calling `unwrap` on the result cannot work,
+and a function whose contract returns the quotient must return the value, not a flag. Match on the
+`Option` once and take the value out of `Some`, or use `?` in a function that returns `Option`.
+
+https://doc.rust-lang.org/1.100.0/std/option/enum.Option.html
