@@ -19,6 +19,19 @@ https://doc.rust-lang.org/1.100.0/book/ch10-02-traits.html
 
 Rust 1.100.0 standard library, std::io: use byte-oriented Read and Write when arbitrary input or exact output bytes are required. Only decode UTF-8 where the input contract calls for it. Keep stdout, stderr and exit status separate. A zero exit status alone does not establish that the output matches.
 https://doc.rust-lang.org/1.100.0/std/io/index.html
+Rust 1.100.0 standard library, std::primitive::u8: a C `char` or `unsigned char` holds exactly one byte, while
+a Rust `char` is a Unicode scalar value, so a C buffer of characters is bytes in the translation and not text.
+`Read::read_to_end` fills a `Vec<u8>`, and `Read::bytes` yields `io::Result<u8>`.
+A `char` can be cast to `u8` with `as`, and the cast takes the low eight bits, so
+`'é' as u8` is 233 while the same character is two bytes in UTF-8: a cast compiles and is silent about the
+truncation, so it is not a conversion to rely on.
+The compiler only stops you when the cast is absent, and then the diagnostic is `expected u8, found char`,
+which means a decoded character reached a byte slot: keep the slot a `u8` and change where the value came from
+rather than widening the slot to `char`.
+indexing a `&[u8]` yields `u8`, so a byte compared against a character written as `b'\n'` needs no conversion.
+If a program must compare characters rather than bytes, decode once with `str::chars()` and keep `char` for the
+whole comparison instead of mixing the two.
+https://doc.rust-lang.org/1.100.0/std/primitive.u8.html
 C11 arithmetic and input conversion, the two rules behind the failures this harness has produced.
 When integers are divided, the result of the / operator is the algebraic quotient with any fractional
 part discarded, and if the quotient a/b is not representable the behavior of both a/b and a%b is

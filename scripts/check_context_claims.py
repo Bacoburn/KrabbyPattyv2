@@ -66,6 +66,36 @@ CLAIMS = [
         "nonzero_exit": True,
     },
     {
+        "id": "char_cast_truncates_to_a_byte",
+        "anchor": "the cast takes the low eight bits",
+        "snippet": 'fn main() {\n    let c = \'é\';\n    println!("{} {}", c as u8, c.len_utf8());\n}\n',
+        "stdout": "233 2",
+        "exit_code": 0,
+    },
+    {
+        "id": "char_in_a_byte_slot_is_e0308",
+        "anchor": "the diagnostic is `expected u8, found char`",
+        "snippet": 'fn main() {\n    let c = \'a\';\n    let byte: u8 = c;\n    println!("{}", byte);\n}\n',
+        "compile_error": "E0308",
+    },
+    {
+        "id": "read_bytes_yields_u8",
+        "anchor": "`Read::bytes` yields `io::Result<u8>`",
+        "snippet": 'use std::io::Read;\n\nfn main() {\n    let mut total: u32 = 0;\n'
+                   '    for byte in std::io::stdin().bytes() {\n        total += u32::from(byte.unwrap());\n'
+                   '    }\n    println!("{}", total);\n}\n',
+        "stdin": "ab",
+        "stdout": "195",
+        "exit_code": 0,
+    },
+    {
+        "id": "byte_literal_is_a_u8",
+        "anchor": "a character written as `b'\\n'` needs no conversion",
+        "snippet": 'fn main() {\n    let newline: u8 = b\'\\n\';\n    println!("{}", newline);\n}\n',
+        "stdout": "10",
+        "exit_code": 0,
+    },
+    {
         "id": "wrapping_add_does_not_panic",
         "anchor": "wrapping methods such as wrapping_add",
         "snippet": 'fn main() {\n    let x: i32 = i32::MAX;\n    println!("{}", x.wrapping_add(1));\n}\n',
