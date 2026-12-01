@@ -74,7 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         print(f"nothing gradable under {', '.join(str(r) for r in roots)}", file=sys.stderr)
         return 2
-    arms = sorted((read_arm(Path(p)) for p in paths), key=lambda r: (r["model"], r["program"], r["cap"]))
+    arms = sorted((read_arm(Path(p)) for p in paths),
+                  key=lambda r: (r["model"], r["program"], r["cap"], r["arm_name"]))
     if args.json:
         print(json.dumps(arms, indent=2))
     else:
