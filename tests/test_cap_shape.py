@@ -52,8 +52,14 @@ class CapShapeTest(unittest.TestCase):
             self.assertIsNone(arm["median_chars"])
             self.assertIsNone(arm["reasoning_share"])
 
+    def test_the_arm_name_is_in_the_table_because_two_arms_can_share_a_condition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_summary(Path(tmp) / "arm-a", [capped(2048)])
+            table = cap_shape.format_table([cap_shape.read_arm(path)])
+            self.assertIn("arm-a", table.splitlines()[2])
+
     def test_the_table_prints_a_dash_rather_than_a_zero_for_no_evidence(self):
-        row = {"model": "m", "program": "p.c", "cap": "8000", "runs": 1, "capped": 0,
+        row = {"model": "m", "program": "p.c", "cap": "8000", "arm_name": "a", "runs": 1, "capped": 0,
                "median_chars": None, "median_tokens": None, "reasoning_share": None, "tool_calls": 0}
         line = cap_shape.format_table([row]).splitlines()[2]
         self.assertIn("-", line)

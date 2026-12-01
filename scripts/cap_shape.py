@@ -33,6 +33,7 @@ def read_arm(path: Path) -> dict:
     identity = data.get("identity") or {}
     return {
         "arm": str(Path(path).parent),
+        "arm_name": Path(path).parent.name,
         "model": identity.get("model") or "unknown",
         "program": identity.get("program") or "unknown",
         "cap": str(identity.get("max_tokens") or "unknown"),
@@ -47,14 +48,15 @@ def read_arm(path: Path) -> dict:
 
 
 def format_table(arms: list[dict]) -> str:
-    header = (f"{'model':28s} {'program':20s} {'cap':>6s} {'runs':>4s} {'capped':>6s} "
+    header = (f"{'model':28s} {'program':18s} {'cap':>6s} {'arm':22s} {'runs':>4s} {'capped':>6s} "
               f"{'median KB':>9s} {'median tok':>10s} {'reasoning':>9s} {'tool calls':>10s}")
     lines = [header, "-" * len(header)]
     for row in arms:
         kb = f"{row['median_chars'] / 1024:.1f}" if row["median_chars"] is not None else "-"
         share = f"{row['reasoning_share']:.3f}" if row["reasoning_share"] is not None else "-"
         lines.append(
-            f"{row['model'][:28]:28s} {row['program'][:20]:20s} {row['cap']:>6s} {row['runs']:>4d} "
+            f"{row['model'][:28]:28s} {row['program'][:18]:18s} {row['cap']:>6s} "
+            f"{row.get('arm_name', '-')[:22]:22s} {row['runs']:>4d} "
             f"{row['capped']:>6d} {kb:>9s} {str(row['median_tokens'] or '-'):>10s} {share:>9s} "
             f"{row['tool_calls']:>10d}"
         )
