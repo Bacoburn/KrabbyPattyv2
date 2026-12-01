@@ -2,8 +2,8 @@
  "schema_version": 1,
  "notes": {
   "path": "c11-rust2021-context.txt",
-  "sha256": "b244dc8f5b5003b399ec283ddae8fa5b78534af955603e2a4cc6eb4c3f1cd2a2",
-  "bytes": 7094
+  "sha256": "5a9436decd48fb0d641bdc042c3fcd42e86ff457683c86d799c39d36e92de307",
+  "bytes": 8220
  },
  "toolchain": {
   "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",
@@ -11,7 +11,7 @@
   "note": "The pinned rustdoc URLs use the same version as the local toolchain; re-pin both together."
  },
  "retrieved_at": "2026-12-01T04:57:40Z",
- "claims_checked_at": "2026-12-01T04:57:40Z",
+ "claims_checked_at": "2026-12-01T19:04:22Z",
  "sources": [
   {
    "url": "https://doc.rust-lang.org/1.100.0/reference/expressions/operator-expr.html",

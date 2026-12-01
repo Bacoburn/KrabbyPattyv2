@@ -153,7 +153,7 @@ result on it general.
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 b244dc8f5b5003b399ec283ddae8fa5b78534af955603e2a4cc6eb4c3f1cd2a2
+    --context-sha256 5a9436decd48fb0d641bdc042c3fcd42e86ff457683c86d799c39d36e92de307
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -1575,7 +1575,7 @@ the request while the log keeps it.
 
 ### Every Rust claim in the context document is compiled or run
 
-The context document is 66 lines of prompt text, and a wrong line in it is worse than a missing one because
+The context document is 76 lines of prompt text, and a wrong line in it is worse than a missing one because
 the model will follow it. `scripts/check_context_claims.py` therefore pairs each claim with a verbatim
 anchor from the document and a snippet that settles it with the local `rustc`. The anchor is required, so a
 claim cannot outlive the sentence it defends.
@@ -1589,8 +1589,12 @@ claim cannot outlive the sentence it defends.
 | `fn main() -> Result<(), Box<dyn std::error::Error>>` accepts `?` | prints `7` |
 | integer operators panic on overflow in debug mode | exits non-zero with `attempt to add with overflow` |
 | `wrapping_add` does not panic | prints `-2147483648` |
+| `char as u8` truncates to the low eight bits | prints `233 2` for `'é'` |
+| a `char` in a `u8` slot is `E0308` | the compiler prints `E0308` |
+| `Read::bytes` yields `io::Result<u8>` | sums stdin `ab` to `195` |
+| `b'\n'` is a `u8` literal needing no conversion | prints `10` |
 
-All seven hold against `rustc 1.100.0` on this machine, and the checker now runs inside
+All eleven hold against `rustc 1.100.0` on this machine, and the checker now runs inside
 `scripts/check_and_verify.sh`, so a claim that stops being true turns the canonical verification red rather
 than being noticed later.
 
