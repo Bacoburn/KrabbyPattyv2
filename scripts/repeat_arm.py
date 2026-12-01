@@ -44,6 +44,8 @@ def classify_run(log: str, exit_code: int, output_exists: bool) -> str:
     """
     if exit_code == 0 and output_exists:
         return "passed"
+    if "error: output already exists" in log:
+        return "refused_stale_output"
     if "Translation failed: case" in log:
         return "reached_grading_failed"
     if "Rust compilation failed" in log or "error[E" in log:
@@ -81,8 +83,22 @@ def forwarded_flag(forwarded: list[str], name: str) -> str | None:
     return None
 
 
+def harness_revision() -> str | None:
+    """The revision of this runner, so a row can name the harness that produced it.
+
+    A row records the program, the cap and the notes digest; without the revision it cannot be
+    reproduced, because the runner's own contract is what its rows mean.
+    """
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT),
+                              capture_output=True, text=True)
+    if revision.returncode != 0:
+        return None
+    return revision.stdout.strip() or None
+
+
 def arm_identity(input_c: Path, cases: Path, forwarded: list[str]) -> dict:
     return {
+        "harness_revision": harness_revision(),
         "program": Path(input_c).name,
         "cases": Path(cases).name,
         "max_tokens": forwarded_flag(forwarded, "--max-tokens"),
@@ -111,7 +127,12 @@ def main(argv: list[str] | None = None) -> int:
     if not forwarded:
         parser.error("no arm arguments given after --")
     identity = arm_identity(args.input_c, args.cases, forwarded)
-    undescribed = [name for name, value in identity.items() if value is None]
+    if identity["harness_revision"] is None:
+        parser.error("the runner must be able to name the harness revision that produced each "
+                     "row, and `git rev-parse HEAD` did not answer in " + str(ROOT)
+                     + "; run the arm from a checkout")
+    undescribed = [name for name, value in identity.items()
+                   if value is None and name != "harness_revision"]
     if undescribed:
         parser.error(
             "the runner must be able to describe every run in one line; forward "
@@ -120,6 +141,16 @@ def main(argv: list[str] | None = None) -> int:
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    earlier = sorted(p.name for p in output_dir.iterdir()
+                     if p.is_file() and (p.name.startswith(f"{args.log_prefix}-")
+                                         or p.name.startswith("candidate-")))
+    if earlier:
+        parser.error(
+            "the output directory " + str(output_dir) + " already holds an earlier run ("
+            + ", ".join(earlier[:5]) + (", ..." if len(earlier) > 5 else "") + "), and the "
+            "translator refuses to overwrite an existing output, so every run in this arm would "
+            "stop before reaching the model while the tally would read as translation evidence; "
+            "use a fresh directory")
     rows = []
     for number in range(1, args.runs + 1):
         candidate = output_dir / f"candidate-{number}.rs"

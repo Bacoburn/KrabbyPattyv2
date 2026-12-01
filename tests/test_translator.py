@@ -858,6 +858,7 @@ class ArmIdentityTest(unittest.TestCase):
             Path("examples/C_source_files/checked_divide/checked_divide.c"),
             Path("tests/fixtures/checked_divide/dev.json"), forwarded)
         self.assertEqual(identity, {
+            "harness_revision": repeat_arm.harness_revision(),
             "program": "checked_divide.c", "cases": "dev.json",
             "max_tokens": "5000", "model": "stub", "context_sha256": "e5c4a667",
         })
@@ -889,6 +890,84 @@ class ArmIdentityTest(unittest.TestCase):
                 message = errors.getvalue()
                 self.assertIn("forward " + name, message)
                 self.assertNotIn("Traceback", message, "the refusal must be a message, not a crash")
+
+
+    def test_a_row_names_the_harness_revision_that_produced_it(self):
+        """A row that does not say which revision of the runner made it cannot be reproduced.
+
+        Wakeup 28 tried to run a sixteen-run arm, and the launcher inherited a directory that
+        already held an earlier run's output, so every run stopped before translating. The rows
+        all said `unknown`, and nothing in them would have said which harness had been run.
+        """
+        import subprocess
+        repeat_arm = self.load()
+        forwarded = ["--endpoint", "http://127.0.0.1:8080/v1", "--model", "stub",
+                     "--context-sha256", "e5c4a667", "--max-tokens", "5000"]
+        identity = repeat_arm.arm_identity(
+            Path("examples/C_source_files/checked_divide/checked_divide.c"),
+            Path("tests/fixtures/checked_divide/dev.json"), forwarded)
+        self.assertEqual(identity["harness_revision"], repeat_arm.harness_revision())
+        self.assertRegex(identity["harness_revision"], r"^[0-9a-f]{7,40}$")
+        self.assertNotEqual(identity["harness_revision"], "unknown")
+
+        repeat_arm.harness_revision = lambda: None
+        argv = (["--runs", "1", "--input-c", "input.c", "--cases", "dev.json",
+                 "--output-dir", "/dev/null/nonexistent", "--"]
+                + forwarded + ["--endpoint", "http://127.0.0.1:1/v1"])
+        from io import StringIO
+        from contextlib import redirect_stderr
+        errors = StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+            repeat_arm.main(argv)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("harness revision", errors.getvalue())
+        self.assertNotIn("Traceback", errors.getvalue(),
+                         "the refusal must be a message, not a crash")
+
+    def test_a_refused_overwrite_is_not_counted_as_a_translation_outcome(self):
+        """A run that never reaches the model is a launcher failure, not evidence about the model.
+
+        The translator refuses to overwrite an existing output, so a stale directory produced
+        exit 2 with no translation attempt in the log at all. Counting that as `unknown` put a
+        harness error into a tally read as translation evidence.
+        """
+        repeat_arm = self.load()
+        log = ("usage: translator.py [-h] source --cases CASES (--output OUTPUT | ...) "
+               "translator.py: error: output already exists: /tmp/candidate-1.rs\n")
+        self.assertEqual(
+            repeat_arm.classify_run(log, 2, True), "refused_stale_output")
+        self.assertNotEqual(repeat_arm.classify_run(log, 2, False), "unknown")
+
+    def test_the_runner_refuses_an_output_directory_that_already_holds_a_run(self):
+        """The whole point of a repeat arm: one directory, one experiment.
+
+        The refusal has to happen before the first run, because seven rows of a sixteen-run arm
+        were burned finding out, and a stale row and a live row in one summary cannot be told
+        apart from the summary itself.
+        """
+        import tempfile
+        from pathlib import Path as PathClass
+        from io import StringIO
+        from contextlib import redirect_stderr
+        repeat_arm = self.load()
+        with tempfile.TemporaryDirectory() as directory:
+            stale = PathClass(directory) / "candidate-3.rs"
+            stale.write_text("// left by an earlier run\n")
+            argv = (["--runs", "3", "--input-c", "input.c", "--cases", "dev.json",
+                     "--output-dir", directory, "--"]
+                    + ["--endpoint", "http://127.0.0.1:8080/v1", "--model", "stub",
+                       "--context-sha256", "e5c4a667", "--max-tokens", "5000"])
+            errors = StringIO()
+            with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+                repeat_arm.main(argv)
+            self.assertEqual(caught.exception.code, 2)
+            message = errors.getvalue()
+            self.assertIn("candidate-3.rs", message)
+            self.assertIn("fresh", message)
+            self.assertFalse((PathClass(directory) / "run-1.txt").exists(),
+                             "the refusal must happen before the first run is launched")
+            self.assertNotIn("Traceback", message,
+                             "the refusal must be a message, not a crash")
 
 
 class PinsSidecarTest(unittest.TestCase):
