@@ -89,6 +89,25 @@ class TranslatorTest(unittest.TestCase):
         # One request only: the second reply was never requested, so no repair was spent.
         self.assertEqual(len(requests), 1)
 
+    def test_a_truncated_reply_keeps_its_closed_block_only_when_the_flag_is_given(self):
+        # The reply ran out of budget after closing its code block, then kept talking until the cap. Without
+        # the flag that is a failed run, which is what every arm recorded before the flag existed; with it,
+        # the closed block is the candidate and the log says where it came from.
+        fenced = ("```rust\n" + SUBTRACTION_RUST.rstrip() + "\n```\n\nNow let me check the overflow case "
+                  "again, because the C program prints the sum as unsigned\n")
+        options = ("--fuzz-count", "25", "--seed", "42",
+                   "--int-range", "-2147483648", "2147483647", "--int-range", "-100", "100")
+        process, requests, output = self.invoke([(fenced, "length")], "--recover-fenced-truncation", *options)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(output, SUBTRACTION_RUST.rstrip() + "\n")
+        self.assertIn("Recovered a closed fenced block", process.stderr)
+        self.assertEqual(len(requests), 1)
+
+        process, _, _ = self.invoke([(fenced, "length")], *options)
+        self.assertEqual(process.returncode, 1)
+        self.assertIn("reached the token limit", process.stderr)
+        self.assertNotIn("Recovered a closed fenced block", process.stderr)
+
     def test_no_recovery_when_no_block_builds_and_the_repair_still_runs(self):
         broken = "use std::io::Write;\nfn main() { let mut i = String::new(); io::stdin().read_to_string(&mut i); }\n"
         reply = f"Neither of these compiles.\n\n```rust\n{broken}```\n\n```rust\n{broken}```\n"
@@ -174,7 +193,9 @@ class TranslatorTest(unittest.TestCase):
                 payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 requests.append((self.path, payload))
                 source = next(candidates, "")
-                data = json.dumps({"choices": [{"message": {"content": source}}]}).encode()
+                content, finish_reason = source if isinstance(source, tuple) else (source, "stop")
+                choice = {"message": {"content": content}, "finish_reason": finish_reason}
+                data = json.dumps({"choices": [choice]}).encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -1000,6 +1021,14 @@ class RepeatArmTest(unittest.TestCase):
 
     def test_an_unrecognized_failure_is_labelled_not_dropped(self):
         self.assertEqual(self.arm.classify_run("model returned no answer text\n", 1, False), "unknown")
+
+    def test_a_salvaged_run_is_marked_in_its_own_row(self):
+        # A run whose candidate came from a cut-off reply must be countable, or a reader comparing arms
+        # cannot tell a file the model finished from one it was still talking about.
+        marker = ("Recovered a closed fenced block from a reply that hit the token limit; the block is "
+                  "complete and was graded as the candidate.")
+        self.assertTrue(self.arm.salvaged_from_truncation(marker))
+        self.assertFalse(self.arm.salvaged_from_truncation("Passed 4 explicit cases.\n"))
 
     def test_the_runner_needs_at_least_one_run(self):
         with self.assertRaises(SystemExit):

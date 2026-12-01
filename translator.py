@@ -350,6 +350,13 @@ def request_translation(args, messages, *, model=None, reasoning_effort=None, ma
     )
     languages = ("rust", "rs") if require_rust_fence or truncation is not None else ("", "rust", "rs")
     if len(blocks) == 1 and blocks[0][1].strip().lower() in languages and blocks[0][2].strip():
+        if truncation is not None:
+            # The reply ran out of budget after closing its one code block, so the file is complete even
+            # though the message is not. Say so in the log: this run is not the same evidence as a reply
+            # that stopped on its own, and the arm records which runs were like this.
+            print("Recovered a closed fenced block from a reply that hit the token limit; "
+                  "the block is complete and was graded as the candidate.",
+                  file=sys.stderr)
         return blocks[0][2].rstrip() + "\n"
     if truncation is not None:
         raise truncation
@@ -670,7 +677,8 @@ def translate(args):
             for attempt in range(1, args.attempts + 1):
                 rust = request_translation(args, messages, max_tokens=args.max_tokens,
                                            temperature=args.temperature,
-                                           reasoning_effort=args.reasoning_effort)
+                                           reasoning_effort=args.reasoning_effort,
+                                           recover_fenced_truncation=args.recover_fenced_truncation)
                 candidate.write_text(rust)
                 try:
                     check_explicit(args, candidate, rust_binary, baselines, cwd)
@@ -809,6 +817,10 @@ def main():
                         help="sampling temperature in (0, 2]; unset sends no temperature and keeps the server default")
     parser.add_argument("--reasoning-effort", default=None, metavar="LEVEL",
                         help="reasoning effort level to request, e.g. low or none; unset sends none")
+    parser.add_argument("--recover-fenced-truncation", action="store_true",
+                        help="when a reply hits the token limit after closing one fenced code block, "
+                             "use that block as the candidate instead of failing the run; off by "
+                             "default so an arm recorded without it keeps its meaning")
     parser.add_argument("--system-prompt-file", type=Path,
                         help="replace the built-in system instruction with this file's text")
     parser.add_argument("--context-file", type=Path,

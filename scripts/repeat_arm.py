@@ -61,6 +61,17 @@ def classify_run(log: str, exit_code: int, output_exists: bool) -> str:
     return "unknown"
 
 
+def salvaged_from_truncation(log: str) -> bool:
+    """True when the run's candidate came from a reply that hit the token limit after closing its block.
+
+    Such a run is real evidence, but it is not the same evidence as a reply that stopped on its own: the
+    message was cut off, so the file is graded without the model having finished speaking. The arm counts
+    these separately so a reader can subtract them instead of discovering them in a log.
+    """
+
+    return "Recovered a closed fenced block from a reply that hit the token limit" in log
+
+
 def first_error_code(log: str) -> str | None:
     match = re.search(r"error\[(E\d+)\]", log)
     return match.group(1) if match else None
@@ -250,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
                 "build_detail": build_detail(log),
                 "repairs": count_repairs(log),
                 "used_recovery": used_recovery(log),
+                "salvaged_from_truncation": salvaged_from_truncation(log),
                 "log": str(log_path),
                 "candidate": str(candidate) if candidate.exists() else None,
                 **identity,
@@ -265,13 +277,16 @@ def main(argv: list[str] | None = None) -> int:
     tally: dict[str, int] = {}
     for row in rows:
         tally[row["outcome"]] = tally.get(row["outcome"], 0) + 1
-    summary = {"runs": args.runs, "tally": tally, "rows": rows,
+    salvaged = sum(1 for row in rows if row["salvaged_from_truncation"])
+    summary = {"runs": args.runs, "tally": tally, "salvaged_from_truncation": salvaged, "rows": rows,
                "identity": identity, "arm_args": forwarded}
     summary_path = output_dir / f"{args.log_prefix}-summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print("\n" + f"summary: {summary_path}")
     for outcome, count in sorted(tally.items()):
         print(f"  {outcome}: {count}")
+    if salvaged:
+        print(f"  salvaged from a truncated reply: {salvaged}")
     if rows and rows[-1]["candidate"]:
         print(f"  last candidate: {rows[-1]['candidate']}")
     return 0
