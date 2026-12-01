@@ -1425,8 +1425,15 @@ One twelve-run arm at `b3ceaec`, otherwise identical to the post-fix arm:
 - **rescues** 4 of the 10 runs that needed a repair, against 15 of the 79 that existed before this arm, 0.13
 - **`repeated`** 1 of those 10, against 33 of those 79
 
-The baseline there is the pool *without* this arm. The generated table below now pools 89 repair-needing runs
-because this arm is in it, and quoting the arm against a pool that contains the arm would be circular.
+The baseline there is the pool *without* this arm, and it is reproduced rather than eyeballed:
+
+```
+python3 -B scripts/repair_trajectory.py --exclude 2026-12-02-repair-hint
+```
+
+The generated table below now pools 89 repair-needing runs because this arm is in it, and quoting the arm
+against a pool that contains the arm would be circular. `--exclude` refuses a substring that matches no arm,
+because a baseline that silently equals the pool is the same mistake in the other direction.
 
 Only the last line is a mechanism result rather than a rate: the class the arm was built to attack nearly
 disappeared, while the pass-rate movement is consistent with an effect the size of twelve runs cannot

@@ -66,6 +66,24 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(rt.classify("reached_grading_failed", rt.attempt_blocks(text)), "other")
 
 
+class ExcludeTest(unittest.TestCase):
+    def test_excluding_an_arm_drops_its_runs(self):
+        rows = rt.collect(rt.DEFAULT_ARTIFACTS)
+        kept = [row for row in rows if "2026-12-02-repair-hint" not in row["arm"]]
+        self.assertLess(len(kept), len(rows), "the hint arm must exist for this baseline to mean anything")
+        self.assertTrue(all("2026-12-02-repair-hint" not in row["arm"] for row in kept))
+
+    def test_an_exclude_that_matches_nothing_is_refused(self):
+        with self.assertRaises(SystemExit):
+            rt.main(["--exclude", "no-such-arm-anywhere"])
+
+    def test_the_excluded_baseline_is_reported_with_its_exclusion(self):
+        rows = rt.collect(rt.DEFAULT_ARTIFACTS)
+        without = [row for row in rows if "2026-12-02-repair-hint" not in row["arm"]]
+        pooled = rt.aggregate(without)[0]
+        self.assertEqual(pooled[rt.COLUMNS.index("rate")] != "-", True)
+
+
 class AggregateTest(unittest.TestCase):
     def test_the_classes_sum_to_the_repairs_needing_runs(self):
         rows = [

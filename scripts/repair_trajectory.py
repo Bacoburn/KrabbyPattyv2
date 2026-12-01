@@ -134,18 +134,29 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("roots", nargs="*", default=[], help=f"artifact globs (default {DEFAULT_ARTIFACTS})")
     parser.add_argument("--json", action="store_true", help="print the runs and the table as JSON")
+    parser.add_argument("--exclude", action="append", default=[], metavar="SUBSTRING",
+                        help="drop runs whose arm path contains SUBSTRING (repeatable); use it to state a "
+                             "baseline that does not contain the arm being judged")
     arguments = parser.parse_args(argv)
 
     patterns = arguments.roots or [DEFAULT_ARTIFACTS]
     rows = []
     for pattern in patterns:
         rows.extend(collect(pattern))
+    for needle in arguments.exclude:
+        kept = [row for row in rows if needle not in row["arm"]]
+        if len(kept) == len(rows):
+            raise SystemExit(f"--exclude {needle!r} matched no arm; a baseline that silently equals the pool "
+                             "would make the comparison circular in the other direction")
+        rows = kept
     if not rows:
         raise SystemExit("nothing found under the given roots")
     table = aggregate(rows)
     if arguments.json:
-        print(json.dumps({"table": table, "runs": rows}, indent=1))
+        print(json.dumps({"table": table, "runs": rows, "exclude": arguments.exclude}, indent=1))
     else:
+        if arguments.exclude:
+            print("excluding arms matching: " + ", ".join(arguments.exclude))
         print(format_table(table))
     return 0
 
