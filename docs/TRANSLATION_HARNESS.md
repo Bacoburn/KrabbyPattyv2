@@ -708,6 +708,34 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### The sentence about tools is what the envelope obeyed
+
+Fourth prompt arm on `csv_field_count`, six runs, cap 8000: `docs/no-tools-prompt.txt` (sha256
+`f1d11b7e…`) says there are no tools, nothing is executed, do not emit `tool_call` / `function` /
+`parameter` tags, and the whole answer is one fenced block. It carries no clause about comments.
+
+| arm | tally | median chars | envelopes | fences | comment share |
+| --- | --- | --- | --- | --- | --- |
+| built-in | 6 caps | 29,339 | 0/6 | 6/6 | 27–99% |
+| stop contract | 6 caps | 28,381 | 0/6 | 6/6 | 40–99% |
+| no comments | 6 caps | 28,393 | 6/6 | 0/6 | 25–98% |
+| no tools | 5 caps, 1 build failure | 28,256 | 0/6 | 5/6 | 4–90% |
+
+The envelope follows the sentence that names it: six of six without the sentence, zero of six with it.
+Comment share also fell, so the arm moved two things at once and only the envelope is cleanly
+attributable. The rate did not move: 5 caps against 6 is Fisher p = 1.000, and the one run that produced
+a candidate never compiled.
+
+That run is the new information. Its first attempt emitted a match arm whose body was literally
+`{ ... }`; `rustc` answered `unexpected token: ...` and `E0586 inclusive range with no end`, and the
+repair attempt reproduced the same `{ ... }` while adding a second `csv_step` (`E0428`). A model that
+elides the part it has not worked out is failing differently from a model that deliberates in comments,
+and the two should be counted apart the moment they appear rather than pooled as "did not build".
+
+Thirty runs of this fixture have now produced zero passes across five prompts. That is a statement about
+this model, not about the fixture: the hand-written reference passes both splits, and only a second
+model can separate a hard task from an incapable one.
+
 ### A clause about comments produced a tool call instead
 
 Third prompt arm on `csv_field_count`, six runs, cap 8000: `docs/no-comment-prompt.txt` (sha256
