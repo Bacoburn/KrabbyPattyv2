@@ -787,6 +787,25 @@ class TranslatorTest(unittest.TestCase):
         self.assertNotIn("print nothing", system)
         self.assertNotIn("exit 1", system)
 
+    def test_the_token_limit_message_says_what_the_budget_was_spent_on(self):
+        """A cap that is hit says nothing useful unless it says what consumed it.
+
+        The earlier arms learned this the hard way: every capped run was the model calling a tool
+        with empty content, and the log line recorded only "reached the token limit", which reads as
+        verbosity and points at the wrong fix.
+        """
+
+        import translator as translator_module
+
+        detail = translator_module.token_limit_detail(
+            {"finish_reason": "length"},
+            "reasoning...\n```rust\npub fn checked_div_rem",
+            {"completion_tokens": 8000})
+        self.assertIn("completion_tokens=8000", detail)
+        self.assertIn("characters of text", detail)
+        self.assertIn("fenced block was started", detail)
+        self.assertIn("finish_reason='length'", detail)
+
     def test_the_system_prompt_forbids_tool_calls(self):
         """A model that answers with a tool call returns no source at all.
 
@@ -833,6 +852,15 @@ class RepeatArmTest(unittest.TestCase):
         )
         cls.arm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.arm)
+
+    def test_a_capped_run_records_what_consumed_the_budget(self):
+        log = ("Translation failed: model reached the token limit before finishing; the request "
+               "allowed 8000 tokens; raise the cap or reduce reasoning effort "
+               "[finish_reason='length', completion_tokens=8000, 7000 characters of text]\n")
+        self.assertEqual(self.arm.classify_run(log, 1, False), "token_limit")
+        self.assertEqual(self.arm.limit_detail(log),
+                         {"finish_reason": "length", "completion_tokens": 8000, "text_chars": 7000})
+        self.assertIsNone(self.arm.limit_detail("something else failed\n"))
 
     def test_a_clean_run_is_passed(self):
         self.assertEqual(

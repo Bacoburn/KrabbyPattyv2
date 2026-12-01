@@ -197,6 +197,7 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
             body = json.load(response)
         choice = body["choices"][0]
         message = choice["message"]
+        usage = body.get("usage")
     except HTTPError as error:
         detail = endpoint_error_detail(error, token)
         message = f"model endpoint returned HTTP {error.code}"
@@ -214,7 +215,8 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
                   if max_tokens is None else
                   f"the request allowed {max_tokens} tokens; raise the cap or reduce reasoning effort")
         raise ModelTokenLimitError(
-            f"model reached the token limit before finishing; {advice}",
+            f"model reached the token limit before finishing; {advice} "
+            f"[{token_limit_detail(choice, content, usage)}]",
             content.strip() if isinstance(content, str) else "",
         )
     if not isinstance(content, str) or not content.strip():
@@ -276,6 +278,28 @@ def recover_from_blocks(args, reply, rust_binary, baselines, cwd):
             continue
         buildable.append(code)
     return buildable[0] if len(buildable) == 1 else None
+
+
+def token_limit_detail(choice: dict, content, usage) -> str:
+    """What the budget was actually spent on, so a capped run does not need to be repeated to know.
+
+    "Reached the token limit" reads as verbosity and points at the wrong fix: every capped run
+    measured in this harness was the model answering with a tool call and no text, which a smaller
+    cap cannot fix and a larger one only delays. The reason, the token count and the shape of the
+    partial text are recorded here so the next arm can tell the two apart from its own log.
+    """
+
+    parts = [f"finish_reason={choice.get('finish_reason')!r}"]
+    tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+    if isinstance(tokens, int):
+        parts.append(f"completion_tokens={tokens}")
+    text = content.strip() if isinstance(content, str) else ""
+    parts.append(f"{len(text)} characters of text")
+    if "```" in text:
+        parts.append("a fenced block was started")
+    elif not text:
+        parts.append("no text at all")
+    return ", ".join(parts)
 
 
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,

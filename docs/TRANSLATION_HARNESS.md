@@ -699,6 +699,15 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
+### A capped run says what consumed the cap
+
+`token_limit` on its own points at the wrong fix. Every capped run measured in this harness so far was
+the model answering with a tool call and no text, which a larger cap only delays, and the arm that did
+raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
+`[finish_reason='length', completion_tokens=8000, 7000 characters of text]`, and
+`repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
+budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
+
 ### Refusal is data, not a panic
 
 The contract-satisfying candidates from the previous arm satisfied the contract and failed every

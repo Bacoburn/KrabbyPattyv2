@@ -66,6 +66,27 @@ def first_error_code(log: str) -> str | None:
     return match.group(1) if match else None
 
 
+def limit_detail(log: str) -> dict | None:
+    """Read back the cap line's own evidence: why the reply stopped and what it was writing.
+
+    A capped run that lost its tokens to a tool call and a capped run that lost them to long text
+    need opposite fixes, and the classifier alone cannot tell them apart.
+    """
+
+    match = re.search(
+        r"\[finish_reason=(?P<reason>'[^']*'|None), "
+        r"(?:completion_tokens=(?P<tokens>\d+), )?"
+        r"(?P<chars>\d+) characters of text", log)
+    if not match:
+        return None
+    reason = match.group("reason")
+    return {
+        "finish_reason": None if reason == "None" else reason.strip("'"),
+        "completion_tokens": int(match.group("tokens")) if match.group("tokens") else None,
+        "text_chars": int(match.group("chars")),
+    }
+
+
 def count_repairs(log: str) -> int:
     return len(re.findall(r"Attempt (\d+) failed\. Requesting a repair\.", log))
 
@@ -194,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
                 "exit_code": process.returncode,
                 "outcome": classify_run(log, process.returncode, candidate.exists()),
                 "first_error_code": first_error_code(log),
+                "limit_detail": limit_detail(log),
                 "repairs": count_repairs(log),
                 "used_recovery": used_recovery(log),
                 "log": str(log_path),
