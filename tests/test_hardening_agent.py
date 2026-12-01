@@ -213,19 +213,20 @@ class HardeningAgentTest(unittest.TestCase):
         selected = batch.call_args.args[0]
         self.assertEqual({example.name for example in selected}, names - {"atomic_work_index", "range_window"})
 
-    def test_memory_corpus_selects_examples_and_uses_its_own_output_dir(self):
-        corpus = check.ROOT.parent / "mem_ownership_lifetimes"
-        argv = ["agent", "--corpus", corpus.name]
-        with patch("sys.argv", argv), patch.object(agent, "run_batch", return_value=0) as batch:
-            self.assertEqual(agent.main(), 0)
-        selected, args = batch.call_args.args
-        self.assertEqual(len(selected), 20)
-        self.assertEqual(args.output_dir, corpus / "generated-kani")
-        for example in selected:
-            with self.subTest(example=example.name):
-                self.assertEqual(example.parent, corpus)
-                self.assertTrue((example / "contract.md").is_file())
-                self.assertIsNotNone(check.proof_path(example))
+    def test_named_corpora_select_examples_and_use_their_own_output_dirs(self):
+        for name in ("mem_ownership_lifetimes", "buf_ptr_str"):
+            with self.subTest(corpus=name):
+                corpus = check.ROOT.parent / name
+                argv = ["agent", "--corpus", name]
+                with patch("sys.argv", argv), patch.object(agent, "run_batch", return_value=0) as batch:
+                    self.assertEqual(agent.main(), 0)
+                selected, args = batch.call_args.args
+                self.assertEqual(len(selected), 20)
+                self.assertEqual(args.output_dir, corpus / "generated-kani")
+                for example in selected:
+                    self.assertEqual(example.parent, corpus)
+                    self.assertTrue((example / "contract.md").is_file())
+                    self.assertIsNotNone(check.proof_path(example))
 
     def test_memory_corpus_rechecks_named_translation(self):
         corpus = check.ROOT.parent / "mem_ownership_lifetimes"

@@ -17,6 +17,10 @@ contains 20 C examples of use-after-free, double-free, dangling stack pointers,
 and uninitialized reads. Run `./translate.sh --corpus mem_ownership_lifetimes`
 to translate and check all 20.
 
+The [buffers, pointers, and strings corpus](examples/buf_ptr_str/README.md)
+covers four more classes of C bugs with 20 examples. Run
+`./translate.sh --corpus buf_ptr_str` to translate and check the batch.
+
 ## Translate multithreaded examples
 
 The [pthreads corpus](examples/multi_thread/README.md) includes 15 examples
