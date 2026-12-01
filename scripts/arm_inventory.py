@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import sys
 from collections import defaultdict
@@ -25,9 +26,21 @@ STOPPED_EARLY = ("token_limit", "build_failed", "failed_other", "refused_stale_o
 
 
 def summary_paths(roots):
-    """Every run-summary.json under the given roots, in a stable order."""
+    """Every run-summary.json under the given roots, in a stable order.
+
+    A root may be a directory, a summary file, or a shell pattern. The pattern case is expanded here
+    because a caller that passes the argument quoted, or through a pipe, hands over the asterisk itself.
+    """
     paths = []
     for root in roots:
+        text = str(root)
+        if any(character in text for character in "*?["):
+            expanded = [Path(path) for path in sorted(glob.glob(text, recursive=True))]
+            paths.extend(path for path in expanded if path.is_file() and path.name == "run-summary.json")
+            for path in expanded:
+                if path.is_dir():
+                    paths.extend(sorted(path.glob("**/run-summary.json")))
+            continue
         root = Path(root)
         if root.is_file() and root.name == "run-summary.json":
             paths.append(root)
@@ -114,13 +127,17 @@ def fisher(a, b, c, d):
 
 
 def compare(first, second):
-    """Fisher between two pooled groups, as (passes, runs) for each."""
-    a, b = first["passed"], first["runs"] - first["passed"]
-    c, d = second["passed"], second["runs"] - second["passed"]
+    """Fisher between two arms, read from each arm's own tally."""
+
+    def split(arm):
+        passed = int((arm.get("tally") or {}).get("passed", 0))
+        return passed, int(arm["runs"]) - passed
+
+    (a, b), (c, d) = split(first), split(second)
     odds, p = fisher(a, b, c, d)
     return {
-        "first": (a, first["runs"]),
-        "second": (c, second["runs"]),
+        "first": (a, a + b),
+        "second": (c, c + d),
         "odds_ratio": odds,
         "p": p,
     }
@@ -128,10 +145,12 @@ def compare(first, second):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Summarise every arm summary on disk into one table")
-    parser.add_argument("roots", nargs="+", help="artifact directories, or run-summary.json files")
+    parser.add_argument("roots", nargs="*", help="artifact directories, or run-summary.json files")
     parser.add_argument("--fisher", nargs=2, metavar=("NEW", "OLD"),
                         help="two summary paths to compare instead of printing the table")
     arguments = parser.parse_args(argv)
+    if not arguments.fisher and not arguments.roots:
+        parser.error("give at least one root, or --fisher NEW OLD")
 
     if arguments.fisher:
         arms = [load_arm(path) for path in arguments.fisher]

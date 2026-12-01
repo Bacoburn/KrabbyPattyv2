@@ -79,6 +79,24 @@ class FisherTest(unittest.TestCase):
         self.assertLess(p, 1.0)
 
 
+class CommandLineTest(unittest.TestCase):
+    def test_fisher_does_not_also_demand_positional_roots(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            first = write_summary(tmp, "first", "m", "p.c", 8000, {"passed": 5})
+            second = write_summary(tmp, "second", "m", "p.c", 8000, {"token_limit": 6})
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                status = arm_inventory.main(["--fisher", str(first), str(second)])
+            self.assertEqual(status, 0)
+            self.assertIn("5/5", buffer.getvalue())
+            self.assertIn("0/6", buffer.getvalue())
+            self.assertIn("odds ratio inf", buffer.getvalue())
+            self.assertIn("p = 0.002", buffer.getvalue())
+
+
 class TableTest(unittest.TestCase):
     def test_the_table_names_every_outcome_it_counted(self):
         rows = [{
