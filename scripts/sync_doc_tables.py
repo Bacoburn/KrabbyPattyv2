@@ -97,6 +97,16 @@ def toc_block(text):
     return "\n".join(lines)
 
 
+def hint_table(artifact_pattern=DEFAULT_ARTIFACTS,
+               needles=("2026-12-02-repair-postfix", "2026-12-02-repair-hint")):
+    """The two arms the repair-hint claim rests on, as rows rather than as numbers in prose."""
+
+    rows = repair_trajectory.collect(artifact_pattern)
+    if not rows:
+        raise SystemExit(f"no run summaries under {artifact_pattern}")
+    return repair_trajectory.format_table(repair_trajectory.arms_table(rows, needles))
+
+
 def trajectory_table(artifact_pattern=DEFAULT_ARTIFACTS):
     rows = repair_trajectory.collect(artifact_pattern)
     if not rows:
@@ -108,6 +118,7 @@ def trajectory_table(artifact_pattern=DEFAULT_ARTIFACTS):
 GENERATORS = {
     "inventory": inventory_table,
     "trajectory": trajectory_table,
+    "hint": hint_table,
     "grades": grades_table,
     "toc": toc_block,
 }

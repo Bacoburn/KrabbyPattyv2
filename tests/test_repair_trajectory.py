@@ -29,12 +29,12 @@ def log(*attempts):
 class AttemptParsingTest(unittest.TestCase):
     def test_attempts_are_read_in_order(self):
         blocks = rt.attempt_blocks(log(["E0308"], ["E0277", "E0277"]))
-        self.assertEqual([number for number, _ in blocks], [1, 2])
+        self.assertEqual([number for number, *_ in blocks], [1, 2])
         self.assertEqual(blocks[1][1], ["E0277", "E0277"])
 
     def test_a_repeated_attempt_number_keeps_the_first_block(self):
         text = log(["E0308"]) + log(["E0308"])
-        self.assertEqual([number for number, _ in rt.attempt_blocks(text)], [1])
+        self.assertEqual([number for number, *_ in rt.attempt_blocks(text)], [1])
 
     def test_logs_without_attempt_blocks_yield_nothing(self):
         self.assertEqual(rt.attempt_blocks("Attempt 1 passed.\n"), [])
@@ -61,9 +61,41 @@ class ClassificationTest(unittest.TestCase):
     def test_no_repair_means_no_class(self):
         self.assertIsNone(rt.classify("passed", []))
 
-    def test_a_mismatch_without_codes_is_other(self):
+    def test_a_behaviour_failure_is_its_own_class(self):
+        text = ("Attempt 1 failed. Requesting a repair.\nRust compilation failed:\nerror[E0308]: types\n"
+                "Attempt 2 failed. Requesting a repair.\nTranslation failed: case 1, stdin=b'\\x03'\n")
+        self.assertEqual(rt.classify("reached_grading_failed", rt.attempt_blocks(text)), "behaviour")
+
+    def test_a_grading_failure_with_no_marker_is_other(self):
         text = "Attempt 1 failed. Requesting a repair.\ncase 1, stdin=b''\n"
         self.assertEqual(rt.classify("reached_grading_failed", rt.attempt_blocks(text)), "other")
+
+    def test_a_behaviour_failure_after_a_compile_failure_is_not_called_moved(self):
+        text = ("Attempt 1 failed. Requesting a repair.\nerror[E0308]: types\n"
+                "Attempt 2 failed. Requesting a repair.\nTranslation failed: case 3, stdin=b'\\x00'\n")
+        blocks = rt.attempt_blocks(text)
+        self.assertEqual([kind for _, _, kind in blocks], ["compile", "behaviour"])
+        self.assertEqual(rt.classify("reached_grading_failed", blocks), "behaviour")
+
+
+class ArmsTableTest(unittest.TestCase):
+    def test_each_named_arm_gets_its_own_row(self):
+        rows = [{"arm": "/x/2026-12-02-repair-postfix/runs-12", "model": "m", "class": "rescued",
+                 "outcome": "passed"},
+                {"arm": "/x/2026-12-02-repair-hint/runs-12", "model": "m", "class": "repeated",
+                 "outcome": "build_failed"},
+                {"arm": "/x/2026-12-02-repair-hint/runs-12", "model": "m", "class": "behaviour",
+                 "outcome": "reached_grading_failed"}]
+        table = rt.arms_table(rows, ("repair-postfix", "repair-hint"))
+        self.assertEqual([row[0] for row in table], ["repair-postfix", "repair-hint"])
+        self.assertEqual([row[1] for row in table], [1, 2])
+        self.assertEqual(table[1][rt.COLUMNS.index("repeated")], 1)
+        self.assertEqual(table[1][rt.COLUMNS.index("behaviour")], 1)
+
+    def test_an_arm_that_matched_no_run_is_refused(self):
+        rows = [{"arm": "/x/other", "model": "m", "class": "moved", "outcome": "build_failed"}]
+        with self.assertRaises(SystemExit):
+            rt.arms_table(rows, ("repair-hint",))
 
 
 class ExcludeTest(unittest.TestCase):

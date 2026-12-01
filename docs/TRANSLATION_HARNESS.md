@@ -1390,15 +1390,16 @@ keeps the record and the request did not.
 The rescue rate says a repair sometimes works. It does not say what the second attempt did with the first
 attempt's diagnostics, so each run log's attempt blocks are read and the dominant rustc error code of the
 first failed attempt is compared with the last one: `repeated` when the code is unchanged, `moved` when the
-failure changed shape instead of going away, `capped` when the run ended on the token limit, `other` when the
-failure carried no compiler code at all (a mismatch report).
+failure changed shape instead of going away, `behaviour` when the last attempt compiled and disagreed with the
+reference, `capped` when the run ended on the token limit, and `other` when the failure carried nothing the
+log can classify.
 
 <!-- generated:trajectory -->
-scope                      runs  needing a repair  rescued  repeated  moved  capped  other  rate
--------------------------------------------------------------------------------------------------
-pooled                     188   91                19       35        23     5       9      0.209
-Inkling-2-Mini-4bit        25    3                 3        0         0      0       0      1.000
-LFM3-1.7B-calibrated-oQ8e  163   88                16       35        23     5       9      0.182
+scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
+------------------------------------------------------------------------------------------------------------
+pooled                     188   91                19       35        23     6          5       3      0.209
+Inkling-2-Mini-4bit        25    3                 3        0         0      0          0       0      1.000
+LFM3-1.7B-calibrated-oQ8e  163   88                16       35        23     6          5       3      0.182
 
 repeated (35) is the largest class, 1.5x moved (23), 1.8x rescued (19).
 <!-- /generated -->
@@ -1408,10 +1409,12 @@ the archive-wide repair table above spans every 2026 root and so pools more arms
 under the table is computed from it rather than written by hand. Read it as a description of this
 archive, not as a property of the model: the dominant trajectory of a repair is "same error again", which is
 the opposite of what a repair loop is for. The hint arm above is the one exception measured so far, and it is
-a single arm inside this pool rather than a property of the loop. `other` holds the runs whose failure carried no
-`error[E....]` line at all, mostly pre-fix mismatches; they are counted rather than dropped, which is why the
-classes sum to the runs needing a repair. A repair instruction that is silent about *what the previous attempt
-got wrong* is the obvious suspect, and it is not yet tested.
+a single arm inside this pool rather than a property of the loop. Two classes keep their own names because they mean different things:
+`behaviour` is a repair that got the compiler satisfied and the output wrong, which is the class a compile
+error hint cannot reach, and `other` is a log with no code and no mismatch marker, which is a gap in what the
+harness records rather than a property of the model. Every class is counted rather than dropped, which is why
+they sum to the runs needing a repair. A repair instruction that is silent about *what the previous attempt
+got wrong* is the obvious suspect, and the section below tests it.
 
 ### A repair that names the error stops repeating it
 
@@ -1420,22 +1423,24 @@ adds one line to the repair request naming the dominant rustc code and how many 
 shown it. It names codes only, so a mismatch report, which has none, gets no hint and the withheld bytes stay
 withheld.
 
-One twelve-run arm at `b3ceaec`, otherwise identical to the post-fix arm:
+Two twelve-run arms on `checked_divide`, identical apart from the flag:
 
-- **passes** 6/12 against 2/12, Fisher one-sided 0.10
-- **contract `api-ok`** 6/11 against 2/10, 0.12
-- **rescues** 4 of the 10 runs that needed a repair, against 15 of the 79 that existed before this arm, 0.13
-- **`repeated`** 1 of those 10, against 33 of those 79
+- **passes** 6/12 against 2/12, Fisher one-sided 0.096
+- **contract `api-ok`** 6/11 against 2/10, 0.119
 
-The baseline there is the pool *without* this arm, and it is reproduced rather than eyeballed:
+<!-- generated:hint -->
+scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
+------------------------------------------------------------------------------------------------------------
+2026-12-02-repair-postfix  12    10                1        3         4      0          1       1      0.100
+2026-12-02-repair-hint     12    10                4        1         4      0          1       0      0.400
+<!-- /generated -->
 
-```
-python3 -B scripts/repair_trajectory.py --exclude 2026-12-02-repair-hint
-```
-
-The generated table below now pools 89 repair-needing runs because this arm is in it, and quoting the arm
-against a pool that contains the arm would be circular. `--exclude` refuses a substring that matches no arm,
-because a baseline that silently equals the pool is the same mistake in the other direction.
+The pass counts are read from the two `runs-12/run-summary.json` files, whose rows are frozen; the class
+counts above are generated from the same logs, so the mechanism result cannot drift away from the arm it
+describes. That mechanism result is the `rescued` column: with the flag, repeats fall and rescues rise, on the
+same ten runs that needed a repair. The rate movement points the same way and is not significant at twelve
+runs, so it is stated with its p value rather than as an improvement. Passes that needed no repair at all are part of the
+arm's floor, not its effect.
 
 The result is one fixture's, and not by choice. LFM3 does not fit the other three: `csv_field_count` is
 `token_limit` on every 8000-token run tried (5/5 in the arm that was stopped after five, 6/6 and 6/6 in
@@ -1445,10 +1450,6 @@ never produced a repair to observe. `run_length_encode` passes nowhere at 8000 w
 smaller fixture exists, the hint's evidence is `checked_divide` only, which is a capacity limit rather than a
 measurement choice.
 
-Only the last line is a mechanism result rather than a rate: the class the arm was built to attack nearly
-disappeared, while the pass-rate movement is consistent with an effect the size of twelve runs cannot
-confirm. Two runs passed without any repair at all, which is the arm's floor rather than its effect. The next
-step is more runs, not more prose.
 
 ### The recovery gate works, and has never had a reply it could rescue
 

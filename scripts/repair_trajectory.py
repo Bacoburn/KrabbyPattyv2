@@ -24,14 +24,22 @@ from pathlib import Path
 
 DEFAULT_ARTIFACTS = "/Users/vansh/Development/_hermes-artifacts/2026-12-0*"
 
-COLUMNS = ("scope", "runs", "needing a repair", "rescued", "repeated", "moved", "capped", "other", "rate")
+COLUMNS = ("scope", "runs", "needing a repair", "rescued", "repeated", "moved", "behaviour", "capped",
+           "other", "rate")
 
 ATTEMPT = re.compile(r"Attempt (\d+) failed\. Requesting a repair\.")
 CODE = re.compile(r"error\[(E\d{4})\]")
+# A behaviour failure: the candidate compiled and disagreed with the reference on some case.
+MISMATCH = re.compile(r"Translation failed: case \d+")
 
 
 def attempt_blocks(log_text):
-    """The error codes of each failed attempt, in order, one entry per attempt number (first wins)."""
+    """Each failed attempt as (number, codes, kind), one entry per attempt number (first wins).
+
+    kind is "compile" when rustc named a code, "behaviour" when the candidate compiled and disagreed with
+    the reference, and "other" otherwise. Behaviour failures are the common case on fixtures small enough to
+    compile every time, and calling them "other" hid them behind the same label as a silent failure.
+    """
 
     blocks = []
     seen = set()
@@ -43,7 +51,9 @@ def attempt_blocks(log_text):
         tail = log_text[match.end():match.end() + 8000]
         next_match = ATTEMPT.search(tail)
         body = tail[:next_match.start()] if next_match else tail
-        blocks.append((number, CODE.findall(body)))
+        codes = CODE.findall(body)
+        kind = "compile" if codes else ("behaviour" if MISMATCH.search(body) else "other")
+        blocks.append((number, codes, kind))
     return blocks
 
 
@@ -55,7 +65,11 @@ def dominant(codes):
 
 
 def classify(outcome, blocks):
-    """One of rescued / repeated / moved / capped / other, or None when no repair was needed."""
+    """One of rescued / repeated / moved / behaviour / capped / other, or None when no repair was needed.
+
+    A repair that ends in a behaviour failure is its own class: the compiler is satisfied and the program is
+    wrong, which is a different problem from the one a compile-error hint can address.
+    """
 
     if not blocks:
         return None
@@ -63,10 +77,13 @@ def classify(outcome, blocks):
         return "rescued"
     if outcome == "token_limit":
         return "capped"
-    first, last = dominant(blocks[0][1]), dominant(blocks[-1][1])
-    if first is None or last is None:
+    last = blocks[-1]
+    if last[2] == "behaviour":
+        return "behaviour"
+    first, final = dominant(blocks[0][1]), dominant(last[1])
+    if first is None or final is None:
         return "other"
-    return "repeated" if first == last else "moved"
+    return "repeated" if first == final else "moved"
 
 
 def collect(pattern):
@@ -89,22 +106,41 @@ def collect(pattern):
     return rows
 
 
+def line(scope, subset):
+    """One table row: scope, run count, runs needing a repair, then a count per class and the rescue rate."""
+
+    needing = [r for r in subset if r["class"]]
+    tally = Counter(r["class"] for r in needing)
+    total = len(needing)
+    rescues = tally.get("rescued", 0)
+    rate = f"{rescues / total:.3f}" if total else "-"
+    return (scope, len(subset), total, rescues, tally.get("repeated", 0), tally.get("moved", 0),
+            tally.get("behaviour", 0), tally.get("capped", 0), tally.get("other", 0), rate)
+
+
 def aggregate(rows):
     """One line per model and one pooled line, over runs that needed a repair."""
-
-    def line(scope, subset):
-        needing = [r for r in subset if r["class"]]
-        tally = Counter(r["class"] for r in needing)
-        total = len(needing)
-        rescues = tally.get("rescued", 0)
-        rate = f"{rescues / total:.3f}" if total else "-"
-        return (scope, len(subset), total, rescues, tally.get("repeated", 0),
-                tally.get("moved", 0), tally.get("capped", 0), tally.get("other", 0), rate)
 
     models = sorted({r["model"] for r in rows})
     out = [line("pooled", rows)]
     for model in models:
         out.append(line(model, [r for r in rows if r["model"] == model]))
+    return out
+
+
+def arms_table(rows, needles):
+    """One row per named arm, so a comparison table names its own rows instead of trusting prose.
+
+    Prose that quotes two arm totals goes stale as soon as another arm lands; this cannot, because the rows
+    are the arms it names and nothing else.
+    """
+
+    out = []
+    for needle in needles:
+        subset = [r for r in rows if needle in r["arm"]]
+        if not subset:
+            raise SystemExit(f"arm {needle!r} matched no run; an empty row would read as a measurement")
+        out.append(line(needle, subset))
     return out
 
 
