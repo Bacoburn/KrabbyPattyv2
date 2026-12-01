@@ -30,6 +30,7 @@ from pathlib import Path
 
 import arm_inventory
 import grade_table
+import contract_gap
 import repair_trajectory
 
 DEFAULT_ARTIFACTS = os.environ.get("HERMES_ARM_ARTIFACTS",
@@ -97,6 +98,27 @@ def toc_block(text):
     return "\n".join(lines)
 
 
+CONTRACT_ARMS = (
+    ("2026-12-02-length-prefixed-arms/control-24", "length_prefixed, control"),
+    ("2026-12-02-repair-postfix/runs-12", "checked_divide, control"),
+    ("2026-12-02-repair-hint/runs-12", "checked_divide, hint"),
+)
+
+
+def contract_table(artifact_pattern=DEFAULT_ARTIFACTS):
+    """Of each arm's passing runs, how many exposed the helper its contract named."""
+
+    # The pattern names a set of arm roots; the arms this block reads are named relative to their parent.
+    artifact_root = Path(artifact_pattern).parent
+    rows = []
+    for relative, label in CONTRACT_ARMS:
+        row = contract_gap.collect(artifact_root / relative)
+        if row is None:
+            raise SystemExit(f"contract block cannot read {relative}: no summary, no contract, or no helper name")
+        rows.append((label,) + row[1:])
+    return contract_gap.format_table(rows)
+
+
 def hint_table(artifact_pattern=DEFAULT_ARTIFACTS,
                needles=("2026-12-02-repair-postfix", "2026-12-02-repair-hint")):
     """The two arms the repair-hint claim rests on, as rows rather than as numbers in prose."""
@@ -119,6 +141,7 @@ GENERATORS = {
     "inventory": inventory_table,
     "trajectory": trajectory_table,
     "hint": hint_table,
+    "contract": contract_table,
     "grades": grades_table,
     "toc": toc_block,
 }

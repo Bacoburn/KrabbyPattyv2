@@ -36,6 +36,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
 - [Apply FABRICA's method, not its benchmark claims](#apply-fabricas-method-not-its-benchmark-claims)
   - [A capped run says what consumed the cap](#a-capped-run-says-what-consumed-the-cap)
   - [Grade every arm at once, and read the development and held-out columns side by side](#grade-every-arm-at-once-and-read-the-development-and-held-out-columns-side-by-side)
+  - [A passing run can still miss the contract](#a-passing-run-can-still-miss-the-contract)
   - [The notes may be doing nothing, and that is measurable](#the-notes-may-be-doing-nothing-and-that-is-measurable)
   - [A cap says how many runs stopped, not why](#a-cap-says-how-many-runs-stopped-not-why)
   - [A build failure has a code, and the codes are what tell you what to fix](#a-build-failure-has-a-code-and-the-codes-are-what-tell-you-what-to-fix)
@@ -871,6 +872,27 @@ Four things the columns separate that a single pass count cannot:
   the bitmap and checked_divide rows have nothing to grade, so the contract column has no denominator.
 
 A dash and a zero must never be confused, so the table never prints `0/0`.
+
+### A passing run can still miss the contract
+
+The contract gate compiles the candidate as a library and calls the helper the contract names, so a run can pass
+every case and still fail the contract on one keyword. On `length_prefixed` that is most of the passes: the
+fixture asks for `pub fn frame_stats`, every passing run declared that function, and most of them left the
+visibility off, which is legal in a standalone program and therefore never mentioned by rustc. The same check
+on `checked_divide` finds no such run, so this is a property of what the fixture asks for, not of the models.
+
+<!-- generated:contract -->
+arm                       passing runs  declares the helper  exposes it  private  absent
+----------------------------------------------------------------------------------------
+length_prefixed, control  6             6                    1           5        0
+checked_divide, control   2             2                    2           0        0
+checked_divide, hint      6             6                    6           0        0
+<!-- /generated -->
+
+The reason this is worth a table rather than a sentence: a private helper is a silent contract failure. Nothing
+in the compile, grade, or repair loop can see it, so the arm records a pass and the contract column quietly
+disagrees. Whether the arm should grade the contract before it calls a run passed is an open question, and it
+would be a new flag rather than a change in what an existing arm means.
 
 ### The notes may be doing nothing, and that is measurable
 
