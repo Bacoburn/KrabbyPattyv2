@@ -1,5 +1,6 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from io import BytesIO
+from contextlib import redirect_stderr, redirect_stdout
+from io import BytesIO, StringIO
 import hashlib
 import json
 import os
@@ -1022,6 +1023,115 @@ class ArmIdentityTest(unittest.TestCase):
                              "the refusal must happen before the first run is launched")
             self.assertNotIn("Traceback", message,
                              "the refusal must be a message, not a crash")
+
+
+class ReproduceArmTest(unittest.TestCase):
+    """A recorded arm is only evidence if its command can be rebuilt from the record.
+
+    The summary names the program, the manifest, the model, the cap and the notes digest, and
+    `scripts/reproduce_arm.py` turns those back into the invocation. A record that cannot produce
+    its own command, or that produces one for a different arm, is not reproducible.
+    """
+
+    def load(self, module: str):
+        spec = importlib.util.spec_from_file_location(module, ROOT / "scripts" / f"{module}.py")
+        assert spec is not None and spec.loader is not None, module
+        loaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded)
+        return loaded
+
+    def record(self, **overrides):
+        repeat_arm = self.load("repeat_arm")
+        forwarded = ["--endpoint", "http://127.0.0.1:8080/v1", "--model", "stub-model",
+                     "--context-file", "docs/c11-rust2021-context.txt",
+                     "--context-sha256", "a" * 64, "--attempts", "3", "--max-tokens", "20000",
+                     "--temperature", "0.1", "--reasoning-effort", "low"]
+        source = Path("examples/C_source_files/checked_divide/checked_divide.c")
+        cases = Path("tests/fixtures/checked_divide/dev.json")
+        summary = {"runs": 16, "tally": {"passed": 16},
+                   "identity": repeat_arm.arm_identity(source, cases, forwarded),
+                   "arm_args": forwarded, "rows": []}
+        summary.update(overrides)
+        return summary, source, cases
+
+    def test_a_summary_rebuilds_the_command_that_wrote_it(self):
+        reproduce = self.load("reproduce_arm")
+        summary, source, cases = self.record()
+        command = reproduce.reproduction(summary, source, cases, Path("/tmp/fresh-arm"))
+        deparse = " ".join(command)
+        for expected in ("--runs 16", "--input-c", "--cases", "--output-dir /tmp/fresh-arm",
+                         "--model stub-model", "--max-tokens 20000",
+                         "--context-sha256 " + "a" * 64, "--temperature 0.1",
+                         "--reasoning-effort low", "--endpoint http://127.0.0.1:8080/v1"):
+            self.assertIn(expected, deparse)
+
+    def test_the_rebuilt_command_records_the_same_identity_it_came_from(self):
+        repeat_arm = self.load("repeat_arm")
+        reproduce = self.load("reproduce_arm")
+        summary, source, cases = self.record()
+        command = reproduce.reproduction(summary, source, cases, Path("/tmp/fresh-arm"))
+        parsed = repeat_arm.build_parser().parse_args(command[2:])
+        forwarded = [value for value in parsed.arm_args if value != "--"]
+        self.assertEqual(repeat_arm.arm_identity(parsed.input_c, parsed.cases, forwarded),
+                         summary["identity"])
+
+    def test_a_summary_whose_identity_disagrees_with_its_arguments_is_refused(self):
+        reproduce = self.load("reproduce_arm")
+        summary, source, cases = self.record()
+        summary["identity"]["model"] = "a-different-model"
+        errors = StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+            reproduce.reproduction(summary, source, cases, Path("/tmp/fresh-arm"))
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("model", errors.getvalue())
+        self.assertIn("a-different-model", errors.getvalue())
+
+    def test_a_source_whose_name_does_not_match_the_summary_is_refused(self):
+        reproduce = self.load("reproduce_arm")
+        summary, source, cases = self.record()
+        errors = StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+            reproduce.reproduction(summary, Path("elsewhere/other.c"), cases, Path("/tmp/fresh-arm"))
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("checked_divide.c", errors.getvalue())
+
+    def test_an_occupied_output_directory_means_the_command_cannot_run(self):
+        repeat_arm = self.load("repeat_arm")
+        reproduce = self.load("reproduce_arm")
+        summary, source, cases = self.record()
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            occupied = Path(directory)
+            (occupied / "run-1.txt").write_text("an earlier run\n")
+            errors = StringIO()
+            with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+                reproduce.reproduction(summary, source, cases, occupied)
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn("fresh", errors.getvalue())
+
+    def test_the_cli_prints_a_command_and_refuses_a_bad_archive(self):
+        reproduce = self.load("reproduce_arm")
+        summary, source, cases = self.record()
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            archive = folder / "run-summary.json"
+            archive.write_text(json.dumps(summary))
+            printed = StringIO()
+            with redirect_stdout(printed):
+                status = reproduce.main([str(archive), "--source", str(source),
+                                         "--cases", str(cases),
+                                         "--output-dir", str(folder / "fresh")])
+            self.assertEqual(status, 0)
+            self.assertIn("--runs 16", printed.getvalue())
+
+            broken = json.loads(json.dumps(summary))
+            del broken["arm_args"]
+            archive.write_text(json.dumps(broken))
+            errors = StringIO()
+            with redirect_stderr(errors), self.assertRaises(SystemExit) as caught:
+                reproduce.main([str(archive), "--source", str(source), "--cases", str(cases),
+                                "--output-dir", str(folder / "fresh")])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn("arm_args", errors.getvalue())
 
 
 class PinsSidecarTest(unittest.TestCase):

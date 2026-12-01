@@ -276,6 +276,28 @@ earlier attempt emitted a compiler diagnostic. That diagnostic is still availabl
 `first_error_code`; it does not describe why the run ended. Older summaries retain their original
 labels, so check the terminal log line before comparing token-limit counts across revisions.
 
+### Rebuilding the command behind an archived arm
+
+A summary records the identity and the forwarded arguments, so the arm can be rerun from the
+record alone:
+
+```sh
+python3 scripts/reproduce_arm.py <run-summary.json> \
+  --source examples/C_source_files/checked_divide/checked_divide.c \
+  --cases tests/fixtures/checked_divide/dev.json \
+  --output-dir <fresh-directory>
+```
+
+It prints the command and does not run it. The source and manifest are passed by path because a
+basename cannot locate a file, and each must end in the name the summary recorded. Before printing
+anything it recomputes the identity from `arm_args` and refuses if the recorded model, cap, notes
+digest, program or manifest disagrees with them: a summary in that state describes two arms, and
+picking one would be a guess. It also refuses a non-empty output directory, because the runner
+will not add runs to one that already holds a run. When the recorded harness revision differs from
+the current checkout, that line goes to stderr rather than blocking, since the runner's own
+contract is what an older row means. Run against the archived `repeat-divide-16b` summary, it
+reproduced the arm's sixteen runs, model, cap and notes digest exactly.
+
 ### The C side of the notes was missing, and the pins had never been checked against their pages
 
 The notes pinned five rustdoc pages and described the C program only as input to translate, so the
