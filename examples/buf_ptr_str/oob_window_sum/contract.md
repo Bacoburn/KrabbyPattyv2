@@ -8,12 +8,21 @@ Expose this helper at crate root and call it from `main`.
 pub fn oob_window_sum(value: i32, mode: u8) -> Option<i32>
 ```
 
-Inside the helper, reject values outside `-99..=99` and modes other than
-`0` or `1` with `None` before doing any computation. Kani calls the helper
-directly with the full `i32` and `u8` domains.
+Implement the public helper in this order.
 
-Mode 0 sums two elements of `[2, 4, 6, 8]` starting at `abs(value) % 3`. Mode 1 requests five elements and returns `None`.
-Check the end index before slicing, then sum the elements in the checked slice.
+1. Return `None` if `mode != 0` or `!(-99..=99).contains(&value)` before
+   computing an index. Kani calls this helper directly with the full
+   `i32` and `u8` domains. Mode 1 requests a five-element window in a
+   four-element array, so it always returns `None`.
+2. Compute `(value.abs() % 3) as usize`. After the guard, `abs()` is safe
+   and this start index is always 0, 1, or 2.
+3. Use the fixed array `[2, 4, 6, 8]` and select
+   `readings.get(start..start + 2)?`. Match the resulting slice as
+   `[left, right]` and return `Some(left + right)`. This keeps the proof
+   helper allocation-free with exactly two elements to sum.
+
+In mode 0, start indices 0, 1, and 2 return 6, 10, and 14 respectively.
+For example, `(-2, 0)` returns `Some(14)`, and `(2, 1)` returns `None`.
 
 Read exactly two command-line arguments, `VALUE MODE`. Each is a base-10
 integer with an optional leading sign and no whitespace. Print the returned integer in base 10 followed by a newline.

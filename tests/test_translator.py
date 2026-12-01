@@ -12,7 +12,9 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from translator import ModelTimeoutError, ModelTokenLimitError, TranslationError, fuzz_cases, request_translation
+from translator import (
+    ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError, fuzz_cases, request_translation,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,13 +59,21 @@ class TranslatorTest(unittest.TestCase):
             choice = {"message": {"content": content}, "finish_reason": reason}
             return BytesIO(json.dumps({"choices": [choice]}).encode())
 
-        for content, reason in ((rust, "stop"), (f"```rust\n{rust}```\nExtra", "length")):
-            with self.subTest(reason=reason), patch("translator.urlopen", return_value=response(content, reason)):
+        trailing_fence = f"{rust}```"
+        for content, reason in (
+            (rust, "stop"), (trailing_fence, "stop"), (f"```rust\n{rust}```\nExtra", "length"),
+        ):
+            with self.subTest(content=content), patch("translator.urlopen", return_value=response(content, reason)):
                 self.assertEqual(request_translation(args, [], recover_fenced_truncation=True), rust)
 
-        with patch("translator.urlopen", return_value=response(rust, "length")):
-            with self.assertRaises(ModelTokenLimitError):
-                request_translation(args, [], recover_fenced_truncation=True)
+        for content in (rust, trailing_fence):
+            with patch("translator.urlopen", return_value=response(content, "length")):
+                with self.assertRaises(ModelTokenLimitError):
+                    request_translation(args, [], recover_fenced_truncation=True)
+
+        with patch("translator.urlopen", return_value=response(trailing_fence, "stop")):
+            with self.assertRaises(ModelOutputError):
+                request_translation(args, [], require_rust_fence=True)
 
     def test_socket_timeout_is_classified_with_request_deadline(self):
         args = SimpleNamespace(endpoint="http://localhost/v1", model="stub", model_timeout=10)

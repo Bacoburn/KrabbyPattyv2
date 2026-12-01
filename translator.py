@@ -217,6 +217,9 @@ def request_translation(args, messages, *, model=None, reasoning_effort=None, ma
         raise truncation
     if require_rust_fence:
         raise ModelOutputError("model reply must contain one complete fenced Rust code block")
+    if not blocks:
+        # Some raw-source replies end with a Markdown fence they never opened.
+        content = re.sub(r"\r?\n[ \t]*`{3,}[ \t]*\Z", "", content)
     return content + "\n"
 
 
