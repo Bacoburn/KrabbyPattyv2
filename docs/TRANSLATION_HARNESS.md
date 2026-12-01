@@ -852,6 +852,7 @@ LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
+LFM3-1.7B-calibrated-oQ8e    length_prefixed      3000 pin:5a9436de   builtin    1   24    0/24    0/24      0/16
 LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:5a9436de   builtin    2   48    8/48    8/48      4/35
 LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:b244dc8f   builtin    2   48    9/48    9/48      4/35
 LFM3-1.7B-calibrated-oQ8e    run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
@@ -1031,7 +1032,8 @@ The live arm answers the other half, on the same fixture and settings with only 
 | arm | passed | build failed | disagreed with a case | capped | salvaged |
 | --- | --- | --- | --- | --- | --- |
 | without the flag | 5 | 8 | 0 | 11 | 0 |
-| with `--recover-fenced-truncation` | 3 | 17 | 3 | 1 | 6 |
+| with the flag, cap 8000 | 3 | 17 | 3 | 1 | 6 |
+| with the flag, cap 3000 | 0 | 12 | 4 | 8 | 7 |
 <!-- /generated -->
 
 The cap stops being the dominant outcome: eleven capped runs become one, six replies are salvaged, and every
@@ -1041,6 +1043,11 @@ rather than a cost of the flag: a model that stops early with a good answer is u
 does with a rambling reply. The two numbers that moved causally are the capped count and the seventeen build
 failures, because salvaged blocks are mostly code that does not compile, and one of the six did pass after two
 repairs.
+
+The third row asks whether the cap can come down now that the program is kept: it cannot. At 3000 tokens eight
+replies are cut before the fence closes, so salvage has nothing to recover, and passes go to none of twenty-four
+(Fisher 0.234 against the 8000 arm; capped 8 against 1 at 0.023). The 8000 cap is buying the closed block, not
+the narration.
 
 So the flag is worth keeping for what it does to measurement, not for what it does to the pass count. An arm
 recorded with it grades nearly every run; an arm recorded without it silently drops half its runs and reports a
@@ -1142,6 +1149,7 @@ LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        3000 pin:5a9436de   builtin    1   24    0  0.000  build_failed 12, reached_grading_failed 4, token_limit 8
 LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:5a9436de   builtin    2   48    8  0.167  build_failed 25, passed 8, reached_grading_failed 3, token_limit 12
 LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:b244dc8f   builtin    2   48    9  0.188  build_failed 17, passed 9, reached_grading_failed 9, token_limit 13
 LFM3-1.7B-calibrated-oQ8e      run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
@@ -1480,11 +1488,11 @@ log can classify.
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
 ------------------------------------------------------------------------------------------------------------
-pooled                     284   255               34       61        35     15         100     10     0.133
+pooled                     308   279               34       69        41     17         108     10     0.122
 Inkling-2-Mini-4bit        25    14                3        0         0      0          11      0      0.214
-LFM3-1.7B-calibrated-oQ8e  259   241               31       61        35     15         89      10     0.129
+LFM3-1.7B-calibrated-oQ8e  283   265               31       69        41     17         97      10     0.117
 
-repeated (61) is the largest class, 1.7x moved (35), 1.8x rescued (34).
+repeated (69) is the largest class, 1.7x moved (41), 2.0x rescued (34).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;

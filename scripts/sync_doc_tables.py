@@ -100,7 +100,8 @@ def toc_block(text):
 
 TRUNCATION_ARMS = (
     ("2026-12-02-byte-char-doc/doc-24", "without the flag"),
-    ("2026-12-02-truncation-salvage/salvage-24b", "with `--recover-fenced-truncation`"),
+    ("2026-12-02-truncation-salvage/salvage-24b", "with the flag, cap 8000"),
+    ("2026-12-02-truncation-salvage/cap3000-24", "with the flag, cap 3000"),
 )
 
 
