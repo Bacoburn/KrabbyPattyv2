@@ -787,6 +787,32 @@ class TranslatorTest(unittest.TestCase):
         self.assertNotIn("print nothing", system)
         self.assertNotIn("exit 1", system)
 
+    def test_a_supplied_system_prompt_replaces_the_built_in_instruction(self):
+        import argparse
+
+        import translator as translator_module
+
+        prompt = self.directory_prompt = Path(tempfile.mkdtemp()) / "prompt.txt"
+        prompt.write_text("Answer with one fenced block and then stop.\n")
+        args = argparse.Namespace(system_prompt_file=prompt, verify_rust=None, context_file=None,
+                                  structure_summary=False, contract=None)
+        messages = translator_module.build_messages(args, "int main(void) { return 0; }\n")
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[0]["content"], "Answer with one fenced block and then stop.\n")
+        self.assertEqual(messages[1], {"role": "user", "content": "int main(void) { return 0; }\n"})
+
+    def test_a_missing_system_prompt_file_is_refused_by_name(self):
+        import argparse
+
+        import translator as translator_module
+
+        args = argparse.Namespace(system_prompt_file=Path("/nonexistent/prompt.txt"),
+                                  verify_rust=None, context_file=None,
+                                  structure_summary=False, contract=None)
+        with self.assertRaises(SystemExit) as raised:
+            translator_module.build_messages(args, "int main(void) { return 0; }\n")
+        self.assertIn("/nonexistent/prompt.txt", str(raised.exception))
+
     def test_the_failure_message_is_printed_after_the_evidence(self):
         """A capped run that wrote 31,000 characters has to show them, and still classify."""
 

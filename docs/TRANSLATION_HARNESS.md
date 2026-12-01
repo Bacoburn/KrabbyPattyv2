@@ -708,6 +708,26 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### A stronger stop instruction moved the reply by three percent
+
+Two six-run arms on `csv_field_count`, identical except the system instruction: the built-in one, and
+`docs/stop-contract-prompt.txt`, which says the reply begins with the opening fence, ends with the
+closing fence, contains no analysis, plan, examples, walkthrough, self-check or second block, and that
+generation stops after the fence.
+
+| arm | median characters of text | caps | passes |
+| --- | --- | --- | --- |
+| built-in prompt | 29,339 | 6/6 | 0/6 |
+| stop contract `47e55123…` | 28,381 | 6/6 | 0/6 |
+
+Three percent of a 29,000-character reply is about forty words. Both arms cap on every run, and the
+stop arm's first run still ends inside an analysis that restates the fixture's contract clause by
+clause, which is the data the harness handed it in the same request.
+
+The prompt is nonetheless a variable now, not a literal: `--system-prompt-file` replaces the
+instruction, `build_messages()` is separable and tested, and an arm can record the digest of the exact
+words it sent. A prompt claim is measurable before it is believable.
+
 ### When a cap is a wall, doubling it doubles the text
 
 `csv_field_count`, six runs at cap 8000: six caps, zero candidates, 28,150 to 30,494 characters of
