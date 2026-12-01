@@ -54,6 +54,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [The first number from a second program, and it is zero](#the-first-number-from-a-second-program-and-it-is-zero)
   - [A second fixture has to be built before a second number means anything](#a-second-fixture-has-to-be-built-before-a-second-number-means-anything)
   - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
+  - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
   - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
   - [An arm summary reports the contract too, or says nobody looked](#an-arm-summary-reports-the-contract-too-or-says-nobody-looked)
@@ -1344,6 +1345,31 @@ the size is not, which is the same honesty the earlier tables carry.
 
 `E0428` (`the name 'checked_div_rem' is defined multiple times`) also appears with one attempt, so
 duplicate definitions come from a single completion and are not a repair artifact.
+
+### Across the whole archive, the repair loop rescues about a fifth of the runs that need it
+
+The `attempts` comparison above is one condition. Every arm row records `repairs`, so the same question can
+be asked of all 39 arms in the archive at once, and had never been asked:
+
+```sh
+python3 -B scripts/repair_effect.py /Users/vansh/Development/_hermes-artifacts/2026-*
+```
+
+| scope | arms | runs | needed a repair | rescued | rate |
+| --- | --- | --- | --- | --- | --- |
+| pooled | 39 | 193 | 83 | 18 | 0.217 |
+| LFM3-1.7B-calibrated-oQ8e | 25 | 149 | 65 | 11 | 0.169 |
+| Inkling-2-Mini-4bit | 9 | 25 | 3 | 3 | 1.000 |
+| arms with no recorded model | 5 | 19 | 15 | 4 | 0.267 |
+
+A rescued run is one that failed at least one attempt and still ended `passed`; the denominator is runs that
+needed a repair, not runs overall, so a zero-repair arm has no rate rather than a rate of zero. Seventeen of
+the eighteen rescues happened in arms run with `--attempts 3`, and ten of those needed **two** repairs, which
+means `--attempts 2` would have recorded them as failures. The default is three for a measured reason.
+
+The pooled line mixes models, fixtures and harness revisions, so it describes the archive and not any one
+condition. Inkling's 1.000 is three runs out of three and says almost nothing; LFM3's 11 of 65 is the arm
+with enough runs to mean something, and it reads as one rescue in six.
 
 ### Two notes, twelve runs each, and no measurable difference
 
