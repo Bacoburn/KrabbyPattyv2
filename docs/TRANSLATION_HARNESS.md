@@ -495,6 +495,39 @@ The lesson applied to this arm: two families still do not make a generalization 
 guide says so rather than letting a second fixture imply progress. What they do give is the ability
 to ask whether a change travels across programs, which the next arm measures.
 
+### Proving a translation against a contract, and the PATH that hides the prover
+
+The ownership corpus in `examples/mem_ownership_lifetimes/` grades with a different oracle: each
+fixture carries a `contract.md`, a `proof.rs`, and the C program. The proof is a Kani harness that
+asserts the contract over all `i32` values and `u8` modes, and it begins with
+`#[path = "candidate.rs"] mod candidate;`. So the proof cannot run until a translation exists, and
+when one does, the harness either proves the whole input space or prints a counterexample naming
+the assertion.
+
+```sh
+kani proof.rs
+```
+
+Two things bit this session and are worth internalizing. First, `command -v kani` returned nothing
+and that was read as "Kani is not installed", which made a whole gap look blocked. It was not:
+`~/.cargo/bin/kani` reports Kani Rust Verifier 0.68.0 with CBMC 6.11.0, and `~/.cargo/bin` is
+simply absent from the PATH a non-login shell gets. A missing prover and a missing PATH entry look
+identical to `command -v`, and only one of them is a gap in the evidence. Check the binary by
+absolute path before concluding anything.
+
+Second, a harness that always passes proves nothing. The set here was checked with planted bugs:
+three reference implementations verify (`VERIFICATION:- SUCCESSFUL`, exit 0), the same three, each
+with one wrong mode return, fail with `assertion failed: candidate::… == expected` (exit 1), and
+all 20
+verify against contract-derived implementations in about eight seconds. The third group only shows
+the harnesses are satisfiable, because its candidates come from the same expression the assertion
+uses; the planted bugs are what show the harness discriminates.
+
+What this buys is an oracle for the cases the C reference cannot judge. Every corpus mode 1 is
+undefined behavior in C, so sanitizers can only report that the C side is broken, never what the
+right answer is. The contract states the repaired behavior, and Kani checks the translation against
+it across the entire input space rather than a sample.
+
 ### Which docs to use
 
 | Question | First source | How to pin it |
