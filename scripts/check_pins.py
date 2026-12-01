@@ -8,9 +8,9 @@ every recorded claim against the fetched content with whitespace normalized, bec
 that carry these claims wrap their prose and embed inline markup, so a byte search false-
 negatives.
 
-It is deliberately not part of the unit suite: the suite must run offline and deterministically,
-while this one reaches the network. Run it before recording an arm that leans on the notes, and
-whenever the notes change, since a notes change means the earlier arms are no longer controls.
+The live audit is separate from the offline unit suite. Run it before recording an arm that
+leans on the notes, and whenever the notes change. PDF claims require `pdftotext`; matching
+bytes and digest do not substitute for extracting and checking the claims.
 
 Usage:
 
@@ -119,7 +119,6 @@ def check_source(source: dict, directory: Path) -> dict:
     row["sha256_match"] = hashlib.sha256(body).hexdigest() == source["sha256"]
     text = extract(body, url, directory)
     if text is None:
-        row["claims"] = "not checked (no text extractor)"
         return row
     flat = normalise(text)
     missing = [claim for claim in source["claims"] if normalise(claim) not in flat]
@@ -162,13 +161,17 @@ def main(argv: list[str] | None = None) -> int:
         if row["sha256_match"] is not True:
             print("    sha256 differs")
             problems.append(f"{row['url']}: sha256 differs")
-        if row["claims"]:
+        if row["claims"] is None:
+            message = "claims could not be checked: text extraction failed (PDF requires pdftotext)"
+            print(f"    {message}")
+            problems.append(f"{row['url']}: {message}")
+        else:
             print(f"    claims {row['claims']}")
         for missing in row["missing"]:
             print(f"    CLAIM NOT FOUND: {missing[:110]}")
             problems.append(f"{row['url']}: claim not found: {missing[:60]}")
-        if row["status"] == "ok" and row["bytes_match"] and row["sha256_match"] \
-                and not row["missing"] and row["claims"] and "/" in str(row["claims"]):
+        if row["bytes_match"] and row["sha256_match"] and not row["missing"] \
+                and row["claims"] is not None:
             print("    bytes and digest unchanged, every claim still present")
 
     if problems:

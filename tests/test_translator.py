@@ -1076,6 +1076,29 @@ class PinsSidecarTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(self.notes).hexdigest(), self.sidecar["notes"]["sha256"])
         self.assertEqual(len(self.notes), self.sidecar["notes"]["bytes"])
 
+    def test_the_audit_fails_when_pdf_claims_cannot_be_checked(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        from scripts import check_pins
+
+        body = b"PDF fixture with matching bytes and digest"
+        sidecar = {"notes": self.sidecar["notes"], "sources": [{
+            "url": "https://example.invalid/standard.pdf", "bytes": len(body),
+            "sha256": hashlib.sha256(body).hexdigest(), "claims": ["A claim requiring extraction."],
+        }]}
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            pin_path = Path(directory) / "pins.json"
+            pin_path.write_text(json.dumps(sidecar))
+            output = StringIO()
+            with (patch.object(check_pins, "fetch", return_value=(200, body)),
+                  patch.object(check_pins, "extract", return_value=None),
+                  patch.object(tempfile, "tempdir", directory), redirect_stdout(output)):
+                status = check_pins.main([str(pin_path)])
+            self.assertEqual(status, 1, output.getvalue())
+            self.assertIn("claims could not be checked", output.getvalue())
+            self.assertNotIn("pins match", output.getvalue())
+
     def test_a_claim_that_a_page_does_not_carry_is_recorded_as_replaced(self):
         """A claim is a sentence from the page, so a paraphrase is a replaced claim, not a claim."""
         for source in self.sidecar["sources"]:

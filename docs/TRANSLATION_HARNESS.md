@@ -301,12 +301,11 @@ as `https`, resolving to identical bytes, so one source occupied two rows. And t
 `checked_div` claim had been written by cutting the sentence short at a clause boundary that looked
 like the end, so it asserted a sentence that is not the page's.
 
-The checker is deliberately outside the unit suite: the suite must run offline and deterministically,
-and this one reaches the network. What the suite can check offline is the shape of the sidecar, and
-`PinsSidecarTest` does that, including that no claim reads as a paraphrase, which fails on every
-claim recorded before this wakeup and passes on the ones now recorded. The sentence-scope claim is
-the honest boundary of that test: it cannot know whether a sentence is the page's, only whether it
-reads like one, so the pin checker remains the authority and the guide says so.
+Run `python3 -B scripts/check_pins.py` for the live audit. PDF pins require `pdftotext` from
+Poppler. If extraction is unavailable or fails, the audit exits 1 even when the PDF's byte count
+and SHA-256 match. A matching digest cannot show that the extracted text contains a quoted claim.
+The offline suite tests sidecar consistency and that extraction failure cannot produce a pass;
+it does not verify claim text against the current upstream documents.
 
 Notes grew 3,446 → 4,581 bytes, digest `e5c4a667…` → `b5a734f2…` → `6a1c1ca9…` across this window,
 and a digest change still disqualifies an earlier arm as a same-experiment control, so no arm here
