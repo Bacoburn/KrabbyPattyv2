@@ -848,6 +848,7 @@ LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
+LFM3-1.7B-calibrated-oQ8e    length_prefixed      8000 pin:b244dc8f   builtin    1   24    6/24    6/24      2/19
 LFM3-1.7B-calibrated-oQ8e    run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
 <!-- /generated -->
 ```
@@ -1061,6 +1062,7 @@ LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      length_prefixed.c        8000 pin:b244dc8f   builtin    1   24    6  0.250  build_failed 9, passed 6, reached_grading_failed 4, token_limit 5
 LFM3-1.7B-calibrated-oQ8e      run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
 <!-- /generated -->
 ```
@@ -1397,11 +1399,11 @@ log can classify.
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  behaviour  capped  other  rate
 ------------------------------------------------------------------------------------------------------------
-pooled                     188   91                19       35        23     6          5       3      0.209
+pooled                     212   109               24       39        27     9          5       5      0.220
 Inkling-2-Mini-4bit        25    3                 3        0         0      0          0       0      1.000
-LFM3-1.7B-calibrated-oQ8e  163   88                16       35        23     6          5       3      0.182
+LFM3-1.7B-calibrated-oQ8e  187   106               21       39        27     9          5       5      0.198
 
-repeated (35) is the largest class, 1.5x moved (23), 1.8x rescued (19).
+repeated (39) is the largest class, 1.4x moved (27), 1.6x rescued (24).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
