@@ -708,6 +708,27 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### A fixed cap is not fixed effort across models
+
+The same model on the other two fixtures, same notes, contract, prompt and cap:
+
+| fixture | runs | dev | both splits | contract | candidates |
+| --- | --- | --- | --- | --- | --- |
+| `csv_field_count` | 5 | 5/5 | 5/5 | 5/5 `api-ok` | 5 |
+| `checked_divide` | 3 | 1/3 (0.01-0.91) | 1/1 distinct | 1/1 `api-ok` | 1 |
+| `bitmap_flags` | 3 | 0/3 (0.00-0.71) | n/a | n/a | 0 |
+
+Five of six capped runs are `token_limit`, and four of those five recorded **zero visible characters**
+with `completion_tokens: 8000`: the reasoning consumed the whole budget before any code was emitted. LFM3
+fails by writing twenty-seven thousand characters of deliberation inside the code block; Inkling fails by
+producing nothing visible at all. A cap held equal across the two models is therefore not effort held
+equal, and a cross-model claim has to say which one it is holding.
+
+`checked_divide` run 2 passed dev, holdout and the contract with `api-ok`. That contract names
+`checked_div` and `checked_rem`, so the candidate had to make a real call under the stricter gate, and it
+did. Until that run, the only thing that had ever satisfied the call-form rule was the hand-written
+reference.
+
 ### The contract gate measured its own default, twice
 
 Grading the second-model arm turned up a candidate that met the `csv_field_count` contract exactly and
