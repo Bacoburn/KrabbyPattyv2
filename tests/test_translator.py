@@ -1416,3 +1416,50 @@ class GradeArmTest(unittest.TestCase):
         status = grader.main(["--summary", str(Path(self.directory) / "absent.json"),
                               "--dev", "absent.json", "--holdout", "absent.json", "--no-run"])
         self.assertEqual(status, 2)
+
+
+class MutateOracleTest(unittest.TestCase):
+    """The mutation sweep measures the oracle, not the candidate."""
+
+    def load(self):
+        spec = importlib.util.spec_from_file_location(
+            "mutate_oracle", ROOT / "scripts" / "mutate_oracle.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    SOURCE = """pub fn f(value: i32, mode: u8) -> Option<i32> {
+    if !(-99..=99).contains(&value) || mode > 1 {
+        return None;
+    }
+    match (value, mode) {
+        (-99..=99, 0) => Some(value + 3),
+        (-99..=99, 1) => Some(value - 2),
+        _ => None,
+    }
+}
+"""
+
+    def test_swapping_arms_changes_both_bodies(self):
+        module = self.load()
+        swapped = module.swap_arms(self.SOURCE)
+        self.assertIn("Some(value - 2)", swapped.splitlines()[5])
+        self.assertIn("Some(value + 3)", swapped.splitlines()[6])
+
+    def test_domain_mutations_move_only_the_lower_bound(self):
+        module = self.load()
+        self.assertIn("-98..=99", module.shift_bound(self.SOURCE, +1))
+        self.assertIn("-100..=99", module.shift_bound(self.SOURCE, -1))
+
+    def test_identical_arms_produce_no_mutation_rather_than_a_false_kill(self):
+        module = self.load()
+        same = self.SOURCE.replace("Some(value - 2)", "Some(value + 3)")
+        with self.assertRaises(ValueError):
+            module.swap_arms(same)
+
+    def test_every_applicable_mutation_changes_the_text(self):
+        module = self.load()
+        produced = module.mutants(self.SOURCE)
+        self.assertEqual(set(produced), {"swap-arms", "narrow-domain", "widen-domain"})
+        for name, text in produced.items():
+            self.assertNotEqual(text, self.SOURCE, name)

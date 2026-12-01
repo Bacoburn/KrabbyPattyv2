@@ -541,6 +541,24 @@ undefined behavior in C, so sanitizers can only report that the C side is broken
 right answer is. The contract states the repaired behavior, and Kani checks the translation against
 it across the entire input space rather than a sample.
 
+Third, a proof that accepts a correct candidate is compatible with a proof that accepts everything.
+The planted bugs are three hand-written cases; `scripts/mutate_oracle.py` generalizes them, applying
+deterministic semantic mutations to a candidate and requiring the proof to reject each one:
+the two match arms swapped, the guarded lower bound lowered by one, and the same bound raised by
+one. Every mutant that still verifies is reported as a surviving mutant rather than as a kill, and
+the sweep exits nonzero if any survives or if no mutation applied at all.
+
+```sh
+python3 -B scripts/mutate_oracle.py <fixture>/contract-derived --candidate <fixture>/contract-derived/candidate.rs
+```
+
+Measured on this corpus: 23 candidates (3 reference, 20 contract-derived), 3 mutations each, 69
+mutant proofs, **69 rejected and none surviving**, about 30 seconds of prover time. That answers the
+objection above for three mutation classes: these harnesses are not satisfied by a wrong mode
+return or a shifted domain. It does not say they would reject a real mistranslation, since mutated
+candidates are still built from the same code the proofs were written around, and it covers only
+the mutations the script can express.
+
 ### Which docs to use
 
 | Question | First source | How to pin it |
