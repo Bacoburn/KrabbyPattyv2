@@ -729,6 +729,16 @@ equal, and a cross-model claim has to say which one it is holding.
 did. Until that run, the only thing that had ever satisfied the call-form rule was the hand-written
 reference.
 
+Then the same model, same `bitmap_flags` fixture, same notes, prompt and contract, at cap 32000: **one run,
+passed on the first attempt, no repair, dev and holdout and `api-ok`**. The 0/3 at cap 8000 was budget,
+not capability, and the quote is "0 of 3 at 8000, 1 of 1 at 32000".
+
+That also corrects a sentence earlier in this document which said the cap "is not the lever". It was
+measured on LFM3, which writes commentary inside the code block and writes more of it when given more
+room. For a reasoning model the cap binds before the code starts. Both statements are true of their own
+model, and the general rule is that a cap result is a statement about a model's use of its budget, never
+about the task.
+
 ### The contract gate measured its own default, twice
 
 Grading the second-model arm turned up a candidate that met the `csv_field_count` contract exactly and
