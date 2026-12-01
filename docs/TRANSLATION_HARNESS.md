@@ -738,7 +738,7 @@ LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07   builtin   
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9   builtin    2   15    3/15    2/15      3/12
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    3   29    3/29    2/29      4/27
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f   builtin    1    3     0/3     0/3       0/1
-LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin    1    6     0/6     0/6         -
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin    2   11    0/11    0/11         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:37a2aa3f    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:47e55123    1    6     0/6     0/6         -
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f p:f1d11b7e    1    6     0/6     0/6       0/1
@@ -809,7 +809,11 @@ What this does not show, and should not be quoted as showing:
 - That notes never help. It shows they are not load-bearing on `csv_field_count` for a 4-bit Mini model
   that already knows `libc`'s string functions. `checked_divide` and `bitmap_flags` are the fixtures where
   the notes might matter, and the model that fails them (LFM3) fails on budget and format, not on
-  knowledge: its capped runs spend 91 % of the budget on reasoning and produce no text.
+  knowledge: its capped runs spend the whole cap writing text. `cap_shape.py` puts numbers on that: LFM3's
+  capped runs on `csv_field_count` at cap 8000 write a median of 27 to 30 KB of code with
+  `reasoning_tokens=0`, and at cap 16000 a median of 56 KB, still capped. The 91 % reasoning share belongs
+  to Inkling's capped `bitmap_flags` run at 1.6 KB of text, not to LFM3. That earlier sentence attributed
+  one model's failure shape to the other and is corrected here.
 - That the notes are useless to a weaker model in general. The matched LFM3 pair above answers it for one
   fixture at one cap: no detectable effect, one pass either way. It does not answer it for a model at the
   boundary of ability, which is where documentation would have to pay for itself.
@@ -817,6 +821,32 @@ What this does not show, and should not be quoted as showing:
 So the honest ordering, if more context is on the table, is: ablate first on a fixture where the model
 sits at the boundary, then decide whether to build retrieval. Two arms of five runs cost about twenty
 minutes of local compute; a context server costs a service to keep alive.
+
+### A cap says how many runs stopped, not why
+
+`token_limit` is one label over three different failures, and they need opposite fixes. A run can spend its
+budget on reasoning it does not show you, on a tool call that never returns, or on plain verbosity. Each
+capped run already records which, in its `limit_detail`; `cap_shape.py` reads it back per arm:
+
+```
+python3 -B scripts/cap_shape.py /Users/vansh/Development/_hermes-artifacts/2026-12-0*
+```
+
+The two models in this guide fail in opposite shapes, which no pass count could tell you:
+
+| model | fixture | cap | capped | median text | median tokens | reasoning share |
+| --- | --- | --- | --- | --- | --- | --- |
+| Inkling-2-Mini-4bit | `bitmap_flags` | 8000 | 1 | 1.6 KB | 8000 | 0.910 |
+| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 8000 | 6 | 28.6 KB | 8000 | 0.000 |
+| LFM3-1.7B-calibrated-oQ8e | `csv_field_count` | 16000 | 2 | 56.1 KB | 16000 | 0.000 |
+
+Inkling reasons itself out of the cap and shows almost nothing for it; LFM3 writes twenty-eight kilobytes of
+C-style Rust and never closes the fence, so doubling the cap to 16000 doubles the text instead of finishing
+it. `--reasoning-effort low` therefore cannot help LFM3, and a measured arm confirms it: five of five runs
+on `csv_field_count` at cap 8000 with effort low were `token_limit`, all with `reasoning_tokens=0`.
+
+A dash in the table means no capped run in that arm carried a `limit_detail`, which is different from a
+median of zero.
 
 ### The tables here are generated, not typed
 
@@ -865,7 +895,7 @@ LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07   buil
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9   builtin    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    3   29    3  0.103  build_failed 21, passed 3, reached_grading_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f   builtin    1    3    0  0.000  build_failed 1, token_limit 2
-LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   builtin    1    6    0  0.000  token_limit 6
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   builtin    2   11    0  0.000  token_limit 11
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:37a2aa3f    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:47e55123    1    6    0  0.000  token_limit 6
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f p:f1d11b7e    1    6    0  0.000  build_failed 1, token_limit 5
