@@ -219,6 +219,54 @@ compiled" is new, not merely unrepeated.
 
 What would decide it is the sixteen-run arm at this digest, which is also now the only valid
 comparison for the cap measurement, since the 2500 and 5000 arms ran against the old notes.
+### Sixteen runs of the second family at 20000 tokens, and the first thing the number says is how wide it is
+
+The arm that had been missing since wakeup 22 is now on disk. `scripts/repeat_arm.py --runs 16`,
+`checked_divide` against its dev cases, cap 20000, three attempts, temperature 0.1, reasoning
+effort low, model `LFM3-1.7B-calibrated-oQ8e`, notes digest `6a1c1ca9…` with the C11 paragraphs
+in them, harness revision `0627ea8`. Result: **11 passed, 4 build_failed, 1
+reached_grading_failed**, pass rate 0.688 with a Clopper-Pearson 95% interval of 0.413 to 0.890.
+Nine of the eleven passes took zero repairs, so they were first-try compiles.
+
+The three failed runs did not look like the second family's earlier failures. Two of the four
+build failures never reached a compile error at all: the transcripts show a run whose first
+attempt called `std::parse_str`, and another that compared against `is_whitespace` as if it were
+a method on a string. The candidate source and the log are on disk for each run, and the
+`first_error_code` field labels the failure by rustc's own diagnostic.
+
+The comparison against the earlier arm is not one. Wakeup 26 ran three runs at the same cap and
+the same family and got 0/3, but under notes digest `e5c4a667`, and a change in the notes digest
+disqualifies an arm as a control for another. So the record is the interval, not a claim that the
+C11 paragraphs moved anything, and the guide says that rather than doing the arithmetic of
+comparing across a changed variable.
+
+### The eleven passes were re-graded off-split, and most of them did not survive it
+
+The arm graded on the dev cases only, and the dev cases do not contain a three-token input. The
+twelve distinct candidates were rebuilt offline with `rustc --edition 2021` and re-run against
+both splits. Six pass 4/4 dev, and of those six **only two pass holdout**, at 4/4. The other four
+print `invalid` where the C reference prints `0 1` for the input `1 2 3`, because they require
+exactly two tokens, while the C reference reads the first two and leaves the rest unread, which is
+the input-item rule now pinned in the notes. The seventh distinct candidate, from the run
+classified `reached_grading_failed`, prints its answer without the trailing newline and so is 2/4
+on both splits. Four candidates never build at all: hallucinated APIs (`std::parse_str`,
+`is_whitespace`), a value used out of scope, a type mismatch.
+
+So the honest statement of the family's position is: pass rate on the split it is graded on is
+0.688 with a wide interval, the failure mode of the passing candidates is now identifiable and
+named by a sentence already in the notes, and the notes' presence did not change any of these
+runs. The sentence is in the notes; nothing about this arm says the model read it.
+
+### A launcher error was almost recorded as a model result
+
+The first launch of this arm went into a directory that already held the output of a run that had
+been killed at the 600-second foreground cap. The translator refuses to overwrite an existing
+output, which is right, so all sixteen runs stopped at exit 2 before the model was reached, and
+seven of them had already been recorded as `unknown` and counted into the tally. The runner now
+refuses such a directory before the first run is launched, naming the files it found, labels a
+refused run `refused_stale_output` rather than `unknown`, and every row records the harness
+revision that produced it, because a row without one cannot be reproduced.
+
 ### The C side of the notes was missing, and the pins had never been checked against their pages
 
 The notes pinned five rustdoc pages and described the C program only as input to translate, so the
