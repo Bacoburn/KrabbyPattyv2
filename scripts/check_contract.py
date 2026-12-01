@@ -30,6 +30,7 @@ from pathlib import Path
 
 SIGNATURE = re.compile(r"^\s*pub\s+fn\s+(\w+)\s*(\([^)]*\))\s*(?:->\s*([^{]+))?", re.MULTILINE)
 CHECKED = ("checked_div", "checked_rem", "checked_div_rem")
+CHECKED_METHOD = re.compile(r"\.checked_(?:div|rem|div_rem)\s*\(")
 
 
 def rust_signatures(contract: Path) -> list[tuple[str, str, str]]:
@@ -96,11 +97,23 @@ def main(argv: list[str] | None = None) -> int:
     if not ok:
         return 1
 
-    required = arguments.require_op or list(CHECKED)
+    # The contract is the source of truth for what it requires. Demanding a checked operation from a
+    # contract that never names one made every such candidate a false contract failure: the csv and
+    # bitmap fixtures were reported at 0/1 and 0/3 contract passes for a rule their contracts do not
+    # state, while the checked_divide fixture was the only one where the rule applied at all.
+    named = [token for token in CHECKED if token in contract.read_text()]
+    required = arguments.require_op or named
+    if not required:
+        print(f"{candidate.name}: the contract names no checked operation, "
+              f"so the signature is the whole check")
+        return 0
     body = candidate.read_text()
-    absent = [token for token in required if token not in body]
-    if absent:
-        print(f"{candidate.name}: no {' or '.join(absent)} in the source, which the contract "
+    # A substring test was not enough: a candidate that declares `fn checked_div_rem` and divides with
+    # `/` contains the token in its own signature, so the rule passed on the declaration alone. The
+    # contract asks for the operation to be used, so the check requires a method call.
+    used = any(token in body for token in required) if arguments.require_op else bool(CHECKED_METHOD.search(body))
+    if not used:
+        print(f"{candidate.name}: no {' or '.join(required)} call in the source, which the contract "
               f"requires; the signature compiles but the required operation is absent")
         return 2
     return 0

@@ -2034,6 +2034,32 @@ class CheckContractTest(unittest.TestCase):
         status = self.load().main([str(self.CONTRACT), "--candidate", str(self.candidate(body))])
         self.assertEqual(status, 2)
 
+    def test_a_contract_that_names_no_checked_op_requires_none(self):
+        contract = Path(tempfile.mkdtemp(prefix="hermes-contract-norule-")) / "contract.md"
+        self.addCleanup(shutil.rmtree, contract.parent, True)
+        contract.write_text("Expose the following Rust interface and use it in the standalone program.\n\n"
+                            "```rust\npub fn step(state: u8, byte: u8) -> Option<(u8, bool)>\n```\n\n"
+                            "A comma separates fields. Call this helper from the line parser.\n")
+        body = ("pub fn step(state: u8, byte: u8) -> Option<(u8, bool)> { let _ = state; \n"
+                "    let _ = byte; Some((0, true)) }\n")
+        output = StringIO()
+        with redirect_stdout(output):
+            status = self.load().main([str(contract), "--candidate", str(self.candidate(body))])
+        self.assertEqual(status, 0, output.getvalue())
+        self.assertIn("names no checked operation", output.getvalue())
+
+    def test_a_contract_that_names_a_checked_op_still_requires_it(self):
+        contract = Path(tempfile.mkdtemp(prefix="hermes-contract-rule-")) / "contract.md"
+        self.addCleanup(shutil.rmtree, contract.parent, True)
+        contract.write_text("```rust\npub fn div(a: i32, b: i32) -> Option<(i32, i32)>\n```\n\n"
+                            "Use `checked_div` and `checked_rem` so nothing overflows.\n")
+        body = "pub fn div(a: i32, b: i32) -> Option<(i32, i32)> { Some((a, b)) }\n"
+        output = StringIO()
+        with redirect_stdout(output):
+            status = self.load().main([str(contract), "--candidate", str(self.candidate(body))])
+        self.assertEqual(status, 2, output.getvalue())
+        self.assertIn("checked", output.getvalue())
+
     def test_a_contract_with_no_rust_fence_cannot_be_checked(self):
         import tempfile
 

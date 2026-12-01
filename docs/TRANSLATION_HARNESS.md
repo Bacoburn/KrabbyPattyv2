@@ -708,6 +708,62 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### The contract gate measured its own default, twice
+
+Grading the second-model arm turned up a candidate that met the `csv_field_count` contract exactly and
+was reported `no-checked-op`. Two faults, both in `check_contract.py`:
+
+1. `required = arguments.require_op or list(CHECKED)` made `checked_div` / `checked_rem` /
+   `checked_div_rem` mandatory for **every** fixture, so the csv and bitmap contracts were scored against
+   a rule that appears nowhere on their pages. Their `no-checked-op` verdicts were the gate's default, not
+   the contract's requirement.
+2. The test was `token in body`, and the body includes the signature, so `pub fn checked_div_rem(...)`
+   satisfied "uses a checked operation" while the function divided with `/`. A declaration was being read
+   as a call.
+
+The gate now reads the operation out of the contract. No token named, no operation required, and it says
+so in words. A token named, and the candidate must contain a **call** of the form `.checked_div(`,
+`.checked_rem(` or `.checked_div_rem(`. `--require-op` remains an explicit override.
+
+Rates already published that this touches, and how to read them now:
+
+| arm | published | corrected reading |
+| --- | --- | --- |
+| csv cap-16000, built-in | contract 0/1 | signature-only result; quote it as behaviour (dev 0/3) |
+| bitmap arms | any `no-checked-op` | the gate's default, not the contract |
+| checked_divide arms | contract rate stands | now stricter: a declaration no longer counts as a use |
+| csv second-model | `no-checked-op` | `api-ok` under the corrected gate |
+
+The rule this earns: a gate reads its criterion from the artefact it grades, and an identifier that
+appears in a declaration is not evidence that it is used.
+
+### A second model passes the fixture five times out of five
+
+The open question after thirty zero-pass runs was whether `csv_field_count` is hard or LFM3 is unable.
+`Inkling-2-Mini-4bit` ran the same fixture, notes (`b244dc8f…`), contract, built-in prompt, cap 8000,
+temperature 0.1, low reasoning effort: **5 of 5 runs pass dev and holdout**, five distinct candidates,
+two of them after a repair attempt.
+
+| model, built-in prompt, cap 8000 | passes | rate |
+| --- | --- | --- |
+| LFM3-1.7B-calibrated-oQ8e | 0 of 6 | 0/6 |
+| Inkling-2-Mini-4bit | 5 of 5 | 5/5 |
+
+Fisher exact, two-sided, 5/5 against 0/6: p = 0.0022. Pooling all five LFM3 prompt arms gives 0 of 30 and
+p = 3.1e-06, but that compares five prompts to one, so the built-in-to-built-in number is the one to
+quote.
+
+Three caveats the numbers do not carry on their own. Inkling spends reasoning tokens before its answer,
+so 8000 covers thinking and code together and the arms are not cap-equivalent; with `max_tokens` 16 it
+returned empty content after 14 reasoning tokens. Cold load was 20.3 s and sustained decode about
+29 tokens/s, so a timed comparison must discard warm-up. And loading Inkling evicts LFM3, so the next
+LFM3 arm begins cold.
+
+What it settles: the fixture, reference, cases and contract are passable by a competent local model, and
+the harness detects a pass when one occurs, including through the repair path. What it does not: any rate
+for either model beyond what was measured, or anything about the other two fixtures, which Inkling has
+not run.
+
 ### An unfinished candidate is not a wrong one, and now says so
 
 Iteration 60 ended with a run whose candidate contained a match arm of literal `{ ... }`: `rustc`
