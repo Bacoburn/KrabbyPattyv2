@@ -49,6 +49,15 @@ def summary_paths(roots):
     return paths
 
 
+def notes_label(digest):
+    """A short name for the condition a model was given: the pinned notes, or that it had none."""
+    if not digest or digest == "unknown":
+        return "unknown"
+    if digest == "none":
+        return "none"
+    return f"pin:{str(digest)[:8]}"
+
+
 def load_arm(path):
     data = json.loads(Path(path).read_text())
     identity = data.get("identity") or {}
@@ -59,6 +68,7 @@ def load_arm(path):
         "program": identity.get("program") or Path(str(path)).parent.name,
         "cases": identity.get("cases") or "unknown",
         "max_tokens": identity.get("max_tokens") or "unknown",
+        "notes": notes_label(identity.get("context_sha256")),
         "runs": sum(tally.values()) or int(data.get("runs") or 0),
         "tally": tally,
     }
@@ -68,7 +78,7 @@ def group_arms(arms):
     """Pool arms that agree on all four identity fields, because only those are comparable."""
     groups = defaultdict(lambda: {"runs": 0, "tally": defaultdict(int), "arm_count": 0})
     for arm in arms:
-        key = (arm["model"], arm["program"], str(arm["max_tokens"]), arm["cases"])
+        key = (arm["model"], arm["program"], str(arm["max_tokens"]), arm["cases"], arm["notes"])
         group = groups[key]
         group["runs"] += arm["runs"]
         group["arm_count"] += 1
@@ -85,6 +95,7 @@ def row_for(key, group):
         "program": key[1],
         "max_tokens": key[2],
         "cases": key[3],
+        "notes": key[4],
         "arms": group["arm_count"],
         "runs": group["runs"],
         "passed": passed,
@@ -94,13 +105,15 @@ def row_for(key, group):
 
 
 def format_table(rows):
-    header = f"{'model':30s} {'program':22s} {'cap':>6s} {'arms':>4s} {'runs':>4s} {'pass':>4s} {'rate':>6s}  outcomes"
+    header = (f"{'model':30s} {'program':22s} {'cap':>6s} {'notes':>12s} {'arms':>4s} {'runs':>4s} "
+              f"{'pass':>4s} {'rate':>6s}  outcomes")
     lines = [header, "-" * len(header)]
-    for row in sorted(rows, key=lambda r: (r["model"], r["program"], str(r["max_tokens"]))):
+    for row in sorted(rows, key=lambda r: (r["model"], r["program"], str(r["max_tokens"]), r["notes"])):
         outcomes = ", ".join(f"{name} {count}" for name, count in row["tally"].items())
         lines.append(
             f"{row['model'][:30]:30s} {row['program'][:22]:22s} {row['max_tokens']:>6s} "
-            f"{row['arms']:>4d} {row['runs']:>4d} {row['passed']:>4d} {row['rate']:>6.3f}  {outcomes}"
+            f"{row['notes']:>12s} {row['arms']:>4d} {row['runs']:>4d} {row['passed']:>4d} "
+            f"{row['rate']:>6.3f}  {outcomes}"
         )
     return "\n".join(lines)
 

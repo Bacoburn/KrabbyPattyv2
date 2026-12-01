@@ -721,34 +721,72 @@ python3 scripts/grade_table.py /Users/vansh/Development/_hermes-artifacts/2026-1
 
 ```
 <!-- generated:grades -->
-model                        fixture               cap arms runs     dev    both  contract
-------------------------------------------------------------------------------------------
-Inkling-2-Mini-4bit          bitmap_flags        32000    1    1     1/1     1/1       1/1
-Inkling-2-Mini-4bit          bitmap_flags         8000    2    4     0/4     0/4         -
-Inkling-2-Mini-4bit          checked_divide      32000    1    2     2/2     2/2       2/2
-Inkling-2-Mini-4bit          checked_divide       8000    1    3     1/3     1/3       1/1
-Inkling-2-Mini-4bit          csv_field_count      8000    2    5     5/5     5/5       5/5
-LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000    1    6     0/6     0/6       0/3
-LFM3-1.7B-calibrated-oQ8e    checked_divide      12000    1    3     0/3     0/3         -
-LFM3-1.7B-calibrated-oQ8e    checked_divide       5000    2    6     0/6     0/6         -
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000    5   42    6/42    4/42      9/37
-LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000    1    3     0/3     0/3       0/1
-LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000    4   24    0/24    0/24       0/1
+model                        fixture               cap        notes arms runs     dev    both  contract
+-------------------------------------------------------------------------------------------------------
+Inkling-2-Mini-4bit          bitmap_flags        32000 pin:b244dc8f    1    1     1/1     1/1       1/1
+Inkling-2-Mini-4bit          bitmap_flags         8000 pin:b244dc8f    2    4     0/4     0/4         -
+Inkling-2-Mini-4bit          checked_divide      32000 pin:b244dc8f    1    2     2/2     2/2       2/2
+Inkling-2-Mini-4bit          checked_divide       8000 pin:b244dc8f    1    3     1/3     1/3       1/1
+Inkling-2-Mini-4bit          csv_field_count      8000         none    1    5     5/5     5/5       5/5
+Inkling-2-Mini-4bit          csv_field_count      8000 pin:b244dc8f    2    5     5/5     5/5       5/5
+LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000 pin:b244dc8f    1    6     0/6     0/6       0/3
+LFM3-1.7B-calibrated-oQ8e    checked_divide      12000 pin:1ae1fd3f    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:1ae1fd3f    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:3071be07    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07    1    3     0/3     0/3       2/3
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9    2   15    3/15    2/15      3/12
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f    2   24    3/24    2/24      4/22
+LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f    1    3     0/3     0/3       0/1
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f    4   24    0/24    0/24       0/1
 <!-- /generated -->
 ```
 
-Three things the three columns separate that a single pass count cannot:
+Four things the columns separate that a single pass count cannot:
 
-- **6 of 42 on development is 4 of 42 on both splits.** Two LFM3 candidates pass every development case
-  and fail a held-out case. That gap is what the held-out set is for, and it is invisible in the
-  `passed` column of a run summary, which only ever knows the development cases.
-- **A candidate can satisfy the contract and still fail behaviour, and the reverse.** LFM3 reaches 9 of
-  37 on the contract column while passing behaviour 4 of 42; the contract is a shape check, not a
-  correctness check, and the two columns are reported apart for that reason.
+- **The `notes` column is part of the condition, and adding it corrected a published figure.** LFM3's
+  "6 of 42 on `checked_divide` at cap 8000" was a pool of three different pinned-notes revisions
+  (`3071be07` 3 runs, `48ef3ae9` 15, `b244dc8f` 24). The totals still sum to 6 of 42 development, 4 of 42
+  both, 9 of 37 contract, but no single condition produced that number, so the pool is now three rows and
+  the earlier sentence was wrong to call it one arm.
+- **6 of 42 on development is 4 of 42 on both splits.** Per condition: `b244dc8f` is 3/24 on development
+  and 2/24 on both, `48ef3ae9` is 3/15 and 2/15. One candidate in each passes every development case and
+  fails a held-out one. That gap is what the held-out set is for, and it is invisible in the `passed`
+  column of a run summary, which only ever knows the development cases.
+- **A candidate can satisfy the contract and still fail behaviour, and the reverse.** The contract column
+  totals 9 of 37 while behaviour totals 4 of 42; the contract is a shape check, not a correctness check,
+  which is why the two are reported apart.
 - **A dash is a fact.** `-` means no candidate existed to check, which is different from `0/n`. Three of
   the bitmap and checked_divide rows have nothing to grade, so the contract column has no denominator.
 
 A dash and a zero must never be confused, so the table never prints `0/0`.
+
+### The notes may be doing nothing, and that is measurable
+
+The recurring question behind this harness is whether better Rust and C context actually buys passes. It
+is answerable by ablating the notes and changing nothing else: same model, same fixture, same cap, same
+cases, same contract, same attempt budget, only `--context-file` omitted.
+
+```
+Inkling-2-Mini-4bit  csv_field_count  8000  pin:b244dc8f  2 arms   5 runs  5/5 dev  5/5 both  5/5 contract
+Inkling-2-Mini-4bit  csv_field_count  8000  none          1 arm    5 runs  5/5 dev  5/5 both  5/5 contract
+```
+
+Five of five with the 7 KB pinned notes, five of five without them, first attempt each time and no
+repairs. On this fixture the model does not need the notes, so the notes are not the reason for the pass
+and a "context server" would have nothing to explain here.
+
+What this does not show, and should not be quoted as showing:
+
+- That notes never help. It shows they are not load-bearing on `csv_field_count` for a 4-bit Mini model
+  that already knows `libc`'s string functions. `checked_divide` and `bitmap_flags` are the fixtures where
+  the notes might matter, and the model that fails them (LFM3) fails on budget and format, not on
+  knowledge: its capped runs spend 91 % of the budget on reasoning and produce no text.
+- That the notes are useless to a weaker model. Untested; LFM3 has no arm with and without the same
+  notes revision at the same cap, which is the arm that would answer it.
+
+So the honest ordering, if more context is on the table, is: ablate first on a fixture where the model
+sits at the boundary, then decide whether to build retrieval. Two arms of five runs cost about twenty
+minutes of local compute; a context server costs a service to keep alive.
 
 ### The tables here are generated, not typed
 
@@ -780,19 +818,23 @@ python3 scripts/arm_inventory.py /Users/vansh/Development/_hermes-artifacts/2026
 
 ```
 <!-- generated:inventory -->
-model                          program                   cap arms runs pass   rate  outcomes
---------------------------------------------------------------------------------------------
-Inkling-2-Mini-4bit            bitmap_flags.c          32000    1    1    1  1.000  passed 1
-Inkling-2-Mini-4bit            bitmap_flags.c           8000    2    4    0  0.000  token_limit 4
-Inkling-2-Mini-4bit            checked_divide.c        32000    1    2    2  1.000  passed 2
-Inkling-2-Mini-4bit            checked_divide.c         8000    1    3    1  0.333  passed 1, token_limit 2
-Inkling-2-Mini-4bit            csv_field_count.c        8000    2    5    5  1.000  passed 5
-LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000    1    6    0  0.000  build_failed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000    1    3    0  0.000  token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000    2    6    0  0.000  token_limit 6
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000    5   42    6  0.143  build_failed 26, passed 6, reached_grading_failed 5, token_limit 5
-LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000    1    3    0  0.000  build_failed 1, token_limit 2
-LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000    4   24    0  0.000  build_failed 1, token_limit 23
+model                          program                   cap        notes arms runs pass   rate  outcomes
+---------------------------------------------------------------------------------------------------------
+Inkling-2-Mini-4bit            bitmap_flags.c          32000 pin:b244dc8f    1    1    1  1.000  passed 1
+Inkling-2-Mini-4bit            bitmap_flags.c           8000 pin:b244dc8f    2    4    0  0.000  token_limit 4
+Inkling-2-Mini-4bit            checked_divide.c        32000 pin:b244dc8f    1    2    2  1.000  passed 2
+Inkling-2-Mini-4bit            checked_divide.c         8000 pin:b244dc8f    1    3    1  0.333  passed 1, token_limit 2
+Inkling-2-Mini-4bit            csv_field_count.c        8000         none    1    5    5  1.000  passed 5
+Inkling-2-Mini-4bit            csv_field_count.c        8000 pin:b244dc8f    2    5    5  1.000  passed 5
+LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000 pin:b244dc8f    1    6    0  0.000  build_failed 3, token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000 pin:1ae1fd3f    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:1ae1fd3f    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:3071be07    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07    1    3    0  0.000  reached_grading_failed 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f    2   24    3  0.125  build_failed 17, passed 3, reached_grading_failed 2, token_limit 2
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f    1    3    0  0.000  build_failed 1, token_limit 2
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f    4   24    0  0.000  build_failed 1, token_limit 23
 <!-- /generated -->
 ```
 

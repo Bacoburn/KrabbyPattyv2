@@ -28,6 +28,8 @@ SOURCE_ROOT = ROOT / "examples" / "C_source_files"
 FIXTURE_ROOT = ROOT / "tests" / "fixtures"
 
 
+from arm_inventory import notes_label  # noqa: E402
+
 # One implementation of "which summaries were asked for", shared with arm_inventory so a quoted glob
 # behaves the same in both tools.
 from arm_inventory import summary_paths  # noqa: E402
@@ -64,6 +66,7 @@ def resolve(summary_path):
         "model": identity.get("model") or "unknown",
         "stem": stem,
         "max_tokens": str(identity.get("max_tokens") or "unknown"),
+        "notes": notes_label(identity.get("context_sha256")),
         "source": source,
         "dev": dev,
         "holdout": holdout,
@@ -110,7 +113,7 @@ def aggregate(records):
     groups = defaultdict(lambda: defaultdict(int))
     for record in records:
         counts = (record["grade"] or {}).get("counts") or {}
-        key = (record["model"], record["stem"], record["max_tokens"])
+        key = (record["model"], record["stem"], record["max_tokens"], record["notes"])
         for name, value in counts.items():
             groups[key][name] += int(value)
         groups[key]["arms"] += 1
@@ -118,16 +121,16 @@ def aggregate(records):
 
 
 def format_table(groups):
-    header = (f"{'model':28s} {'fixture':18s} {'cap':>6s} {'arms':>4s} {'runs':>4s} {'dev':>7s} "
-              f"{'both':>7s} {'contract':>9s}")
+    header = (f"{'model':28s} {'fixture':18s} {'cap':>6s} {'notes':>12s} {'arms':>4s} {'runs':>4s} "
+              f"{'dev':>7s} {'both':>7s} {'contract':>9s}")
     lines = [header, "-" * len(header)]
-    for key in sorted(groups, key=lambda k: (k[0], k[1], k[2])):
+    for key in sorted(groups, key=lambda k: (k[0], k[1], k[2], k[3])):
         counts = groups[key]
         dev = f"{counts['dev_runs']}/{counts['runs']}" if counts["runs"] else "-"
         both = f"{counts['both_runs']}/{counts['runs']}" if counts["runs"] else "-"
         contract = (f"{counts['contract_runs']}/{counts['contract_checked']}"
                     if counts["contract_checked"] else "-")
-        lines.append(f"{key[0][:28]:28s} {key[1][:18]:18s} {key[2]:>6s} {counts['arms']:>4d} "
+        lines.append(f"{key[0][:28]:28s} {key[1][:18]:18s} {key[2]:>6s} {key[3]:>12s} {counts['arms']:>4d} "
                      f"{counts['runs']:>4d} {dev:>7s} {both:>7s} {contract:>9s}")
     return "\n".join(lines)
 
