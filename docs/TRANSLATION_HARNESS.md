@@ -720,18 +720,21 @@ python3 scripts/grade_table.py /Users/vansh/Development/_hermes-artifacts/2026-1
 ```
 
 ```
-model                       fixture             cap arms runs     dev    both  contract
-Inkling-2-Mini-4bit         bitmap_flags      32000    1    1     1/1     1/1       1/1
-Inkling-2-Mini-4bit         bitmap_flags       8000    2    4     0/4     0/4         -
-Inkling-2-Mini-4bit         checked_divide    32000    1    2     2/2     2/2       2/2
-Inkling-2-Mini-4bit         checked_divide     8000    1    3     1/3     1/3       1/1
-Inkling-2-Mini-4bit         csv_field_count    8000    2    5     5/5     5/5       5/5
-LFM3-1.7B-calibrated-oQ8e   bitmap_flags       8000    1    6     0/6     0/6       0/3
-LFM3-1.7B-calibrated-oQ8e   checked_divide    12000    1    3     0/3     0/3         -
-LFM3-1.7B-calibrated-oQ8e   checked_divide     5000    2    6     0/6     0/6         -
-LFM3-1.7B-calibrated-oQ8e   checked_divide     8000    5   42    6/42    4/42      9/37
-LFM3-1.7B-calibrated-oQ8e   csv_field_count   16000    1    3     0/3     0/3       0/1
-LFM3-1.7B-calibrated-oQ8e   csv_field_count    8000    4   24    0/24    0/24       0/1
+<!-- generated:grades -->
+model                        fixture               cap arms runs     dev    both  contract
+------------------------------------------------------------------------------------------
+Inkling-2-Mini-4bit          bitmap_flags        32000    1    1     1/1     1/1       1/1
+Inkling-2-Mini-4bit          bitmap_flags         8000    2    4     0/4     0/4         -
+Inkling-2-Mini-4bit          checked_divide      32000    1    2     2/2     2/2       2/2
+Inkling-2-Mini-4bit          checked_divide       8000    1    3     1/3     1/3       1/1
+Inkling-2-Mini-4bit          csv_field_count      8000    2    5     5/5     5/5       5/5
+LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000    1    6     0/6     0/6       0/3
+LFM3-1.7B-calibrated-oQ8e    checked_divide      12000    1    3     0/3     0/3         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       5000    2    6     0/6     0/6         -
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000    5   42    6/42    4/42      9/37
+LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000    1    3     0/3     0/3       0/1
+LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000    4   24    0/24    0/24       0/1
+<!-- /generated -->
 ```
 
 Three things the three columns separate that a single pass count cannot:
@@ -747,6 +750,24 @@ Three things the three columns separate that a single pass count cannot:
 
 A dash and a zero must never be confused, so the table never prints `0/0`.
 
+### The tables here are generated, not typed
+
+Both tables above are copies of what the tools print, and a copy drifts. The first hand-written version
+of the grading table was missing its separator row, had narrower columns, and abbreviated the outcome
+list with `...`; the inventory table was three runs off in one denominator a few hours earlier. So the
+tables are now rendered from the artifacts into marked blocks:
+
+```sh
+python3 scripts/sync_doc_tables.py docs/TRANSLATION_HARNESS.md --check   # exit 1 on drift
+python3 scripts/sync_doc_tables.py docs/TRANSLATION_HARNESS.md --write   # rewrite in place
+```
+
+`--check` fails on any difference, including trailing whitespace, and prints the lines that disagree.
+Grading is read from the caches beside each arm, so the check never compiles anything and cannot itself
+change a number; if a cache is missing it errors rather than regenerating a figure quietly. The
+generators read the artifact directories that hold `run-summary.json`, never the document, so a drifted
+table cannot become its own source.
+
 ### Every arm on disk, in one table, read out of the summaries
 
 `scripts/arm_inventory.py` scans `run-summary.json` files and groups arms by the four fields that make
@@ -758,18 +779,21 @@ python3 scripts/arm_inventory.py /Users/vansh/Development/_hermes-artifacts/2026
 ```
 
 ```
-model                       program             cap arms runs pass   rate  outcomes
-Inkling-2-Mini-4bit         bitmap_flags.c    32000    1    1    1  1.000  passed 1
-Inkling-2-Mini-4bit         bitmap_flags.c     8000    2    4    0  0.000  token_limit 4
-Inkling-2-Mini-4bit         checked_divide.c  32000    1    2    2  1.000  passed 2
-Inkling-2-Mini-4bit         checked_divide.c   8000    1    3    1  0.333  passed 1, token_limit 2
-Inkling-2-Mini-4bit         csv_field_count.c  8000    2    5    5  1.000  passed 5
-LFM3-1.7B-calibrated-oQ8e   bitmap_flags.c     8000    1    6    0  0.000  build_failed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e   checked_divide.c  12000    1    3    0  0.000  token_limit 3
-LFM3-1.7B-calibrated-oQ8e   checked_divide.c   5000    2    6    0  0.000  token_limit 6
-LFM3-1.7B-calibrated-oQ8e   checked_divide.c   8000    5   42    6  0.143  build_failed 26, passed 6, ...
-LFM3-1.7B-calibrated-oQ8e   csv_field_count.c 16000    1    3    0  0.000  build_failed 1, token_limit 2
-LFM3-1.7B-calibrated-oQ8e   csv_field_count.c  8000    4   24    0  0.000  build_failed 1, token_limit 23
+<!-- generated:inventory -->
+model                          program                   cap arms runs pass   rate  outcomes
+--------------------------------------------------------------------------------------------
+Inkling-2-Mini-4bit            bitmap_flags.c          32000    1    1    1  1.000  passed 1
+Inkling-2-Mini-4bit            bitmap_flags.c           8000    2    4    0  0.000  token_limit 4
+Inkling-2-Mini-4bit            checked_divide.c        32000    1    2    2  1.000  passed 2
+Inkling-2-Mini-4bit            checked_divide.c         8000    1    3    1  0.333  passed 1, token_limit 2
+Inkling-2-Mini-4bit            csv_field_count.c        8000    2    5    5  1.000  passed 5
+LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000    1    6    0  0.000  build_failed 3, token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000    1    3    0  0.000  token_limit 3
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000    2    6    0  0.000  token_limit 6
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000    5   42    6  0.143  build_failed 26, passed 6, reached_grading_failed 5, token_limit 5
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000    1    3    0  0.000  build_failed 1, token_limit 2
+LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000    4   24    0  0.000  build_failed 1, token_limit 23
+<!-- /generated -->
 ```
 
 Two corrections this table forced, both made in place above:
