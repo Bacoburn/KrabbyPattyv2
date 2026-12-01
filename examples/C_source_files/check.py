@@ -12,7 +12,7 @@ from translator import CandidateError, TranslationError, run
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_CORPUS = "C_source_files"
-CORPORA = (DEFAULT_CORPUS, "mem_ownership_lifetimes", "buf_ptr_str")
+CORPORA = (DEFAULT_CORPUS, "mem_ownership_lifetimes", "buf_ptr_str", "arith_and_err")
 KANI_REPORT_NAME = "kani-report.log"
 DRAFT_PROOF_HEADER = "// Drafted by the planning model from the C source and contract.\n"
 

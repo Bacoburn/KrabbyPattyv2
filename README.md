@@ -21,6 +21,11 @@ The [buffers, pointers, and strings corpus](examples/buf_ptr_str/README.md)
 covers four more classes of C bugs with 20 examples. Run
 `./translate.sh --corpus buf_ptr_str` to translate and check the batch.
 
+The [arithmetic and error handling corpus](examples/arith_and_err/README.md)
+includes 40 examples covering signed overflow, invalid division, implicit
+conversions, and ignored errors. Run `./translate.sh --corpus arith_and_err`
+to translate and check the batch.
+
 ## Translate multithreaded examples
 
 The [pthreads corpus](examples/multi_thread/README.md) includes 15 examples
