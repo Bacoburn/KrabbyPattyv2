@@ -48,7 +48,7 @@ Use the fixture manifest, not exit codes alone, to split supported inputs from e
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 3071be078883d241dd0c73d74641ac78d3a5332a4ce3b83133baea8f2bf0f68a
+    --context-sha256 48ef3ae9b381e337cd464065656799f712b36175234c17b590f2537761b825f5
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -698,6 +698,28 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 2. Use `--cases dev.json` for generation and repairs. Use a separate file with fresh cases through `--verify-rust --json --dev-cases dev.json` after the final candidate. Check for near-duplicate inputs yourself. Do not include holdout input, expected output, or reference solutions in context notes or feedback.
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
+
+### Refusal is data, not a panic
+
+The contract-satisfying candidates from the previous arm satisfied the contract and failed every
+graded case, because they read input with `parse().expect(...)`. Checked with rustc 1.100.0 on the
+input `nope`: that shape exits **101 with empty stdout**, while matching on the parse result and
+printing the contract's own message exits **0 with `invalid` on stdout**. `Result::expect` is the
+cause and the pinned rustdoc says so: "Panics if the value is an Err, with a panic message including
+the passed message, and the content of the Err."
+
+Stating that in the notes moved the arm from 0 of 3 candidates passing dev (0 of 3 both splits) to
+**1 of 2 candidates passing both splits and the contract**, on the same fixture, model, cap and
+system prompt:
+
+| arm | candidates | dev pass | both splits | contract |
+| --- | --- | --- | --- | --- |
+| `runs-text-only` | 3 | 0 | 0 | 2 |
+| `runs` (refusal block) | 2 | 1 | 1 | 1 |
+
+Three runs per arm: a first success, not a rate. The intervals on one pass out of three and zero out
+of three overlap, so the claim the table supports is that this notes set can produce a candidate that
+satisfies both axes, which no earlier arm did, and nothing stronger.
 
 ### An arm summary reports the contract too, or says nobody looked
 

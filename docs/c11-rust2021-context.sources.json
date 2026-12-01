@@ -2,16 +2,16 @@
  "schema_version": 1,
  "notes": {
   "path": "c11-rust2021-context.txt",
-  "sha256": "3071be078883d241dd0c73d74641ac78d3a5332a4ce3b83133baea8f2bf0f68a",
-  "bytes": 5776
+  "sha256": "48ef3ae9b381e337cd464065656799f712b36175234c17b590f2537761b825f5",
+  "bytes": 6539
  },
  "toolchain": {
   "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)",
   "pinned_url_version": "1.100.0",
   "note": "The pinned rustdoc URLs use the same version as the local toolchain; re-pin both together."
  },
- "retrieved_at": "2026-12-01T03:56:56Z",
- "claims_checked_at": "2026-12-01T03:56:56Z",
+ "retrieved_at": "2026-12-01T04:31:38Z",
+ "claims_checked_at": "2026-12-01T04:31:38Z",
  "sources": [
   {
    "url": "https://doc.rust-lang.org/1.100.0/reference/expressions/operator-expr.html",
@@ -124,6 +124,17 @@
    "sha256": "1fdb10f515af98a6d17e26fb1cda16161b39faa2c62cfecd7f9c79fed78e7454",
    "claims": [
     "Returns None if rhs is zero or the operation would result in overflow."
+   ],
+   "check_method": "Fetch the URL and compare the SHA-256 of the response body, then extract the visible text (an html.parser pass with script and style elements dropped) and match the claims with whitespace normalized. Matching raw bytes false-negatives: the sentences are split across lines and interrupted by inline code spans in the page source, so a byte search finds neither, which is the trap recorded from the traits pin. Neither method is assumed here; both were run and the claims below are the sentences that survived."
+  },
+  {
+   "url": "https://doc.rust-lang.org/1.100.0/std/result/enum.Result.html",
+   "http_status": 200,
+   "content_type": "text/html",
+   "bytes": 208660,
+   "sha256": "c399d3cbc205296e441ddaa93315d676c0a779d88b42517f383d8153549e3d27",
+   "claims": [
+    "Panics if the value is an Err, with a panic message including the passed message, and the content of the Err."
    ],
    "check_method": "Fetch the URL and compare the SHA-256 of the response body, then extract the visible text (an html.parser pass with script and style elements dropped) and match the claims with whitespace normalized. Matching raw bytes false-negatives: the sentences are split across lines and interrupted by inline code spans in the page source, so a byte search finds neither, which is the trap recorded from the traits pin. Neither method is assumed here; both were run and the claims below are the sentences that survived."
   }
