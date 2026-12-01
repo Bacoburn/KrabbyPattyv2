@@ -45,6 +45,10 @@ def distinct_ids(rows: list[dict]) -> dict[int, int]:
     seen: dict[str, int] = {}
     identifiers: dict[int, int] = {}
     for row in rows:
+        if not row.get("candidate"):
+            # A run that stopped at the cap saved nothing; it belongs in the run count and has no
+            # bytes to number, so it must not enter the program denominator.
+            continue
         key = digest(Path(row["candidate"]))
         identifiers[row["run"]] = seen.setdefault(key, len(seen) + 1)
     return identifiers
@@ -91,9 +95,9 @@ def counts(development: dict[int, str], holdout: dict[int, str], identifiers: di
         "runs": len(development),
         "distinct": len(set(identifiers.values())),
         "dev_runs": len(passed),
-        "dev_distinct": len({identifiers[run] for run in passed}),
+        "dev_distinct": len({identifiers[run] for run in passed if run in identifiers}),
         "both_runs": len(both),
-        "both_distinct": len({identifiers[run] for run in both}),
+        "both_distinct": len({identifiers[run] for run in both if run in identifiers}),
     }
 
 
@@ -109,7 +113,7 @@ def table(rows: list[dict], development: dict[int, str], holdout: dict[int, str]
     lines = [f"{'run':>3}  {'program':>7}  {'repairs':>7}  {'dev':>9}  {'holdout':>7}  recorded"]
     for row in sorted(rows, key=lambda item: item["run"]):
         run = row["run"]
-        lines.append(f"{run:>3}  {identifiers[run]:>7}  {row.get('repairs', 0):>7}  "
+        lines.append(f"{run:>3}  {identifiers.get(run, '-'):>7}  {row.get('repairs', 0):>7}  "
                      f"{development.get(run, 'n/a'):>9}  {holdout.get(run, 'n/a'):>7}  "
                      f"{row.get('outcome', '')}")
     summary = counts(development, holdout, identifiers)
@@ -148,11 +152,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"grade_arm.py: error: {summary_path} is missing", file=sys.stderr)
         return 2
     rows = json.loads(summary_path.read_text())["rows"]
-    missing = [row["candidate"] for row in rows if not Path(row["candidate"]).exists()]
+    absent = [row["run"] for row in rows if not row.get("candidate")]
+    missing = [row["candidate"] for row in rows
+               if row.get("candidate") and not Path(row["candidate"]).exists()]
     if missing:
         print(f"grade_arm.py: error: {len(missing)} saved candidate(s) missing, first {missing[0]}",
               file=sys.stderr)
         return 2
+    if absent:
+        print(f"note: {len(absent)} run(s) saved no candidate (runs {', '.join(map(str, absent))}); "
+              f"they count in the run denominator and in no program denominator.", file=sys.stderr)
     identifiers = distinct_ids(rows)
     recorded = {row["run"]: "pass" if row["outcome"] == "passed" else row["outcome"] for row in rows}
 
@@ -173,10 +182,18 @@ def main(argv: list[str] | None = None) -> int:
         print("grade_arm.py: error: --source is required unless --no-run is passed", file=sys.stderr)
         return 2
 
-    development = {row["run"]: grade(Path(row["candidate"]), dev_path, source) for row in rows}
-    holdout = {row["run"]: grade(Path(row["candidate"]), holdout_path, source) for row in rows}
+    # A run that saved nothing cannot be compiled: it keeps the outcome the arm recorded, so it
+    # stays visible in both denominators without being graded as if a file existed.
+    gradable = [row for row in rows if row.get("candidate")]
+    development = {row["run"]: recorded[row["run"]] for row in rows if not row.get("candidate")}
+    development.update({row["run"]: grade(Path(row["candidate"]), dev_path, source)
+                        for row in gradable})
+    holdout = {row["run"]: "no candidate" for row in rows if not row.get("candidate")}
+    holdout.update({row["run"]: grade(Path(row["candidate"]), holdout_path, source)
+                    for row in gradable})
     disagreements = [run for run in development
-                     if (development[run] == "pass") != (recorded[run] == "pass")]
+                     if run in identifiers
+                     and (development[run] == "pass") != (recorded[run] == "pass")]
 
     if arguments.json:
         print(json.dumps({"counts": counts(development, holdout, identifiers),

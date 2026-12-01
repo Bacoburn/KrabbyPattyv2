@@ -1411,6 +1411,55 @@ class GradeArmTest(unittest.TestCase):
         self.assertIn("per run", rendered)
         self.assertIn("per distinct", rendered)
 
+    def test_a_run_that_saved_no_candidate_is_counted_but_not_numbered(self):
+        """A token-limited run has no bytes to hash, and that is not an error.
+
+        The first real arm graded after these checks hit this: three of twelve runs stopped at the
+        cap before saving a file, and Path(None) crashed the grader instead of reporting them.
+        """
+        grader = self.load()
+        rows = [{"run": 1, "candidate": None},
+                {"run": 2, "candidate": str(self.write("a.rs", "fn main() {}"))}]
+        identifiers = grader.distinct_ids(rows)
+        self.assertEqual(identifiers, {2: 1})
+        summary = grader.counts({1: "token_limit", 2: "pass"}, {2: "pass"}, identifiers)
+        self.assertEqual(summary["runs"], 2)
+        self.assertEqual(summary["distinct"], 1)
+        self.assertEqual(summary["dev_distinct"], 1)
+
+    def test_the_table_shows_an_unnumbered_run_without_crashing(self):
+        grader = self.load()
+        rendered = grader.table([{"run": 1, "candidate": None, "outcome": "token_limit"}],
+                                {1: "token_limit"}, {}, {})
+        self.assertIn("token_limit", rendered)
+
+    def test_a_null_candidate_does_not_stop_the_arm_from_being_graded(self):
+        summary = self.write("run-summary.json", json.dumps({"rows": [
+            {"run": 1, "candidate": None, "outcome": "token_limit"},
+            {"run": 2, "candidate": str(self.write("ok.rs", "fn main() {}")), "outcome": "passed"}]}))
+        status = self.load().main(["--summary", str(summary), "--dev", "absent.json",
+                                   "--holdout", "absent.json", "--no-run"])
+        self.assertEqual(status, 0)
+
+    def test_an_ungradeable_arm_reports_instead_of_compiling_nothing(self):
+        """The compile path must also survive a null candidate, not just --no-run."""
+        summary = self.write("run-summary.json", json.dumps({"rows": [
+            {"run": 1, "candidate": None, "outcome": "token_limit"}]}))
+        status = self.load().main([
+            "--summary", str(summary),
+            "--dev", str(ROOT / "tests/fixtures/checked_divide/dev.json"),
+            "--holdout", str(ROOT / "tests/fixtures/checked_divide/holdout.json"),
+            "--source", str(ROOT / "examples/C_source_files/checked_divide/checked_divide.c")])
+        self.assertEqual(status, 0)
+
+    def test_a_candidate_path_that_is_gone_still_refuses(self):
+        summary = self.write("run-summary.json", json.dumps({"rows": [
+            {"run": 1, "candidate": str(Path(self.directory) / "gone.rs"),
+             "outcome": "passed"}]}))
+        status = self.load().main(["--summary", str(summary), "--dev", "absent.json",
+                                   "--holdout", "absent.json", "--no-run"])
+        self.assertEqual(status, 2)
+
     def test_a_missing_summary_refuses_rather_than_reporting_zero(self):
         grader = self.load()
         status = grader.main(["--summary", str(Path(self.directory) / "absent.json"),

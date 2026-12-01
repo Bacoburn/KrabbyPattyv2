@@ -694,6 +694,31 @@ pyright -P docs/pyrightconfig.json -p . ./translator.py
 3. Record build, supported-input agreement, expected rejection, and bounded proof outcomes separately. Do not optimize candidates until they pass the checks that matter. Keep model, context bytes, build flags, candidate bytes, cases and seeds with results; `--print-config` captures most of that record mechanically.
 4. To study context quality, start with equal-budget no-notes vs pinned-notes arms. To study repair feedback, give the two arms the same initial candidate and revision budget; change only the feedback. Combining these interventions changes two things at once.
 
+### The no-notes arm, run once against the pinned-notes arm
+
+FABRICA's fourth item asks for an equal-budget no-notes arm before any claim about context quality.
+Both arms ran on `checked_divide` with the same model, endpoint, 3 attempts, temperature 0.1, low
+reasoning effort and a 5,000-token cap, 6 runs each; only the `--context-file` and its pinned digest
+differed. Graded by `scripts/grade_arm.py` on dev and held-out cases:
+
+| arm | dev, per run | dev, per distinct program | held-out |
+| --- | --- | --- | --- |
+| notes, digest `6a1c1ca9` | 3/6 (0.12-0.88) | 1/2 (0.01-0.99) | 0 of 6 runs, 0 of 2 programs |
+| no notes | 1/6 (0.00-0.64) | 1/5 (0.01-0.72) | 0 of 6 runs, 0 of 5 programs |
+
+Read three ways, because the headline supports none of them on its own:
+
+- The three passing notes-on runs are **one program**: identical bytes three times at temperature
+  0.1. Per-run 3/6 is one solution resampled.
+- **Neither arm passes a held-out case.** The program that passes dev in each arm mismatches on the
+  second split, so a dev pass is not a correct translation.
+- **The notes changed the failure mode.** Without notes, 4 of 6 runs failed to compile (`E0433`
+  unresolved crate, then `E0308`); with notes, all 6 compiled and half stopped at the cap.
+
+Six runs per arm with one program behind each pass leaves intervals compatible with almost
+anything. This is a direction, not a rate, and a second pass needs a cap the model can finish under
+or a repair loop before the numbers mean more.
+
 ### What this harness implements from that method
 
 `translator.py` computes a deterministic `structure_summary` of the visible C source before requesting a translation: `#include` names, single-line function definitions, identifiers called but not defined in the source, whether `argc` or `argv` are read, and whether file-scope state is declared. It scans the source text only. It never reads the case manifests, so no evaluation input can reach a prompt through this path; a test fails if any fixture stdin appears in a captured request payload. The summary labels itself `best-effort prompt guidance, not compiler IR`, mirroring FABRICA's statement that its own extractor's records are prompt guidance rather than compiler IR because parsing is best-effort. Multi-line definitions, macro expansion and multi-line file-scope initializers are not recovered. Pass `--no-structure-summary` to run the no-summary arm of a context study; the `--print-config` record carries the `structure_summary` flag so each arm shows which it used.
