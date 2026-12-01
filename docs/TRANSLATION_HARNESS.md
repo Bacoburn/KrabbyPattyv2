@@ -667,6 +667,16 @@ sh scripts/check_and_verify.sh
 
 That script refuses to run against a dirty tree, runs the documented suite (`python3 -m unittest discover -v`), and prints the verified commit alongside the fresh output, so a "verified" claim always maps to a specific commit. It contains no test exclusion and no local skip hack: the suite exits 0 as it stands, so nothing needs bypassing. A pass is fresh evidence only for the commit it names, not for later edits.
 
+Two refusals were missing until they were observed producing false passes on 2026-11-30. The run
+printed `VERIFICATION PASSED at 36de26a: suite green` with `note: could not read the test count`,
+because the evidence file had already been removed by the script's own exit trap, and the count
+`sed` could not read was allowed to fall through to a pass. Separately, an `--amend` during the
+suite left the pass labelled with the older commit while the push carried the newer one. So the
+script now fails when no `Ran N tests` line is readable, and fails when HEAD differs at the end of
+the run from the commit it started on. `SUITE_CMD` exists only so `tests/test_translator.py` can
+exercise those refusals end to end in a throwaway repository; leave it unset when collecting
+evidence.
+
 Static analysis is environment-dependent. `pyright-cli` is not installed here and `npx --offline` fails (npm registry cache miss, verified 2026-11-30), so the script prints a clean skip rather than treating the missing binary as a pass. `STRICT_STATIC=1` turns that skip into a failure for environments where pyright is expected. When pyright is available, run it with the pinned arena:
 
 ```sh

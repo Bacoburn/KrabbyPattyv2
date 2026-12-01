@@ -25,7 +25,9 @@ cd "$repo_root" || exit 1
 # Intentionally unquoted at the call site: -v and the rest are arguments to
 # python3, so the shell must split them. Quoting the whole string made the
 # shell look for a command literally named "python3 -m unittest discover -v".
-suite_cmd="python3 -m unittest discover -v"
+suite_cmd="${SUITE_CMD:-python3 -m unittest discover -v}"
+# SUITE_CMD exists so tests/test_translator.py can exercise this script's refusals end to end
+# without faking git or patching the file. Leave it unset for real evidence.
 
 # --- Gate 1: tracked files must be unmodified, so evidence maps to a commit ---
 if ! git diff --quiet HEAD -- . 2>/dev/null; then
@@ -72,13 +74,15 @@ fi
 # arena to the repo root so that if it is ever run here it cannot wander into
 # scratch directories and emit false diagnostics. Absence is a skip by default;
 # set STRICT_STATIC=1 to make it a failure.
+static_evidence=$(mktemp "${TMPDIR:-/tmp}/hermes-verify-static.XXXXXX") || exit 1
+trap 'rm -f "$evidence" "$static_evidence"' EXIT INT TERM
 if command -v pyright >/dev/null 2>&1; then
-    if pyright -P docs/pyrightconfig.json -p . ./translator.py >"$evidence" 2>&1; then
+    if pyright -P docs/pyrightconfig.json -p . ./translator.py >"$static_evidence" 2>&1; then
         echo "pyright exit: 0 (command: pyright -P docs/pyrightconfig.json -p . ./translator.py)"
     else
         pyright_status=$?
         echo "--- pyright output (head 40) ---"
-        head -40 "$evidence"
+        head -40 "$static_evidence"
         echo "pyright exit: $pyright_status"
         exit "$pyright_status"
     fi
@@ -91,13 +95,26 @@ else
 fi
 
 echo
+# The commit label must describe the tree the suite actually ran against. It moved once mid-run
+# (an amend while the suite was going), and the run then reported PASS at a commit whose tree had
+# already been replaced.
+final_rev=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+if [ "$final_rev" != "$head_rev" ]; then
+    echo "REFUSED to report pass: HEAD moved from $head_rev to $final_rev while the suite ran."
+    echo "Re-run against one commit."
+    exit 1
+fi
+
 # Report the count the suite itself printed, never a remembered number.
 # A hardcoded total silently lied when the suite grew from 51 to 52 tests.
-ran_count=$(sed -n 's/^Ran \([0-9][0-9]*\) test.*/\1/p' "$evidence" | tail -1)
-if [ -n "$ran_count" ]; then
-    echo "VERIFICATION PASSED at $head_rev: suite $ran_count tests green, tracked tree clean."
-else
-    echo "VERIFICATION PASSED at $head_rev: suite green, tracked tree clean."
-    echo "note: could not read the test count from the suite output; see the tail above."
+ran_count=$(sed -n 's/^Ran \([0-9][0-9]*\) test.*/\1/p' "$evidence" 2>/dev/null | tail -1)
+if [ -z "$ran_count" ]; then
+    # An unreadable count used to fall through to "suite green". That is how a run whose output
+    # file had already been deleted by a trap still reported a pass, with no tests counted.
+    echo "REFUSED to report pass: the suite printed no readable \"Ran N tests\" line."
+    echo "--- suite output (head 20) ---"
+    head -20 "$evidence" 2>/dev/null
+    exit 1
 fi
+echo "VERIFICATION PASSED at $head_rev: suite $ran_count tests green, tracked tree clean."
 exit 0

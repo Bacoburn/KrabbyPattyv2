@@ -1463,3 +1463,62 @@ class MutateOracleTest(unittest.TestCase):
         self.assertEqual(set(produced), {"swap-arms", "narrow-domain", "widen-domain"})
         for name, text in produced.items():
             self.assertNotEqual(text, self.SOURCE, name)
+
+class VerifyScriptTest(unittest.TestCase):
+    """The verification script must refuse the passes it actually produced by accident."""
+
+    def repo(self):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+
+        root = Path(tempfile.mkdtemp(prefix="hermes-verify-script-"))
+        self.addCleanup(shutil.rmtree, root, True)
+        (root / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts" / "check_and_verify.sh", root / "scripts" / "check_and_verify.sh")
+        (root / "notes.txt").write_text("clean\n")
+        env = dict(os.environ, GIT_AUTHOR_NAME="T", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="T", GIT_COMMITTER_EMAIL="t@example.com")
+        for argv in (["git", "init", "-q"], ["git", "add", "-A"], ["git", "commit", "-qm", "init"]):
+            subprocess.run(argv, cwd=root, env=env, check=True, capture_output=True)
+        return root, env
+
+    def run_script(self, root, env, suite_cmd=None):
+        import os
+        import subprocess
+
+        local = dict(env)
+        if suite_cmd is None:
+            local.pop("SUITE_CMD", None)
+        else:
+            local["SUITE_CMD"] = suite_cmd
+        return subprocess.run(["sh", "scripts/check_and_verify.sh"], cwd=root, env=local,
+                              capture_output=True, text=True, timeout=300)
+
+    def test_a_suite_that_prints_no_count_is_not_a_pass(self):
+        root, env = self.repo()
+        run = self.run_script(root, env, "true")
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("no readable", run.stdout)
+        self.assertNotIn("VERIFICATION PASSED", run.stdout)
+
+    def test_the_count_is_the_one_the_suite_printed(self):
+        root, env = self.repo()
+        run = self.run_script(root, env, "echo Ran 7 tests in 0.01s")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("suite 7 tests green", run.stdout)
+
+    def test_head_moving_during_the_suite_is_refused(self):
+        root, env = self.repo()
+        run = self.run_script(root, env, "git commit -q --allow-empty -m moved")
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("HEAD moved", run.stdout)
+
+    def test_a_dirty_tree_is_still_refused(self):
+        root, env = self.repo()
+        (root / "notes.txt").write_text("dirty\n")
+        run = self.run_script(root, env, "true")
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("tracked files are modified", run.stdout)
+
