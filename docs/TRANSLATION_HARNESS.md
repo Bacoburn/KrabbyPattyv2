@@ -7,6 +7,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
 <!-- generated:toc -->
 - [Verify an existing candidate without a model](#verify-an-existing-candidate-without-a-model)
   - [Compare two candidates or two models](#compare-two-candidates-or-two-models)
+  - [Four fixture families, each proven passable before any rate about it means anything](#four-fixture-families-each-proven-passable-before-any-rate-about-it-means-anything)
 - [Keep references fixed across repairs](#keep-references-fixed-across-repairs)
   - [What the notes do and do not cover](#what-the-notes-do-and-do-not-cover)
   - [The contract has to cover the inputs that do not parse](#the-contract-has-to-cover-the-inputs-that-do-not-parse)
@@ -105,6 +106,35 @@ Generate each arm from the same C source with the same context file and digest, 
 Use the fixture manifest, not exit codes alone, to split supported inputs from expected rejections. Put exact expected stdout, stderr and status in the fixtures when possible. Keep the holdout fixture file and grader output out of repair prompts and context notes. This mode grades standalone stdin programs, not the OpenTTD target's separate file-based harness.
 
 `--dev-cases` is optional and only accepted with `--verify-rust --json`. Pass the exact manifest used for development. The grader compares stdin bytes before invoking either compiler, including seeded inputs on the grading side. It returns `fixture_overlap` and counts distinct overlapping inputs without printing them. An unreadable or invalid development manifest returns `invalid_dev_cases`. This does not check semantically equivalent inputs, duplicate fixtures within a split, or material leaked through notes or prompts. Any development inputs from elsewhere need to be listed in the manifest for the check to cover them.
+
+### Four fixture families, each proven passable before any rate about it means anything
+
+A pass rate is about a program as much as about a model, so the number of distinct programs is the
+denominator that matters, and for most of this harness's history it was three. Every fixture directory holds
+a `reference.rs` that the harness itself grades, which is what rules out the other explanation for a zero:
+a fixture asking for something no correct translation produces.
+
+| fixture | cases | dev | held-out | reference |
+| --- | --- | --- | --- | --- |
+| `checked_divide` | 8 | 6 | 2 | passes both splits |
+| `csv_field_count` | 10 | 6 | 4 | passes both splits |
+| `bitmap_flags` | 10 | 5 | 5 | passes both splits |
+| `run_length_encode` | 10 | 5 | 5 | passes both splits |
+
+```sh
+python3 -B scripts/check_fixture.py tests/fixtures/checked_divide --source examples/C_source_files/checked_divide/checked_divide.c
+python3 -B scripts/check_fixture.py tests/fixtures/csv_field_count --source examples/C_source_files/csv_field_count/csv_field_count.c
+python3 -B scripts/check_fixture.py tests/fixtures/bitmap_flags --source examples/C_source_files/bitmap_flags/bitmap_flags.c
+python3 -B scripts/check_fixture.py tests/fixtures/run_length_encode --source examples/C_source_files/run_length_encode/run_length_encode.c
+```
+
+`run_length_encode` was added because the arms had been grading one program per capability: division
+semantics, CSV field counting, a bitmask. A streaming byte encoder exercises different code, `getchar` until
+EOF and a run-length split at 255, and it was built the way the others were: declared inputs in
+`cases.json`, expected bytes produced by the C reference rather than typed, and a hand-written `reference.rs`
+accepted by `check_fixture.py` before any arm ran against it. Ten cases over four reverse-order and
+boundary inputs is still a small fixture; it widens the program denominator by one, and it does not make a
+result on it general.
 
 ## Keep references fixed across repairs
 

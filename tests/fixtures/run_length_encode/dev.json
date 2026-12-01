@@ -1,0 +1,22 @@
+[
+ {
+  "stdin": "aaabbc",
+  "stdout": "3 61\n2 62\n1 63\n"
+ },
+ {
+  "stdin": "abcabc",
+  "stdout": "1 61\n1 62\n1 63\n1 61\n1 62\n1 63\n"
+ },
+ {
+  "stdin": "zzzz",
+  "stdout": "4 7a\n"
+ },
+ {
+  "stdin": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "stdout": "255 61\n5 61\n"
+ },
+ {
+  "stdin": "\u0000\u0000\u0001",
+  "stdout": "2 00\n1 01\n"
+ }
+]
