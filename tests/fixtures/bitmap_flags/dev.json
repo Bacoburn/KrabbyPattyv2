@@ -1,0 +1,22 @@
+[
+ {
+  "stdin": "0\n",
+  "stdout": "\n"
+ },
+ {
+  "stdin": "3\nadd 1\nadd 5\nremove 1\n",
+  "stdout": "5\n"
+ },
+ {
+  "stdin": "4\nadd 63\nadd 0\nadd 63\nremove 63\n",
+  "stdout": "0\n"
+ },
+ {
+  "stdin": "2\nadd 2\nadd 2\n",
+  "stdout": "2\n"
+ },
+ {
+  "stdin": "1\nadd 64\n",
+  "stdout": "invalid\n"
+ }
+]

@@ -787,6 +787,24 @@ class TranslatorTest(unittest.TestCase):
         self.assertNotIn("print nothing", system)
         self.assertNotIn("exit 1", system)
 
+    def test_the_failure_message_is_printed_after_the_evidence(self):
+        """A capped run that wrote 31,000 characters has to show them, and still classify."""
+
+        import io
+
+        import translator as translator_module
+
+        class Failure(Exception):
+            content = "Some(text)\n```rust\npub fn update_flags"
+
+        stream = io.StringIO()
+        translator_module.report_failure(Failure("model reached the token limit before finishing; x"),
+                                         stream)
+        written = stream.getvalue()
+        self.assertIn("pub fn update_flags", written)
+        self.assertTrue(written.rstrip().endswith("x"),
+                        "the arm classifies a run from its last line, so the message goes last")
+
     def test_the_token_limit_message_says_what_the_budget_was_spent_on(self):
         """A cap that is hit says nothing useful unless it says what consumed it.
 
@@ -852,6 +870,12 @@ class RepeatArmTest(unittest.TestCase):
         )
         cls.arm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.arm)
+
+    def test_a_run_whose_log_carries_partial_text_still_classifies(self):
+        log = ("partial text follows, unmodified:\nSome(text)\n\n"
+               "Translation failed: model reached the token limit before finishing; x "
+               "[finish_reason='length', completion_tokens=8000, 31548 characters of text]\n")
+        self.assertEqual(self.arm.classify_run(log, 1, False), "token_limit")
 
     def test_a_capped_run_records_what_consumed_the_budget(self):
         log = ("Translation failed: model reached the token limit before finishing; the request "
@@ -1372,7 +1396,9 @@ class FixtureFamilyTest(unittest.TestCase):
 
     def tests_each_family_has_two_balanced_disjoint_splits(self):
         families = sorted(q.name for q in self.FIXTURES.iterdir() if q.is_dir())
-        self.assertEqual(families, ["checked_divide"], families)
+        # A pin, not a glob: adding a fixture is a deliberate act with a reference behind it, so the
+        # list grows only when someone edits this line.
+        self.assertEqual(families, ["bitmap_flags", "checked_divide"], families)
         for family in families:
             with self.subTest(family=family):
                 dev = json.loads((self.FIXTURES / family / "dev.json").read_text())
@@ -1380,7 +1406,7 @@ class FixtureFamilyTest(unittest.TestCase):
                 self.assertEqual(len(dev), len(hold), json.dumps([dev, hold]))
                 for case in dev + hold:
                     self.assertIn("stdin", case)
-                    self.assertIn("stdout", case)
+                    self.assertTrue("stdout" in case or "stdout_hex" in case, case)
                 overlap = {c["stdin"] for c in dev} & {c["stdin"] for c in hold}
                 self.assertEqual(overlap, set(), sorted(overlap))
 
@@ -1832,6 +1858,82 @@ class ProveCandidateTest(unittest.TestCase):
         self.assertEqual(module.main([str(ROOT / "examples/C_source_files/checked_divide/proof.rs"),
                                       "--candidate", str(ROOT / "tests/fixtures/checked_divide/reference.rs"),
                                       "--kani", "absent-kani"]), 2)
+
+class BuildCasesTest(unittest.TestCase):
+    """A fixture is only worth measuring when its expected output came from the reference itself."""
+
+    def setUp(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "build_cases", ROOT / "scripts" / "build_cases.py")
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.cases = self.root / "cases.json"
+
+    def write_cases(self, document):
+        self.cases.write_text(json.dumps(document), encoding="utf-8")
+
+    def test_a_shared_input_across_the_splits_is_refused(self):
+        self.write_cases({"dev": ["4 3\n", "7 2\n", "nope\n"],
+                          "holdout": ["7 2\n", "5 0\n", "1 2 3\n"]})
+        with self.assertRaises(SystemExit) as raised:
+            self.module.build(self.cases, self.root / "out",
+                              runner=lambda stdin: (b"", b"", 0))
+        self.assertIn("holdout case 1 repeats a development input",
+                      str(raised.exception))
+        self.assertFalse((self.root / "out" / "dev.json").exists())
+
+    def test_the_manifest_records_what_the_reference_did(self):
+        self.write_cases({"dev": ["4 3\n", "-7 2\n", "nope\n"],
+                          "holdout": ["7 -2\n", "5 0\n", ""]})
+
+        def runner(stdin):
+            return {b"4 3\n": (b"1 1\n", b"", 0)}.get(stdin, (b"invalid\n", b"", 0))
+
+        self.module.build(self.cases, self.root / "out", runner=runner)
+        dev = json.loads((self.root / "out" / "dev.json").read_text())
+        self.assertEqual(dev[0], {"stdin": "4 3\n", "stdout": "1 1\n"})
+        self.assertEqual(dev[2]["stdout"], "invalid\n")
+
+    def test_bytes_that_are_not_text_are_written_as_hex(self):
+        self.write_cases({"dev": ["a", "b", "c"], "holdout": ["d", "e", "f"]})
+        self.module.build(self.cases, self.root / "out",
+                          runner=lambda stdin: (b"\xff\n", b"", 0))
+        dev = json.loads((self.root / "out" / "dev.json").read_text())
+        self.assertEqual(dev[0], {"stdin": "a", "stdout_hex": "ff0a"})
+
+    def test_every_committed_manifest_still_matches_its_reference(self):
+        """A fixture built from the C reference goes stale the moment the C changes."""
+
+        root = ROOT / "examples" / "C_source_files"
+        declared = sorted(root.glob("*/cases.json"))
+        self.assertTrue(declared, "no example declares cases, so this guard is testing nothing")
+        for cases in declared:
+            example = cases.parent
+            sources = [path for path in example.glob("*.c") if path.name != "agent.py"]
+            if len(sources) != 1:
+                continue
+            fixture = ROOT / "tests" / "fixtures" / example.name
+            with self.subTest(example=example.name):
+                runner = self.module.reference_runner(sources[0])
+                built = self.module.build(cases, self.root / example.name, runner=runner)
+                for key, filename in (("dev", "dev.json"), ("holdout", "holdout.json")):
+                    committed = (fixture / filename).read_text(encoding="utf-8")
+                    fresh = (built[key][0]).read_text(encoding="utf-8")
+                    self.assertEqual(committed, fresh,
+                                     f"{example.name}/{filename} no longer matches its reference")
+
+    def test_a_nonzero_exit_is_recorded_not_hidden(self):
+        self.write_cases({"dev": ["a", "b", "c"], "holdout": ["d", "e", "f"]})
+        self.module.build(self.cases, self.root / "out",
+                          runner=lambda stdin: (b"", b"read failed\n", 1))
+        dev = json.loads((self.root / "out" / "dev.json").read_text())
+        self.assertEqual(dev[0], {"stdin": "a", "stderr": "read failed\n", "exit_code": 1})
+
 
 class CheckContractTest(unittest.TestCase):
     """Eight of eight candidates matched behavior on every case while defining no contract function."""

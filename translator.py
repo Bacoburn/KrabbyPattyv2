@@ -302,6 +302,22 @@ def token_limit_detail(choice: dict, content, usage) -> str:
     return ", ".join(parts)
 
 
+def report_failure(error, stream=None) -> None:
+    """Print the failure message last, after any evidence the failure carries.
+
+    An arm classifies a run from its final line, so evidence goes above the message and never below
+    it. A run that lost its budget after writing 31,000 characters has to show those characters
+    somewhere, or the only record of what the model was doing is the number of characters.
+    """
+
+    stream = stream or sys.stderr
+    partial = getattr(error, "content", "")
+    if partial:
+        print("partial text follows, unmodified:", file=stream)
+        print(partial, file=stream)
+    print(f"Translation failed: {error}", file=stream)
+
+
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,
                         temperature=None, require_rust_fence=False, recover_fenced_truncation=False):
     truncation = None
@@ -736,7 +752,7 @@ def main():
             return int(report["status"] != "pass")
         translate(args)
     except (TranslationError, OSError, ValueError) as error:
-        print(f"Translation failed: {error}", file=sys.stderr)
+        report_failure(error)
         return 1
     return 0
 

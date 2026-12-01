@@ -1,0 +1,22 @@
+[
+ {
+  "stdin": "2\nremove 7\nadd 7\n",
+  "stdout": "7\n"
+ },
+ {
+  "stdin": "129\n",
+  "stdout": "invalid\n"
+ },
+ {
+  "stdin": "2\nadd -1\n",
+  "stdout": "invalid\n"
+ },
+ {
+  "stdin": "3\nadd 1\nflush 2\nadd 3\n",
+  "stdout": "invalid\n"
+ },
+ {
+  "stdin": "1\nadd 31\n",
+  "stdout": "31\n"
+ }
+]

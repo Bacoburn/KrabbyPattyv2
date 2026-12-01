@@ -708,6 +708,40 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### The first number from a second program, and it is zero
+
+`bitmap_flags`, 6 runs, same model and notes and cap as the `checked_divide` arms: **0/6 dev, 0/6 both
+splits, 0/3 contract**, with 3 build failures and 3 caps. Nothing from one program carries to the
+other, and the failure mode changes with the program: every `checked_divide` cap was a tool call with
+no text, while every `bitmap_flags` cap spent all 8000 tokens on 29,000 to 31,000 characters of text.
+
+That is what `limit_detail` was for. The same label described two different failures, and without the
+field both would have been written down as "verbose" and answered with a larger cap.
+
+The partial text itself was still being thrown away, because the runner keeps only the terminal
+message. `report_failure` now prints whatever the failure carries above the message, and the message
+stays last because the classifier reads the last line.
+
+### A second fixture has to be built before a second number means anything
+
+Case manifests existed only for `checked_divide`, so every rate above is one program. A fixture needs
+three things, and the missing two are now scripted:
+
+- **inputs**, declared per split in `cases.json` under the example directory, because a generated
+  stream needs a grammar per program and a wrong grammar builds a wrong fixture;
+- **expected output**, produced by running the C reference with the validator's own flags
+  (`scripts/build_cases.py --source examples/C_source_files/bitmap_flags/bitmap_flags.c --cases
+  examples/C_source_files/bitmap_flags/cases.json --out tests/fixtures/bitmap_flags`), never
+  transcribed by hand, so a case cannot ask for something the reference does not do;
+- **a reference translation that passes both splits**, written by hand and proved with
+  `scripts/check_fixture.py`, because a fixture nobody has passed cannot support a claim about a
+  model.
+
+The builder refuses a held-out input that repeats a development one, refuses fewer than three inputs
+per split, refuses a repeat inside a split, and writes non-text bytes as `stdout_hex` so binary output
+survives. `bitmap_flags` is the first example through it: 10 cases, dev and holdout both passed by a
+hand-written reference, and a contract that names `update_flags`.
+
 ### Here, a repair round is what makes a candidate compile at all
 
 Twelve runs with `--attempts 1` against twelve with `--attempts 3`, everything else identical:
