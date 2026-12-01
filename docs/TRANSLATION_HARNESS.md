@@ -532,7 +532,9 @@ it across the entire input space rather than a sample.
 
 | Question | First source | How to pin it |
 | --- | --- | --- |
-| Does Rust provide this API? What does it guarantee? | [Rust standard library](https://doc.rust-lang.org/1.100.0/std/) | Match `rustc --version`; use that release in the URL. Start with `rustup doc --path --std` on complete rustup installations. |
+| Does Rust provide this API? What does it guarantee? | [Rust standard library](https://doc.rust-lang.org/1.100.0/std/) | Match `rustc --version`; use that release in the URL. `rustup doc --path --std` only helps when the active toolchain is the one that compiles the harness and has its docs installed, which is not the case here (see below). |
+| What does the borrow checker require of this ownership pattern? | [The Rustonomicon](https://doc.rust-lang.org/nomicon/) and the [Reference chapter on destructors](https://doc.rust-lang.org/1.100.0/reference/destructors.html) | The Nomicon is not versioned by release; the Reference is. Record which one the claim came from. |
+| Why did this translation fail to compile? | [Rust error index](https://doc.rust-lang.org/error_codes/) | Quote the error code and the compiler release; the index follows current stable, so confirm the wording against the pinned release's page. |
 | Does Rust 2021 allow or define this construct? | [Rust Reference](https://doc.rust-lang.org/1.100.0/reference/) | Match the compiler release and record the edition separately. |
 | What must a user import or bring into scope to use a language feature? | [The Rust Programming Language](https://doc.rust-lang.org/1.100.0/book/) at the rustc release | The Reference defines constructs without saying what callers must import; the Book carries the in-scope rules. Cite the chapter and edition. |
 | What does C11 define before translation? | [WG14 N1570, public C11 committee draft](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf) | Cite section numbers. Distinguish defined, implementation-defined and undefined behavior. |
@@ -541,6 +543,14 @@ it across the entire input space rather than a sample.
 A docs MCP such as [Context7](https://context7.com/docs/overview) is useful for discovering relevant pages and examples. Use public API names in remote queries, not project source, diagnostics or private tests. Open the official sources, select short excerpts, and record the version, URL and hash of the resulting local notes file. Feed that fixed file to the harness rather than letting retrieval change during a comparison. Neither Context7 nor any other remote service is needed to replay a candidate.
 
 Measured 2026-11-30 against `/websites/doc_rust-lang_stable_std` (source reputation High, 85,947 snippets): a query for `read_to_string`, `read_until` and byte-oriented reading returned the current stable semantics, and `read_to_string` erroring on invalid UTF-8 and `read_until` retaining the delimiter both match the pinned 1.100.0 pages. The resolver reported `Version note: /websites/doc_rust-lang_stable_std has no indexed documentation for version 1.100.0; current documentation is served instead.` It therefore cannot pin the compiler release this harness compiles with, and a silent fallback to current docs is exactly the drift a comparison must reject. Keep Context7 as a discovery and cross-check aid; keep the versioned URLs and the hash-pinned notes file as the authoritative reference. Re-run this check if the pinned `rustc` version changes.
+
+Offline documentation is not automatically documentation of the right release. Measured 2026-11-30 on
+the machine that runs this harness: `rustc --version` reports `1.100.0 (0ef1bc386 2026-11-09) (Homebrew)`,
+which rustup does not manage, and `rustup toolchain list` shows two toolchains. Only
+`nightly-2026-08-21` has `share/doc/rust/html` (907 MB); the active stable toolchain has none. So
+`rustup doc` here opens a different release from the one that compiles the candidates, and a local
+docs server indexing those files would inherit the same drift that makes Context7 unusable as a pin.
+Offline is a property of where the bytes live, not of whether they describe 1.100.0.
 
 Fetching a pinned URL is not proof its content is unchanged; it is proof the page still resolves. Checked 2026-11-30 with plain HTTP GET: the 1.100.0 std, `BufRead`, `from_utf8` and Reference pages, the N1570 PDF, the UBSan page, the three Liquid pages, and both arXiv form of FABRICA all returned `200`. A later `404`, redirect to a different version, or a moved URL means this guide's citations are stale and the affected notes must be re-pinned.
 
