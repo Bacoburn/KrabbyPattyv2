@@ -1,0 +1,18 @@
+[
+ {
+  "stdin": "\u0003\u0001\u0002\u0003",
+  "stdout": "3 6\n"
+ },
+ {
+  "stdin": "\u0000",
+  "stdout": "0 0\n"
+ },
+ {
+  "stdin": "\tabcdefghi",
+  "stdout": "invalid\n"
+ },
+ {
+  "stdin": "\u0005\u0001\u0002",
+  "stdout": "invalid\n"
+ }
+]
