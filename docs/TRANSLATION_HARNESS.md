@@ -55,6 +55,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [A second fixture has to be built before a second number means anything](#a-second-fixture-has-to-be-built-before-a-second-number-means-anything)
   - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
+  - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
   - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
   - [An arm summary reports the contract too, or says nobody looked](#an-arm-summary-reports-the-contract-too-or-says-nobody-looked)
@@ -1370,6 +1371,26 @@ means `--attempts 2` would have recorded them as failures. The default is three 
 The pooled line mixes models, fixtures and harness revisions, so it describes the archive and not any one
 condition. Inkling's 1.000 is three runs out of three and says almost nothing; LFM3's 11 of 65 is the arm
 with enough runs to mean something, and it reads as one rescue in six.
+
+### The recovery gate works, and has never had a reply it could rescue
+
+A reply with several fenced blocks cannot compile as a whole, so `recover_from_blocks` builds each block
+and adopts one only when it is the unique one that passes. It is on the critical path and had no test of its
+own: the only test beside it pinned the log detector at `tests/test_translator.py:995`, not the gate that
+decides by building.
+
+`tests/test_recovery.py` now exercises it against rustc in six cases, and it passes all six: one broken block
+beside one passing block yields the passing block; two passing blocks yield nothing, because choosing between
+them would invent which is the file; a single block is left to the extractor and stages no files; a reply with
+no blocks yields nothing; a block that compiles but prints the wrong bytes is refused, which is the difference
+between compiling and passing; and the gate stages exactly `staged-0.rs` and `staged-1.rs` into the workspace
+and writes nothing else.
+
+What the archive says about it is the other half. `used_recovery` is false in all 193 rows, and the message it
+keys on appears zero times in 211 archived run logs, two independent readings of the same fact. Ten of those
+logs contain two or more fenced blocks, so the gate was eligible, and it adopted a candidate in none of them:
+every one of those replies was cut off at the token cap, and a truncated reply cannot pass a build, which
+means the gate's only eligibility so far has been in the one situation where it cannot help.
 
 ### Two notes, twelve runs each, and no measurable difference
 
