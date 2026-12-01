@@ -41,14 +41,14 @@ Generate each arm from the same C source with the same context file and digest, 
 
 Use the fixture manifest, not exit codes alone, to split supported inputs from expected rejections. Put exact expected stdout, stderr and status in the fixtures when possible. Keep the holdout fixture file and grader output out of repair prompts and context notes. This mode grades standalone stdin programs, not the OpenTTD target's separate file-based harness.
 
-`--dev-cases` is optional and only accepted with `--verify-rust --json`, or with `--print-config` where it is recorded but not checked. Pass the exact manifest used for development. The grader compares stdin bytes before invoking either compiler, including seeded inputs on the grading side. It returns `fixture_overlap` and counts distinct overlapping inputs without printing them. An unreadable or invalid development manifest returns `invalid_dev_cases`. This does not check semantically equivalent inputs, duplicate fixtures within a split, or material leaked through notes or prompts. Any development inputs from elsewhere need to be listed in the manifest for the check to cover them.
+`--dev-cases` is optional and only accepted with `--verify-rust --json`. Pass the exact manifest used for development. The grader compares stdin bytes before invoking either compiler, including seeded inputs on the grading side. It returns `fixture_overlap` and counts distinct overlapping inputs without printing them. An unreadable or invalid development manifest returns `invalid_dev_cases`. This does not check semantically equivalent inputs, duplicate fixtures within a split, or material leaked through notes or prompts. Any development inputs from elsewhere need to be listed in the manifest for the check to cover them.
 
 ## Keep references fixed across repairs
 
 ```sh
 python3 translator.py input.c --cases dev.json --output candidate.rs \
     --model '<exact-model-id>' --context-file docs/c11-rust2021-context.txt \
-    --context-sha256 e5c4a667f2f875a2db3dd01c418eba327ee0739cd30dc5367d50304b6149d7e7
+    --context-sha256 6a1c1ca95f293c8fa4cc515cc368c6047c564fec3d88adbc264a26cdae06034e
 ```
 
 The default endpoint is `http://127.0.0.1:11434/v1` (an Ollama-style port). A local oMLX server on `127.0.0.1:8080` needs `--endpoint http://127.0.0.1:8080/v1` on every translation run; without it the failure is an opaque `Connection refused`, not a config error. `--print-config` records the resolved endpoint, so compare that field before diagnosing anything else about a failed arm.
@@ -85,8 +85,6 @@ rather than guessed at:
   normalized match. The sidecar records that as the check method instead of leaving a future
   reader to conclude the sentence is absent.
 
-**`--context-sha256 e5c4a667f2f875a2db3dd01c418eba327ee0739cd30dc5367d50304b6149d7e7`**
-
 After reviewing the notes, run `shasum -a 256 docs/c11-rust2021-context.txt` and record the digest once with the experiment settings. Reuse that recorded value for each comparable run, rather than recomputing it at launch. `--context-sha256` checks the exact file bytes, including line endings, before either compiler or the model is called. A matching hash establishes that the notes did not change, not that the notes are correct.
 
 The notes travel with `docs/c11-rust2021-context.sources.json`, which records each pinned source's URL, HTTP status, byte size, SHA-256 of the retrieved bytes, retrieval date, and the claims checked against that fetch. The digest is therefore traceable to a fetched document rather than to an edit history. To re-pin: fetch the versioned URL, hash the retrieved bytes, re-read each claim against the fetched text, correct the notes and the claims list together, then recompute the notes digest. Never edit a note without re-reading its cited source. The previous revision of these notes cited the operator expressions page for checked, wrapping and byte-order arithmetic, which that page does not document; the methods were confirmed on the primitive integer page instead, and the claims moved there. That check is the reason the sources file exists.
@@ -122,8 +120,11 @@ below is waiting on.
 
 Identical settings produced a trait-scope failure, a grading failure and a full pass on different
 runs of this arm, so no single run could carry a claim about a change. `scripts/repeat_arm.py`
-holds the settings identical across runs, forwards every flag after `--` to `translator.py`
-unchanged, writes one log per run, and tallies what each run did. Its classifier reads each run's
+holds the settings identical across runs, writes one log per run, and tallies what each run did.
+Set the development manifest with the runner's `--cases` before `--`. The runner refuses forwarded
+`--cases`, `--output`, `--verify-rust`, and `--print-config` before creating the output directory,
+so forwarded options cannot swap the recorded manifest or the translation mode. Other options
+are passed to `translator.py`, which requires full long option names. The classifier reads each run's
 own output only and orders the outcomes so a compile error in an early attempt cannot hide the
 fact that a later attempt reached grading; an unrecognized failure is labelled `unknown` rather
 than dropped. The classifier's ordering and its counting of repairs and staged blocks are pinned

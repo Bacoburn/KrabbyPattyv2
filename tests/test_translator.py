@@ -626,6 +626,20 @@ class TranslatorTest(unittest.TestCase):
             self.assertEqual(process.stdout, "")
             self.assertIn("context file exceeds 16384 bytes", process.stderr)
 
+    def test_print_config_requires_exact_option_names(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            folder = Path(directory)
+            source, cases = folder / "input.c", folder / "dev.json"
+            source.write_text("int main(void) { return 0; }\n")
+            cases.write_text("[]\n")
+            process = subprocess.run(
+                [sys.executable, str(ROOT / "translator.py"), str(source), "--cases", str(cases),
+                 "--ca=" + str(cases), "--print-config"],
+                capture_output=True, text=True, timeout=30, env=dict(os.environ, TMPDIR=directory))
+            self.assertEqual(process.returncode, 2)
+            self.assertEqual(process.stdout, "")
+            self.assertIn("unrecognized arguments: --ca=", process.stderr)
+
     def test_print_config_cannot_merge_a_development_manifest(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             folder = Path(directory)
@@ -898,6 +912,24 @@ class ArmIdentityTest(unittest.TestCase):
                 message = errors.getvalue()
                 self.assertIn("forward " + name, message)
                 self.assertNotIn("Traceback", message, "the refusal must be a message, not a crash")
+
+    def test_the_runner_refuses_forwarded_overrides_of_owned_arguments(self):
+        import subprocess
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            command = [sys.executable, str(ROOT / "scripts" / "repeat_arm.py"),
+                       "--input-c", str(Path(directory) / "missing.c"), "--cases", "dev.json"]
+            forwarded = ["--", "--model", "stub", "--max-tokens", "5000",
+                         "--context-sha256", "a" * 64, "--endpoint", "http://127.0.0.1:0/v1"]
+            for index, override in enumerate((["--cases", "other.json"], ["--cases=other.json"],
+                                              ["--output=" + str(Path(directory) / "other.rs")],
+                                              ["--verify-rust", "other.rs"], ["--print-config"])):
+                with self.subTest(override=override):
+                    output = Path(directory) / f"arm-{index}"
+                    process = subprocess.run(command + ["--output-dir", str(output)] + forwarded + override,
+                                             capture_output=True, text=True, timeout=30)
+                    self.assertEqual(process.returncode, 2, process.stdout + process.stderr)
+                    self.assertIn("is set by the repeat runner", process.stderr)
+                    self.assertFalse(output.exists())
 
     def test_arm_identity_uses_the_same_last_value_as_translator(self):
         repeat_arm = self.load()

@@ -132,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
     forwarded = [a for a in args.arm_args if a != "--"]
     if not forwarded:
         parser.error("no arm arguments given after --")
+    for argument in forwarded:
+        option = argument.partition("=")[0]
+        if option in {"--cases", "--output", "--verify-rust", "--print-config"}:
+            parser.error(f"{option} cannot be forwarded; the manifest or mode is set by the repeat runner")
     identity = arm_identity(args.input_c, args.cases, forwarded)
     if identity["harness_revision"] is None:
         parser.error("the runner must be able to name the harness revision that produced each "

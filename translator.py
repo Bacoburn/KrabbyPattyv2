@@ -634,7 +634,7 @@ def positive(value):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("source", type=Path, help="standalone C source")
     parser.add_argument("--cases", required=True, type=Path, help="JSON input/expected-output cases")
     mode = parser.add_mutually_exclusive_group(required=True)
