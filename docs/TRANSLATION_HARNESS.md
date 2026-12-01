@@ -170,6 +170,13 @@ Treat these as exploratory counts. A cap-only comparison would hold the instruct
 model, harness revision, and fixtures fixed while changing only the cap. Choose the target
 effect and run budget before collecting data; no fixed number of runs guarantees a conclusion.
 
+Arm arguments go after a bare `--`. `repeat_arm.py` takes five options of its own and forwards
+everything else to `translator.py`, so an invocation that passes `--endpoint` or `--model` before
+the separator exits immediately with `repeat_arm.py: error: unrecognized arguments: --endpoint`.
+Measured 2026-11-30: that exit happens before the output directory is created, so nothing is lost
+but the time spent noticing, which is the actual risk if the batch is launched and left. Check the
+first run's row exists in the output directory before walking away from an arm.
+
 ### The trait-scope failure had a documentation source after all
 
 The last wakeup left the `E0599` trait-scope gap recorded as deliberately open, on the grounds
