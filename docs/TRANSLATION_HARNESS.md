@@ -833,6 +833,7 @@ Inkling-2-Mini-4bit          checked_divide       8000 pin:b244dc8f   builtin   
 Inkling-2-Mini-4bit          csv_field_count      8000         none   builtin    1    5     5/5     5/5       5/5
 Inkling-2-Mini-4bit          csv_field_count      8000 pin:b244dc8f   builtin    2    5     5/5     5/5       5/5
 Inkling-2-Mini-4bit          run_length_encode    8000 pin:b244dc8f   builtin    1    5     0/5     0/5         -
+LFM3-1.7B-calibrated-oQ8e    bitmap_flags        16000 pin:b244dc8f   builtin    1    6     0/6     0/6       0/2
 LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000 pin:b244dc8f   builtin    1    6     0/6     0/6       0/3
 LFM3-1.7B-calibrated-oQ8e    checked_divide      12000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
 LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
@@ -1045,6 +1046,7 @@ Inkling-2-Mini-4bit            checked_divide.c         8000 pin:b244dc8f   buil
 Inkling-2-Mini-4bit            csv_field_count.c        8000         none   builtin    1    5    5  1.000  passed 5
 Inkling-2-Mini-4bit            csv_field_count.c        8000 pin:b244dc8f   builtin    2    5    5  1.000  passed 5
 Inkling-2-Mini-4bit            run_length_encode.c      8000 pin:b244dc8f   builtin    1    5    0  0.000  token_limit 5
+LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c          16000 pin:b244dc8f   builtin    1    6    0  0.000  build_failed 2, token_limit 4
 LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000 pin:b244dc8f   builtin    1    6    0  0.000  build_failed 3, token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
@@ -1394,11 +1396,11 @@ failure carried no compiler code at all (a mismatch report).
 <!-- generated:trajectory -->
 scope                      runs  needing a repair  rescued  repeated  moved  capped  other  rate
 -------------------------------------------------------------------------------------------------
-pooled                     182   89                19       34        22     5       9      0.213
+pooled                     188   91                19       35        23     5       9      0.209
 Inkling-2-Mini-4bit        25    3                 3        0         0      0       0      1.000
-LFM3-1.7B-calibrated-oQ8e  157   86                16       34        22     5       9      0.186
+LFM3-1.7B-calibrated-oQ8e  163   88                16       35        23     5       9      0.182
 
-repeated (34) is the largest class, 1.5x moved (22), 1.8x rescued (19).
+repeated (35) is the largest class, 1.5x moved (23), 1.8x rescued (19).
 <!-- /generated -->
 
 The pool here is the December arms (`2026-12-0*`), the same roots this guide's other generated tables use;
@@ -1434,6 +1436,14 @@ python3 -B scripts/repair_trajectory.py --exclude 2026-12-02-repair-hint
 The generated table below now pools 89 repair-needing runs because this arm is in it, and quoting the arm
 against a pool that contains the arm would be circular. `--exclude` refuses a substring that matches no arm,
 because a baseline that silently equals the pool is the same mistake in the other direction.
+
+The result is one fixture's, and not by choice. LFM3 does not fit the other three: `csv_field_count` is
+`token_limit` on every 8000-token run tried (5/5 in the arm that was stopped after five, 6/6 and 6/6 in
+earlier arms, 2/3 at 16000, 2/5 at 32000), and
+`bitmap_flags` at 16000 is 4/6 `token_limit` with two compiling failures and no pass, so four of its six runs
+never produced a repair to observe. `run_length_encode` passes nowhere at 8000 with either model. Until a
+smaller fixture exists, the hint's evidence is `checked_divide` only, which is a capacity limit rather than a
+measurement choice.
 
 Only the last line is a mechanism result rather than a rate: the class the arm was built to attack nearly
 disappeared, while the pass-rate movement is consistent with an effect the size of twelve runs cannot
