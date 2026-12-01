@@ -2,7 +2,6 @@ __pycache__/
 
 /target/
 /example_projects/generated/
-/examples/mem_ownership_lifetimes/generated-kani/
 /targets/openttd_save/results.jsonl
 /targets/openttd_save/results-*.jsonl
 /targets/openttd_save/build/
