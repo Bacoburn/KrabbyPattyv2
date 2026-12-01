@@ -1432,6 +1432,14 @@ command" found nothing and asked for a one-off script instead. Three phony targe
 checker. The harness reads them as the project's verify commands, and the canonical gate keeps refusing a
 dirty tree.
 
+That also explained a stale verification notice that had been blamed on a frozen ledger. The ledger only
+records *canonical* commands, and this repo had none, so `scripts/check_and_verify.sh` and a bare
+`unittest discover` were classified as nothing at all while a piped one-liner could at least land as
+`ad_hoc`. The newest event for this repo sat at `2026-12-01T02:09Z` through roughly thirty commits of
+green runs. The first `make check` after the Makefile landed wrote event 121, `kind=check`, `scope=full`,
+`status=passed`, and the state row moved with it. The writer was never dead; there was simply nothing it
+recognised.
+
 ### What withholding the answer changed, measured
 
 A 12-run arm at the same settings as the ablation above, run after `repair_safe` landed, so that every repair
