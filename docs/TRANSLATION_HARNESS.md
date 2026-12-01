@@ -56,6 +56,7 @@ This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The
   - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
   - [Across the whole archive, the repair loop rescues about a fifth of the runs that need it](#across-the-whole-archive-the-repair-loop-rescues-about-a-fifth-of-the-runs-that-need-it)
   - [The recovery gate works, and has never had a reply it could rescue](#the-recovery-gate-works-and-has-never-had-a-reply-it-could-rescue)
+  - [The context document buys API facts, not correctness](#the-context-document-buys-api-facts-not-correctness)
   - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
   - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
   - [An arm summary reports the contract too, or says nobody looked](#an-arm-summary-reports-the-contract-too-or-says-nobody-looked)
@@ -830,10 +831,10 @@ LFM3-1.7B-calibrated-oQ8e    bitmap_flags         8000 pin:b244dc8f   builtin   
 LFM3-1.7B-calibrated-oQ8e    checked_divide      12000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
 LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:1ae1fd3f   builtin    1    3     0/3     0/3         -
 LFM3-1.7B-calibrated-oQ8e    checked_divide       5000 pin:3071be07   builtin    1    3     0/3     0/3         -
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000         none   builtin    1    5     1/5     1/5       0/5
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000         none   builtin    2   17    3/17    3/17      0/15
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:3071be07   builtin    1    3     0/3     0/3       2/3
 LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:48ef3ae9   builtin    2   15    3/15    2/15      3/12
-LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    3   29    3/29    2/29      4/27
+LFM3-1.7B-calibrated-oQ8e    checked_divide       8000 pin:b244dc8f   builtin    4   41    7/41    5/41      9/38
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     16000 pin:b244dc8f   builtin    1    3     0/3     0/3       0/1
 LFM3-1.7B-calibrated-oQ8e    csv_field_count     32000 pin:b244dc8f   builtin    1    5     0/5     0/5       0/3
 LFM3-1.7B-calibrated-oQ8e    csv_field_count      8000 pin:b244dc8f   builtin    2   11    0/11    0/11         -
@@ -1042,10 +1043,10 @@ LFM3-1.7B-calibrated-oQ8e      bitmap_flags.c           8000 pin:b244dc8f   buil
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c        12000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:1ae1fd3f   builtin    1    3    0  0.000  token_limit 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         5000 pin:3071be07   builtin    1    3    0  0.000  token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000         none   builtin    1    5    1  0.200  build_failed 2, passed 1, reached_grading_failed 2
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000         none   builtin    2   17    3  0.176  build_failed 9, passed 3, reached_grading_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:3071be07   builtin    1    3    0  0.000  reached_grading_failed 3
 LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:48ef3ae9   builtin    2   15    3  0.200  build_failed 9, passed 3, token_limit 3
-LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    3   29    3  0.103  build_failed 21, passed 3, reached_grading_failed 3, token_limit 2
+LFM3-1.7B-calibrated-oQ8e      checked_divide.c         8000 pin:b244dc8f   builtin    4   41    7  0.171  build_failed 27, passed 7, reached_grading_failed 4, token_limit 3
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       16000 pin:b244dc8f   builtin    1    3    0  0.000  build_failed 1, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c       32000 pin:b244dc8f   builtin    1    5    0  0.000  build_failed 3, token_limit 2
 LFM3-1.7B-calibrated-oQ8e      csv_field_count.c        8000 pin:b244dc8f   builtin    2   11    0  0.000  token_limit 11
@@ -1391,6 +1392,33 @@ keys on appears zero times in 211 archived run logs, two independent readings of
 logs contain two or more fenced blocks, so the gate was eligible, and it adopted a candidate in none of them:
 every one of those replies was cut off at the token cap, and a truncated reply cannot pass a build, which
 means the gate's only eligibility so far has been in the one situation where it cannot help.
+
+### The context document buys API facts, not correctness
+
+Every arm in the archive sends `docs/c11-rust2021-context.txt`, 7,094 bytes of reviewed C11 and Rust 2021
+notes, and no arm had ever run without it, so the guide could not say what it was worth. Two arms now differ
+in exactly one flag, `--context-file`, at harness revision `4aba2b2`, LFM3 on `checked_divide`, cap 8000,
+`--attempts 3`, temperature 0.1, reasoning effort low, 12 runs each:
+
+| arm | dev passed | both splits | contract `api-ok` | contract labels |
+| --- | --- | --- | --- | --- |
+| with context | 4/12 | 3/12 | 5/11 | `signature` ×6, `api-ok` ×5 |
+| without context | 2/12 | 2/12 | 0/10 | `signature` ×9, `no-checked-op` ×1 |
+
+Passing cases and the both-splits count do not separate the arms: 4 against 2 of twelve is a table you would
+see two times in three by chance (0.64), and 3 against 2 of twelve is no separation at all. The contract check
+does separate them: none of the ten candidates built without the document both exposed the signature and used
+the required operation, against five of eleven with it, and a table that lopsided or worse occurs 0.035 of the
+time under the null.
+
+The attribution is narrow and the document says so itself. Lines 39 to 41 state that `i32::checked_div` and
+`i32::checked_rem` exist, are stable, and should be used rather than emulated with a guard around `/`. Both
+arms carry the same contract, which asks for that operation, and nine of ten no-context candidates still
+wrote the signature correctly while reaching for something else inside it. So the measured contribution of
+these notes is not that they teach Rust, and not that they raise the pass rate at this sample size; it is that
+they supply one API fact a 1.7B model does not hold reliably, and that fact is what the contract check reads.
+A document whose remaining claims are never ablated should be described that way, and this section is the
+first measurement of it rather than the last word.
 
 ### Two notes, twelve runs each, and no measurable difference
 
