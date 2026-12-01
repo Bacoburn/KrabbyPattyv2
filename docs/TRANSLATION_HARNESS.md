@@ -2,6 +2,68 @@
 
 This guide applies to the standalone C11 to Rust 2021 CLI (`translator.py`). The project-specific targets have their own commands, execution contracts and, where applicable, proof harnesses. Use trusted, self-contained source files and run both paths in an isolated environment: the harness compiles and executes the supplied programs. A temporary directory and `-F unsafe-code` are not a sandbox.
 
+## Contents
+
+<!-- generated:toc -->
+- [Verify an existing candidate without a model](#verify-an-existing-candidate-without-a-model)
+  - [Compare two candidates or two models](#compare-two-candidates-or-two-models)
+- [Keep references fixed across repairs](#keep-references-fixed-across-repairs)
+  - [What the notes do and do not cover](#what-the-notes-do-and-do-not-cover)
+  - [The contract has to cover the inputs that do not parse](#the-contract-has-to-cover-the-inputs-that-do-not-parse)
+  - [Measuring an arm instead of inferring from one run](#measuring-an-arm-instead-of-inferring-from-one-run)
+  - [Two runs hit the 2500-token cap; none hit it in the 5000-token batch](#two-runs-hit-the-2500-token-cap-none-hit-it-in-the-5000-token-batch)
+  - [The trait-scope failure had a documentation source after all](#the-trait-scope-failure-had-a-documentation-source-after-all)
+  - [One run at the new digest compiled first try, which is not a measurement](#one-run-at-the-new-digest-compiled-first-try-which-is-not-a-measurement)
+  - [Sixteen checked-divide runs at 20,000 tokens](#sixteen-checked-divide-runs-at-20000-tokens)
+  - [Offline re-grade: 3 of 16 runs passed both splits](#offline-re-grade-3-of-16-runs-passed-both-splits)
+  - [The re-grade is a command now, not a procedure](#the-re-grade-is-a-command-now-not-a-procedure)
+  - [A launcher error was almost recorded as a model result](#a-launcher-error-was-almost-recorded-as-a-model-result)
+  - [Token limits are counted separately in new runs](#token-limits-are-counted-separately-in-new-runs)
+  - [Rebuilding the command behind an archived arm](#rebuilding-the-command-behind-an-archived-arm)
+  - [The guide's own commands are checked, not just rewritten](#the-guides-own-commands-are-checked-not-just-rewritten)
+  - [The C side of the notes was missing, and the pins had never been checked against their pages](#the-c-side-of-the-notes-was-missing-and-the-pins-had-never-been-checked-against-their-pages)
+  - [Three more runs at 20000 tokens, and the single pass did not survive them](#three-more-runs-at-20000-tokens-and-the-single-pass-did-not-survive-them)
+  - [The second family found a bug class the first family could not, in its first arm](#the-second-family-found-a-bug-class-the-first-family-could-not-in-its-first-arm)
+  - [A second program family, and what one family could never show](#a-second-program-family-and-what-one-family-could-never-show)
+  - [Proving a translation against a contract, and the PATH that hides the prover](#proving-a-translation-against-a-contract-and-the-path-that-hides-the-prover)
+  - [Which docs to use](#which-docs-to-use)
+- [When a model returns nothing](#when-a-model-returns-nothing)
+  - [Repair requests name the reply shape they need](#repair-requests-name-the-reply-shape-they-need)
+  - [Multi-block replies can stage the candidate that is already in them](#multi-block-replies-can-stage-the-candidate-that-is-already-in-them)
+  - [The arm reached behavioral grading for the first time](#the-arm-reached-behavioral-grading-for-the-first-time)
+- [Collect fresh verification evidence](#collect-fresh-verification-evidence)
+- [Apply FABRICA's method, not its benchmark claims](#apply-fabricas-method-not-its-benchmark-claims)
+  - [A capped run says what consumed the cap](#a-capped-run-says-what-consumed-the-cap)
+  - [Grade every arm at once, and read the development and held-out columns side by side](#grade-every-arm-at-once-and-read-the-development-and-held-out-columns-side-by-side)
+  - [The notes may be doing nothing, and that is measurable](#the-notes-may-be-doing-nothing-and-that-is-measurable)
+  - [A cap says how many runs stopped, not why](#a-cap-says-how-many-runs-stopped-not-why)
+  - [The tables here are generated, not typed](#the-tables-here-are-generated-not-typed)
+  - [Every arm on disk, in one table, read out of the summaries](#every-arm-on-disk-in-one-table-read-out-of-the-summaries)
+  - [A capped run now says how much of the budget was thinking](#a-capped-run-now-says-how-much-of-the-budget-was-thinking)
+  - [A fixed cap is not fixed effort across models](#a-fixed-cap-is-not-fixed-effort-across-models)
+  - [The contract gate measured its own default, twice](#the-contract-gate-measured-its-own-default-twice)
+  - [A second model passes the fixture five times out of five](#a-second-model-passes-the-fixture-five-times-out-of-five)
+  - [An unfinished candidate is not a wrong one, and now says so](#an-unfinished-candidate-is-not-a-wrong-one-and-now-says-so)
+  - [The sentence about tools is what the envelope obeyed](#the-sentence-about-tools-is-what-the-envelope-obeyed)
+  - [A clause about comments produced a tool call instead](#a-clause-about-comments-produced-a-tool-call-instead)
+  - [A stronger stop instruction moved the reply by three percent](#a-stronger-stop-instruction-moved-the-reply-by-three-percent)
+  - [When a cap is a wall, doubling it doubles the text](#when-a-cap-is-a-wall-doubling-it-doubles-the-text)
+  - [The first number from a second program, and it is zero](#the-first-number-from-a-second-program-and-it-is-zero)
+  - [A second fixture has to be built before a second number means anything](#a-second-fixture-has-to-be-built-before-a-second-number-means-anything)
+  - [Here, a repair round is what makes a candidate compile at all](#here-a-repair-round-is-what-makes-a-candidate-compile-at-all)
+  - [Two notes, twelve runs each, and no measurable difference](#two-notes-twelve-runs-each-and-no-measurable-difference)
+  - [Refusal is data, not a panic](#refusal-is-data-not-a-panic)
+  - [An arm summary reports the contract too, or says nobody looked](#an-arm-summary-reports-the-contract-too-or-says-nobody-looked)
+  - [A timed-out proof has to take its solver with it](#a-timed-out-proof-has-to-take-its-solver-with-it)
+  - [The contract has to be in the prompt, not only in the proof](#the-contract-has-to-be-in-the-prompt-not-only-in-the-proof)
+  - [Five of eight candidates passed both splits and satisfied no contract](#five-of-eight-candidates-passed-both-splits-and-satisfied-no-contract)
+  - [A contract's operations decide whether its proof costs seconds or hours](#a-contracts-operations-decide-whether-its-proof-costs-seconds-or-hours)
+  - [Before an arm's number means anything, the fixture has to be passable](#before-an-arms-number-means-anything-the-fixture-has-to-be-passable)
+  - [The no-notes arm, run once against the pinned-notes arm](#the-no-notes-arm-run-once-against-the-pinned-notes-arm)
+  - [What this harness implements from that method](#what-this-harness-implements-from-that-method)
+- [Where a small text model fits](#where-a-small-text-model-fits)
+<!-- /generated -->
+
 ## Verify an existing candidate without a model
 
 ```sh
@@ -873,7 +935,9 @@ python3 scripts/sync_doc_tables.py docs/TRANSLATION_HARNESS.md --write   # rewri
 Grading is read from the caches beside each arm, so the check never compiles anything and cannot itself
 change a number; if a cache is missing it errors rather than regenerating a figure quietly. The
 generators read the artifact directories that hold `run-summary.json`, never the document, so a drifted
-table cannot become its own source.
+table cannot become its own source. The one exception is the contents block at the top, which is generated
+from this document's own headings: it carries no numbers, so the only thing it can be wrong about is which
+sections exist, and it goes stale the moment a heading is renamed.
 
 ### Every arm on disk, in one table, read out of the summaries
 

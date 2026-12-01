@@ -62,10 +62,51 @@ def grades_table(artifact_pattern=DEFAULT_ARTIFACTS):
     return grade_table.format_table(grade_table.aggregate(records))
 
 
+HEADING = re.compile(r"^(?P<hashes>#{2,3}) (?P<title>.+?)\s*$", re.MULTILINE)
+FENCE = re.compile(r"^```.*?^```", re.DOTALL | re.MULTILINE)
+
+
+def anchor(title):
+    """The id GitHub gives a heading: lower case, punctuation dropped, spaces to hyphens."""
+
+    plain = title.replace("`", "").strip().lower()
+    kept = "".join(character for character in plain
+                   if character.isalnum() or character in " -_")
+    return kept.replace(" ", "-")
+
+
+def toc_block(text):
+    """Every `##` and `###` heading in the document, in order, as links.
+
+    A document this size is read by jumping, and a hand-written contents list goes stale on the first
+    heading that is renamed. Code fences are blanked first so a `#` comment inside an example cannot be
+    mistaken for a heading.
+    """
+
+    body = FENCE.sub(lambda match: "\n" * match.group(0).count("\n"), text)
+    lines = []
+    for match in HEADING.finditer(body):
+        title = match.group("title").replace("`", "")
+        if title.strip().lower() == "contents":
+            continue
+        indent = "  " if match.group("hashes") == "###" else ""
+        lines.append(f"{indent}- [{title}](#{anchor(match.group('title'))})")
+    if not lines:
+        raise SystemExit("the document has no headings to list")
+    return "\n".join(lines)
+
+
 GENERATORS = {
     "inventory": inventory_table,
     "grades": grades_table,
+    "toc": toc_block,
 }
+
+
+def call(name, generator, text):
+    """A generator that describes the document itself takes its text; the rest read the artifacts."""
+
+    return generator(text) if name == "toc" else generator()
 
 
 def render(text, generators=None):
@@ -77,7 +118,7 @@ def render(text, generators=None):
         name, current = match.group(1), match.group(2)
         if name not in generators:
             raise SystemExit(f"no generator named {name!r}")
-        fresh = generators[name]().strip("\n")
+        fresh = call(name, generators[name], text).strip("\n")
         if fresh != current:
             changes.append((name, current, fresh))
         return f"<!-- generated:{name} -->\n{fresh}\n<!-- /generated -->"

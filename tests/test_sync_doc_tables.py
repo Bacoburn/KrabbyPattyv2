@@ -96,3 +96,50 @@ class CommandTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContentsTest(unittest.TestCase):
+    DOC = """intro
+
+## Contents
+
+<!-- generated:toc -->
+- stale
+<!-- /generated -->
+
+## First section
+
+### Nested `code` heading
+
+```
+## not a heading, this is inside a fence
+```
+
+## Second: with punctuation!
+"""
+
+    def test_every_section_and_subsection_is_listed_in_order(self):
+        lines = sync_doc_tables.toc_block(self.DOC).splitlines()
+        self.assertEqual(lines, [
+            "- [First section](#first-section)",
+            "  - [Nested code heading](#nested-code-heading)",
+            "- [Second: with punctuation!](#second-with-punctuation)",
+        ])
+
+    def test_a_heading_inside_a_code_fence_is_not_listed(self):
+        self.assertNotIn("not a heading", sync_doc_tables.toc_block(self.DOC))
+
+    def test_the_contents_heading_does_not_list_itself(self):
+        self.assertNotIn("(#contents)", sync_doc_tables.toc_block(self.DOC))
+
+    def test_a_new_heading_makes_the_document_drift(self):
+        generators_ = {"toc": sync_doc_tables.toc_block}
+        before, _ = sync_doc_tables.render(self.DOC, generators_)
+        grown = before.replace("## Second: with punctuation!", "## Added later\n\n## Second: with punctuation!")
+        again, changes = sync_doc_tables.render(grown, generators_)
+        self.assertEqual(len(changes), 1, "the block no longer matches once a heading is added")
+        self.assertIn("- [Added later](#added-later)", again)
+
+    def test_a_document_with_no_headings_is_an_error_rather_than_an_empty_list(self):
+        with self.assertRaises(SystemExit):
+            sync_doc_tables.toc_block("intro" + chr(10) + "no headings here")
