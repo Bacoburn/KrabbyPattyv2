@@ -28,15 +28,9 @@ SOURCE_ROOT = ROOT / "examples" / "C_source_files"
 FIXTURE_ROOT = ROOT / "tests" / "fixtures"
 
 
-def summary_paths(roots):
-    paths = []
-    for root in roots:
-        root = Path(root)
-        if root.is_file() and root.name == "run-summary.json":
-            paths.append(root)
-            continue
-        paths.extend(sorted(root.glob("**/run-summary.json")))
-    return paths
+# One implementation of "which summaries were asked for", shared with arm_inventory so a quoted glob
+# behaves the same in both tools.
+from arm_inventory import summary_paths  # noqa: E402
 
 
 def resolve(summary_path):
@@ -160,6 +154,8 @@ def main(argv=None, runner=run_grader):
 
     if not records:
         print("nothing gradable", file=sys.stderr)
+        for path, reason in skipped:
+            print(f"  {path}: {reason}", file=sys.stderr)
         return 2
     graded = sum(1 for record in records if record["status"] == "graded")
     print(format_table(aggregate(records)))
