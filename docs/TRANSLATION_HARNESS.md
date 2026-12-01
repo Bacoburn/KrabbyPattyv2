@@ -744,9 +744,13 @@ larger budget would help:
 | 8000 | 28,150-30,494 across six runs | 0/6 |
 | 16000 | 57,402-57,462 across two runs | 0/3 |
 
-The kept partial text is what makes this readable. Run 1 writes a complete `csv_step` and `main`, then
-spends the rest of its budget simulating examples to itself ("Let's simulate: start state=0 ..."), so
-the model understood the task and could not stop writing about it.
+The kept partial text is what makes this readable, and what it shows is not what was first assumed.
+Eleven of the twelve capped replies were probed by cutting the fenced body at every top-level `}`
+(up to twenty-five cut points each) and compiling from the longest cut down: **zero compile**. The
+function body is never closed, so there is no finished answer underneath the narration and nothing to
+salvage. The budget goes into comments inside `csv_step`: across the twelve replies, 64% of non-empty
+lines are `//` comments, and two replies are 99% comments, deliberating about the transition table
+("So for state == QUOTED and byte != '\"' ...") until the cap lands.
 
 ### The first number from a second program, and it is zero
 
