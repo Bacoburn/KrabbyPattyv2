@@ -708,6 +708,22 @@ raise 5000 to 12000 changed nothing. The cap line now carries the evidence:
 `repeat_arm.py` records it as `limit_detail` on the run's row, so the next arm can separate "lost the
 budget to a tool call" from "lost it to long text" from its own log instead of re-running to find out.
 
+### Here, a repair round is what makes a candidate compile at all
+
+Twelve runs with `--attempts 1` against twelve with `--attempts 3`, everything else identical:
+
+| arm | dev pass | both splits | contract |
+| --- | --- | --- | --- |
+| `--attempts 3` | 3/12 (0.05-0.57) | 2/12 (0.02-0.48) | 4/11 (0.11-0.69) |
+| `--attempts 1` | **0/12 (0.00-0.26)** | **0/12 (0.00-0.26)** | **0/11 (0.00-0.28)** |
+
+Zero of twelve single-shot completions compiled and passed; the control spent its budget on 11 build
+failures and one cap. Fisher exact on dev, 3/12 against 0/12, is p = 0.217: the direction is clear and
+the size is not, which is the same honesty the earlier tables carry.
+
+`E0428` (`the name 'checked_div_rem' is defined multiple times`) also appears with one attempt, so
+duplicate definitions come from a single completion and are not a repair artifact.
+
 ### Two notes, twelve runs each, and no measurable difference
 
 The three-run numbers in the section above are a first success, not a rate. Raising the same arm to
