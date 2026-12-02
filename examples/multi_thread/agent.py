@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 MODEL = ROOT / "model"
 TARGET_DIR = ROOT.parents[1] / "target" / "multi-thread-model"
 REPORT = "concurrency-report.log"
+WORKER_COUNT_ASSERTION = "the candidate must spawn all its workers through the model runtime"
 
 MODEL_INTERFACE = """
 Expose pub fn compute(input: u8) -> Vec<i64> at crate root. Have main parse
@@ -32,8 +33,9 @@ use crate::runtime::{sync, thread};
 use std::{sync, thread};
 
 Use thread::spawn with owned data, join the workers, and use sync paths such
-as sync::Arc, sync::Mutex, sync::Condvar, and sync::atomic. Use the identical
-worker algorithm in normal and test builds. Keep I/O in main so compute can
+as sync::Arc, sync::Mutex, sync::Condvar, and sync::atomic. Spawn the contracted
+workers inside compute before any valid-input return, even for zero work.
+Use the same worker algorithm in normal and test builds. Keep I/O in main so compute can
 run under either scheduler. The test harness supplies crate::runtime."""
 
 CANDIDATE_PROMPT = RUST_TRANSLATION_PROMPT + MODEL_INTERFACE + """
@@ -110,6 +112,14 @@ def check_schedules(candidate, harness, cwd, *, args):
                 reports.extend((result.stdout, result.stderr))
                 if result.exit_code:
                     diagnostics = (result.stdout[-4000:] + result.stderr[-4000:]).decode(errors="replace")
+                    if WORKER_COUNT_ASSERTION in diagnostics:
+                        diagnostics += (
+                            "\nWorker count repair: inspect compute for an early return or a spawn "
+                            "that bypasses the shim. Launch all contracted workers through the "
+                            "conditionally imported thread::spawn inside compute. Empty ranges "
+                            "belong inside worker closures. Join all workers before returning, "
+                            "including when input is 0. Keep the per-worker computation in those closures.\n"
+                        )
                     raise CandidateError(f"{checker} exited {result.exit_code}.\n{diagnostics}")
         finally:
             (cwd / REPORT).write_bytes(b"".join(reports))

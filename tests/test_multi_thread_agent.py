@@ -37,10 +37,13 @@ fn main() {}
 class MultiThreadAgentTest(unittest.TestCase):
     def test_both_checkers_gate_publication_and_retry_failed_translations(self):
         wrong = RUST.replace("fetch_add(1,", "fetch_add(2,")
+        early_return = RUST.replace(
+            "    let total = ", "    if input == 0 { return vec![0]; }\n    let total = ", 1,
+        )
         plan = "## Step-by-step implementation\n1. Share an atomic counter.\n2. Spawn and join both workers."
         brief, first, prose, third = model_replies(
             plan,
-            f"```rust\n{wrong}```",
+            f"```rust\n{early_return}```",
             "The writer updates the counter with `fetch_add`.",
             f"```rust\n{wrong}```",
         )
@@ -59,7 +62,9 @@ class MultiThreadAgentTest(unittest.TestCase):
                 patch("sys.argv", argv),
                 patch("translator.urlopen", side_effect=[brief, first, prose, third, truncated, fixed]) as model,
                 patch.object(agent, "run", side_effect=[
-                    Result(1, b"assertion failed under Loom\n", b""),
+                    Result(1, b"Loom input 0\n",
+                           b"the candidate must spawn all its workers through the model runtime\n"
+                           b"  left: 0\n right: 2\n"),
                     Result(1, b"counterexample on the third attempt\n", b""),
                     Result(0, b"Loom passed\n", b""),
                     Result(0, b"Shuttle passed\n", b""),
@@ -82,7 +87,10 @@ class MultiThreadAgentTest(unittest.TestCase):
                 self.assertTrue(request["messages"][1]["content"].endswith(plan))
             self.assertIn("crate::runtime", calls[1]["messages"][0]["content"])
             self.assertIn("single ```rust code block", calls[1]["messages"][0]["content"])
-            self.assertIn("assertion failed under Loom", calls[2]["messages"][-1]["content"])
+            repair = calls[2]["messages"][-1]["content"]
+            self.assertIn("left: 0", repair)
+            self.assertIn("conditionally imported thread::spawn inside compute", repair)
+            self.assertIn("Join all workers before returning, including when input is 0.", repair)
             self.assertEqual(calls[3]["messages"][:-1], calls[2]["messages"])
             self.assertIn("counterexample on the third attempt", calls[4]["messages"][-1]["content"])
             self.assertEqual(calls[5]["messages"][:-1], calls[1]["messages"])
