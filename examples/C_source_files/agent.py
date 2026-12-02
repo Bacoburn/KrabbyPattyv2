@@ -174,11 +174,13 @@ def translation_inputs(source, contract):
     return f"## Rust contract\n{contract.rstrip()}\n\n## Original C\n{source.rstrip()}"
 
 
-def request_brief(example, source, contract, args):
+def request_brief(example, source, contract, args, *, prompt=PLANNER_PROMPT, context=""):
     print(f"{example.name}: requesting a brief from {args.planner_model}.", flush=True)
+    inputs = translation_inputs(source, contract)
+    if context:
+        inputs += f"\n\n{context}"
     return request_completion(
-        args, [{"role": "system", "content": PLANNER_PROMPT},
-               {"role": "user", "content": translation_inputs(source, contract)}],
+        args, [{"role": "system", "content": prompt}, {"role": "user", "content": inputs}],
         model=args.planner_model, reasoning_effort=args.planner_reasoning_effort,
         max_tokens=args.planner_max_tokens,
     )

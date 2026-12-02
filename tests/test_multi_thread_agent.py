@@ -37,8 +37,9 @@ fn main() {}
 class MultiThreadAgentTest(unittest.TestCase):
     def test_both_checkers_gate_publication_and_retry_failed_translations(self):
         wrong = RUST.replace("fetch_add(1,", "fetch_add(2,")
+        plan = "## Step-by-step implementation\n1. Share an atomic counter.\n2. Spawn and join both workers."
         brief, first, prose, third = model_replies(
-            "Share an atomic counter.",
+            plan,
             f"```rust\n{wrong}```",
             "The writer updates the counter with `fetch_add`.",
             f"```rust\n{wrong}```",
@@ -71,6 +72,14 @@ class MultiThreadAgentTest(unittest.TestCase):
             self.assertEqual([command[command.index("--features") + 1] for command in commands],
                              ["loom", "loom", "loom", "shuttle"])
             calls = [json.loads(call.args[0].data) for call in model.call_args_list]
+            planner = calls[0]
+            self.assertEqual(planner["max_tokens"], 4096)
+            self.assertIn("## Step-by-step implementation", planner["messages"][0]["content"])
+            self.assertIn("crate::runtime::{sync, thread}", planner["messages"][0]["content"])
+            self.assertIn("## Selected schedule checkers\nLoom and Shuttle", planner["messages"][1]["content"])
+            self.assertIn("pub const WORKERS: usize = 2", planner["messages"][1]["content"])
+            for request in calls[1:]:
+                self.assertTrue(request["messages"][1]["content"].endswith(plan))
             self.assertIn("crate::runtime", calls[1]["messages"][0]["content"])
             self.assertIn("single ```rust code block", calls[1]["messages"][0]["content"])
             self.assertIn("assertion failed under Loom", calls[2]["messages"][-1]["content"])
@@ -83,7 +92,7 @@ class MultiThreadAgentTest(unittest.TestCase):
             self.assertIn("(5/5)", stdout.getvalue())
             bundle = Path(directory) / "atomic_counter"
             self.assertEqual((bundle / "atomic_counter.rs").read_text(), RUST)
-            self.assertEqual((bundle / "translation-brief.md").read_text(), "Share an atomic counter.\n")
+            self.assertEqual((bundle / "translation-brief.md").read_text(), plan + "\n")
             report = (bundle / agent.REPORT).read_text()
             self.assertIn("== Loom ==\nLoom passed", report)
             self.assertIn("== Shuttle ==\nShuttle passed", report)
@@ -96,7 +105,8 @@ fn make_condvar() -> Arc<Condvar> {
 }
 """
         with TemporaryDirectory() as directory:
-            argv = ["translate-multi", "atomic_counter", "--attempts", "1", "--output-dir", directory]
+            argv = ["translate-multi", "atomic_counter", "--attempts", "1", "--planner-max-tokens", "3000",
+                    "--output-dir", directory]
             replies = model_replies("Share the atomic counter.", f"```rust\n{source}```")
             with (
                 patch("sys.argv", argv),
@@ -106,6 +116,7 @@ fn make_condvar() -> Arc<Condvar> {
             ):
                 self.assertEqual(agent.main(), 0)
             self.assertEqual(model.call_count, 2)
+            self.assertEqual(json.loads(model.call_args_list[0].args[0].data)["max_tokens"], 3000)
             self.assertEqual(cargo.call_count, 1)
             self.assertIn("applying a rustc suggestion", stdout.getvalue())
             saved_rust = (Path(directory) / "atomic_counter" / "atomic_counter.rs").read_text()

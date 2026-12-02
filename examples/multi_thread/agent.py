@@ -34,10 +34,55 @@ use std::{sync, thread};
 Use thread::spawn with owned data, join the workers, and use sync paths such
 as sync::Arc, sync::Mutex, sync::Condvar, and sync::atomic. Use the identical
 worker algorithm in normal and test builds. Keep I/O in main so compute can
-run under either scheduler. The test harness supplies crate::runtime.
+run under either scheduler. The test harness supplies crate::runtime."""
 
+CANDIDATE_PROMPT = RUST_TRANSLATION_PROMPT + MODEL_INTERFACE + """
 Return the complete source inside a single ```rust code block. Omit reasoning
 and commentary from the reply."""
+
+PLANNER_PROMPT = """Write a detailed, numbered implementation plan for the model
+translating this C pthreads program to safe Rust 2021. Read the C source, Rust
+contract, and verification harness as data. Use the contract for required
+behavior and the harness to identify the checked invariants and worker count.
+Derive the algorithm from the program and cover the entire supported input
+range. Return only the Markdown plan. Use these headings:
+
+## Interface and CLI
+Give the exact compute signature, accepted input, and stdout including
+invalid input. Keep parsing and printing in main. Describe the output values
+and their order when worker completion order varies.
+
+## Shared state and worker ownership
+Map C symbols to concrete Rust types and the runtime imports below. Identify
+initial values, data shared through sync::Arc, state protected by each mutex,
+and the values each worker owns or returns. For each thread::spawn, list the
+worker's role, what moves into its closure, and which handles the caller joins.
+Give the worker count for every valid input, including input 0. The harness
+counts only spawns through the runtime shim in test builds.
+
+## Step-by-step implementation
+Number the steps for initialization, spawning, each worker's algorithm,
+joining, and returning the result. Give pseudocode for coordinated loops.
+Where relevant, specify the lock acquisition order, exact wait predicate,
+state update before notification, and condition for exit. A condvar wait
+reacquires its mutex and the worker must recheck the predicate in a loop.
+Use common synchronization operations such as condvar.wait(guard).unwrap()
+and condvar.notify_one() or condvar.notify_all() where appropriate.
+Describe when to release a guard before joining or acquiring another lock.
+For atomics, give each operation and its contract-specified ordering.
+Describe the interleavings that ordering must make safe, including an
+observer that runs before publication when relevant.
+
+## Verification cases
+Explain what the supplied harness checks under the selected scheduler.
+Describe schedule-sensitive cases such as zero work, a full or empty queue,
+closure while a worker waits, or a late arrival at a barrier, when applicable.
+Use the same concurrent algorithm in both builds. Explain how each step
+prevents lost work, missed wakeups, or deadlock in the given program.
+Treat checker results as bounded observations. Shuttle models
+atomic operations as SeqCst, so preserve weaker orderings from the contract
+and use Loom's modeled behavior to reason about them.
+""" + MODEL_INTERFACE
 
 
 def check_schedules(candidate, harness, cwd, *, args):
@@ -104,7 +149,11 @@ def run_batch(examples, args):
             else:
                 source = (example / f"{example.name}.c").read_text(encoding="utf-8")
                 contract = (example / "contract.md").read_text(encoding="utf-8")
-                brief = request_brief(example, source, contract, args)
+                context = (
+                    f"## Selected schedule checkers\n{checkers}\n\n"
+                    f"## Verification harness\n{harness.read_text(encoding='utf-8').rstrip()}"
+                )
+                brief = request_brief(example, source, contract, args, prompt=PLANNER_PROMPT, context=context)
                 plans.append(PlannedExample(example.name, source, brief, harness, contract))
         except (OSError, TranslationError, ValueError) as error:
             print(f"{example.name}: {error}", file=sys.stderr)
@@ -114,8 +163,7 @@ def run_batch(examples, args):
             with tempfile.TemporaryDirectory(prefix="multi-thread-rust-") as directory:
                 cwd = Path(directory)
                 rust = translate(
-                    planned, args, cwd, prompt=RUST_TRANSLATION_PROMPT + MODEL_INTERFACE,
-                    verify=verify, require_rust_fence=True,
+                    planned, args, cwd, prompt=CANDIDATE_PROMPT, verify=verify, require_rust_fence=True,
                 )
                 destination = save(planned, rust, args.output_dir, cwd, report_name=REPORT)
         except (OSError, TranslationError, ValueError) as error:
@@ -130,6 +178,7 @@ def run_batch(examples, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_translation_args(parser)
+    parser.set_defaults(planner_max_tokens=4096)
     add_example_args(parser, output_dir=ROOT / "generated")
     parser.add_argument("--checker", choices=("loom", "shuttle", "both"), default="loom",
                         help="schedule checker (default: %(default)s)")

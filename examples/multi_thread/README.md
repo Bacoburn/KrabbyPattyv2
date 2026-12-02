@@ -52,6 +52,13 @@ syntax and attempt budget as `translate.sh`.
 ./translate-multi.sh --checker shuttle --shuttle-iterations 200
 ```
 
+For each new translation, Qwen3.6 reads the C source, Rust contract and
+verification harness. It writes numbered steps for shared state, worker
+ownership, thread creation through the runtime shim, synchronization, joins
+and schedule-sensitive cases. The translator receives that plan for the
+initial candidate and any repairs. The planner's output cap defaults to
+4,096 tokens and can be set with `--planner-max-tokens`.
+
 Loom is the default. It explores up to 1,000 schedules per harness input,
 with at most two preemptions. Shuttle samples 64 schedules per input by
 default and can report replay information for failing schedules. The
@@ -65,9 +72,8 @@ attempt and sends diagnostics back to the translation model. Incomplete or
 misformatted model replies also consume an attempt. When a reply hits the
 token limit, a complete Rust block still goes through all checks. If a
 repair is cut off before the block ends, the next request starts from the
-original source, contract, and brief. Ollama controls generation by default
-using its model settings and loaded context. Set `--planner-max-tokens`
-to cap the brief or `--max-tokens` to cap the Rust reply.
+original source, contract, and brief. Use `--max-tokens` to cap the Rust
+reply. Otherwise Ollama uses its model settings and loaded context.
 
 Passing candidates are saved as `<example>.rs`, `translation-brief.md`, and
 `concurrency-report.log` under `examples/multi_thread/generated/<example>/`.
