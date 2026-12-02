@@ -8,59 +8,7 @@ ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-    Updating crates.io index
- Downloading crates ...
-  Downloaded cfg-if v1.0.5
-  Downloaded generator v0.8.12
-  Downloaded find-msvc-tools v0.1.15
-  Downloaded aho-corasick v1.1.5
-  Downloaded memchr v2.8.3
-  Downloaded pin-project-lite v0.2.18
-  Downloaded shlex v2.0.1
-  Downloaded lazy_static v1.5.1
-  Downloaded scoped-tls v1.0.1
-  Downloaded smallvec v1.16.6
-  Downloaded thread_local v1.1.10
-  Downloaded matchers v0.2.0
-  Downloaded once_cell v1.21.4
-  Downloaded rustversion v1.0.23
-  Downloaded tracing-log v0.2.0
-  Downloaded tracing-core v0.1.36
-  Downloaded log v0.4.35
-  Downloaded loom v0.7.2
-  Downloaded nu-ansi-term v0.50.3
-  Downloaded sharded-slab v0.1.7
-  Downloaded cc v1.11.3
-  Downloaded tracing-subscriber v0.3.23
-  Downloaded regex-syntax v0.8.12
-  Downloaded tracing v0.1.44
-  Downloaded regex-automata v0.4.19
-  Downloaded libc v0.2.191
-   Compiling rustversion v1.0.23
-   Compiling once_cell v1.21.4
-   Compiling find-msvc-tools v0.1.15
-   Compiling shlex v2.0.1
-   Compiling libc v0.2.191
-   Compiling regex-syntax v0.8.12
-   Compiling log v0.4.35
-   Compiling pin-project-lite v0.2.18
-   Compiling tracing-core v0.1.36
-   Compiling cc v1.11.3
-   Compiling regex-automata v0.4.19
-   Compiling cfg-if v1.0.5
-   Compiling lazy_static v1.5.1
-   Compiling matchers v0.2.0
-   Compiling tracing v0.1.44
-   Compiling tracing-log v0.2.0
-   Compiling sharded-slab v0.1.7
-   Compiling thread_local v1.1.10
-   Compiling nu-ansi-term v0.50.3
-   Compiling smallvec v1.16.6
-   Compiling scoped-tls v1.0.1
-   Compiling tracing-subscriber v0.3.23
-   Compiling generator v0.8.12
-   Compiling loom v0.7.2
-   Compiling translation-concurrency-model v0.1.0 (/tmp/multi-thread-rust-ks7oa6my/model-aorcdh1a)
+   Compiling translation-concurrency-model v0.1.0 (/shared/home/garlicbutter/KrabbyPattyv2/examples/multi_thread/generated/atomic_counter/.recheck-cuje0ztv/model-8065e_uj)
 warning: function `main` is never used
   --> candidate.rs:32:4
    |
@@ -70,7 +18,7 @@ warning: function `main` is never used
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `translation-concurrency-model` (test "model") generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 57s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.23s
      Running model.rs (/shared/home/garlicbutter/KrabbyPattyv2/target/multi-thread-model/debug/build/translation-concurrency-model/edb2376882eddab3/out/model-edb2376882eddab3)
 == Shuttle ==
 
@@ -82,57 +30,7 @@ ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
- Downloading crates ...
-  Downloaded zerocopy v0.8.65
-  Downloaded autocfg v1.5.1
-  Downloaded funty v2.0.0
-  Downloaded rand_chacha v0.3.1
-  Downloaded ppv-lite86 v0.2.21
-  Downloaded shuttle-schedulers v0.1.1
-  Downloaded hex v0.4.3
-  Downloaded tap v1.0.1
-  Downloaded radium v0.7.0
-  Downloaded const-siphasher v1.0.2
-  Downloaded assoc v0.1.3
-  Downloaded shuttle-engine v0.1.8
-  Downloaded rand v0.8.8
-  Downloaded corosensei v0.3.4
-  Downloaded shuttle-std v0.1.5
-  Downloaded owo-colors v4.4.0
-  Downloaded getrandom v0.2.17
-  Downloaded rand_pcg v0.3.1
-  Downloaded bitvec v1.1.1
-  Downloaded rand_core v0.6.4
-  Downloaded shuttle v0.9.10
-  Downloaded scopeguard v1.2.0
-  Downloaded wyz v0.5.1
-   Compiling zerocopy v0.8.65
-   Compiling radium v0.7.0
-   Compiling autocfg v1.5.1
-   Compiling tap v1.0.1
-   Compiling funty v2.0.0
-   Compiling tracing-core v0.1.36
-   Compiling getrandom v0.2.17
-   Compiling scopeguard v1.2.0
-   Compiling rand_core v0.6.4
-   Compiling wyz v0.5.1
-   Compiling tracing v0.1.44
-   Compiling rand_pcg v0.3.1
-   Compiling corosensei v0.3.4
-   Compiling const-siphasher v1.0.2
-   Compiling bitvec v1.1.1
-   Compiling assoc v0.1.3
-   Compiling smallvec v1.16.6
-   Compiling hex v0.4.3
-   Compiling ppv-lite86 v0.2.21
-   Compiling owo-colors v4.4.0
-   Compiling rand_chacha v0.3.1
-   Compiling rand v0.8.8
-   Compiling shuttle-engine v0.1.8
-   Compiling shuttle-std v0.1.5
-   Compiling shuttle-schedulers v0.1.1
-   Compiling shuttle v0.9.10
-   Compiling translation-concurrency-model v0.1.0 (/tmp/multi-thread-rust-ks7oa6my/model-aorcdh1a)
+   Compiling translation-concurrency-model v0.1.0 (/shared/home/garlicbutter/KrabbyPattyv2/examples/multi_thread/generated/atomic_counter/.recheck-cuje0ztv/model-8065e_uj)
 warning: function `main` is never used
   --> candidate.rs:32:4
    |
@@ -142,6 +40,6 @@ warning: function `main` is never used
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `translation-concurrency-model` (test "model") generated 1 warning
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 04s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.73s
      Running model.rs (/shared/home/garlicbutter/KrabbyPattyv2/target/multi-thread-model/debug/build/translation-concurrency-model/f5dcc6be8e205b2b/out/model-f5dcc6be8e205b2b)
 [33mWARNING[39m: Shuttle only correctly models SeqCst atomics and treats all other Orderings as if they were SeqCst. Bugs caused by weaker orderings like Relaxed may be missed. See https://docs.rs/shuttle/*/shuttle/sync/atomic/index.html#warning-about-relaxed-behaviors for details or to disable this warning.

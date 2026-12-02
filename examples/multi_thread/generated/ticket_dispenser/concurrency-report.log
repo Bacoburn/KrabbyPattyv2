@@ -1,0 +1,61 @@
+== Loom ==
+
+running 1 test
+test concurrent_workers ... Loom input 0, up to 2 preemptions and 1000 schedules
+Loom input 1, up to 2 preemptions and 1000 schedules
+Loom input 3, up to 2 preemptions and 1000 schedules
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+   Compiling translation-concurrency-model v0.1.0 (/shared/home/garlicbutter/KrabbyPattyv2/examples/multi_thread/generated/ticket_dispenser/.recheck-m8_aw067/model-t719go60)
+warning: unused import: `Write`
+ --> candidate.rs:1:30
+  |
+1 | use std::io::{self, BufRead, Write};
+  |                              ^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `main` is never used
+  --> candidate.rs:45:4
+   |
+45 | fn main() {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `translation-concurrency-model` (test "model") generated 2 warnings (run `cargo fix --test "model" -p translation-concurrency-model` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.19s
+     Running model.rs (/shared/home/garlicbutter/KrabbyPattyv2/target/multi-thread-model/debug/build/translation-concurrency-model/edb2376882eddab3/out/model-edb2376882eddab3)
+== Shuttle ==
+
+running 1 test
+test concurrent_workers ... Shuttle input 0, 64 sampled schedules
+Shuttle input 1, 64 sampled schedules
+Shuttle input 3, 64 sampled schedules
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling translation-concurrency-model v0.1.0 (/shared/home/garlicbutter/KrabbyPattyv2/examples/multi_thread/generated/ticket_dispenser/.recheck-m8_aw067/model-t719go60)
+warning: unused import: `Write`
+ --> candidate.rs:1:30
+  |
+1 | use std::io::{self, BufRead, Write};
+  |                              ^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `main` is never used
+  --> candidate.rs:45:4
+   |
+45 | fn main() {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `translation-concurrency-model` (test "model") generated 2 warnings (run `cargo fix --test "model" -p translation-concurrency-model` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.06s
+     Running model.rs (/shared/home/garlicbutter/KrabbyPattyv2/target/multi-thread-model/debug/build/translation-concurrency-model/f5dcc6be8e205b2b/out/model-f5dcc6be8e205b2b)
+[33mWARNING[39m: Shuttle only correctly models SeqCst atomics and treats all other Orderings as if they were SeqCst. Bugs caused by weaker orderings like Relaxed may be missed. See https://docs.rs/shuttle/*/shuttle/sync/atomic/index.html#warning-about-relaxed-behaviors for details or to disable this warning.
