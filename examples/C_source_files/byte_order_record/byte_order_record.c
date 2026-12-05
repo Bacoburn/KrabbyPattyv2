@@ -1,25 +1,33 @@
-/* Reads a six-byte binary header from stdin and prints a big-endian 16-bit
- * category followed by a little-endian 32-bit sequence number. */
 
-#include <inttypes.h>
-#include <stdint.h>
-#include <stdio.h>
+#![forbid(unsafe_code)]
 
-int main(void)
-{
-    unsigned char header[6];
-    if (fread(header, 1, sizeof header, stdin) != sizeof header) {
-        if (ferror(stdin)) {
-            fputs("read failed\n", stderr);
-            return 1;
-        }
-        puts("invalid");
-        return 0;
-    }
+// The runner copies the generated Rust translation to candidate.rs.
+#[path = "candidate.rs"]
+mod candidate;
 
-    unsigned category = ((unsigned)header[0] << 8) | header[1];
-    uint32_t sequence = (uint32_t)header[2] | ((uint32_t)header[3] << 8) |
-                        ((uint32_t)header[4] << 16) | ((uint32_t)header[5] << 24);
-    printf("%u %" PRIu32 "\n", category, sequence);
-    return 0;
+// Kani starts verification at this function.
+#[kani::proof]
+fn verify() {
+    // Vary every byte and the slice length. Lengths 0 through 7 cover
+    // short headers, exact headers, and a header with one trailing byte.
+    let bytes: [u8; 7] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= bytes.len());
+
+    // Calculate the expected result from the header format.
+    let expected = if len >= 6 {
+        Some((
+            // Bytes 0 and 1 form the big-endian category.
+            u16::from_be_bytes([bytes[0], bytes[1]]),
+            // Bytes 2 through 5 form the little-endian sequence number.
+            u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]),
+        ))
+    } else {
+        // A short input has no complete header.
+        None
+    };
+
+    // Kani checks that the translated decoder agrees for every modeled slice.
+    assert_eq!(candidate::decode_header(&bytes[..len]), expected);
 }
+
