@@ -1,0 +1,15 @@
+--- a/fs.c
++++ b/fs.c
+@@ -513,12 +513,6 @@
+ //PAGEBREAK!
+ // Directories
+ 
+-int
+-namecmp(const char *s, const char *t)
+-{
+-  return strncmp(s, t, DIRSIZ);
+-}
+-
+ // Look for a directory entry in a directory.
+ // If found, set *poff to byte offset of entry.
+ struct inode*

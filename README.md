@@ -79,4 +79,6 @@ The integration suite uses a local stub model server to exercise requests, repai
 
 ## xv6 x86
 
-See the [xv6 guide](xv6/README.md) for the QEMU boot smoke test and Rust `memmove` translation checks.
+The upstream source lives in [example_projects/xv6_86](example_projects/xv6_86/).
+See the [xv6 translation guide](example_projects/xv6_translation/README.md)
+for the Qwen3-Coder-Next workflow and QEMU checks.

@@ -1,0 +1,62 @@
+#include "types.h"
+#include "defs.h"
+#include "fs.h"
+
+#ifdef XV6_RUST_SKIPELEM
+extern char *xv6_rust_skipelem(char *, char *);
+
+static void
+check_component(char *path, int offset, const char *expected, uint written)
+{
+  char buffer[DIRSIZ+2];
+  char *name = buffer+1;
+  char *next;
+  uint i;
+
+  memset(buffer, 'x', sizeof buffer);
+  next = xv6_rust_skipelem(path, name);
+  if(next != (offset < 0 ? 0 : path+offset))
+    panic("skipelem return pointer");
+  if(buffer[0] != 'x' || buffer[DIRSIZ+1] != 'x')
+    panic("skipelem wrote outside name");
+  for(i = 0; i < DIRSIZ; i++)
+    if(name[i] != (i < written ? expected[i] : 'x'))
+      panic("skipelem name bytes");
+}
+#endif
+
+#ifdef XV6_RUST_DIRLOOKUP
+extern int xv6_rust_dirlookup_test(void);
+#endif
+
+void
+xv6_rust_checks(void)
+{
+  static const char *const names[] = {
+    "", ".", "..", "abc", "ab", "a\000x", "a\000y",
+    "abcdefghijklmn", "abcdefghijklmm", "\377", "\001"
+  };
+  uint i, j;
+  for(i = 0; i < sizeof(names)/sizeof(names[0]); i++)
+    for(j = 0; j < sizeof(names)/sizeof(names[0]); j++)
+      if(namecmp(names[i], names[j]) != strncmp(names[i], names[j], DIRSIZ))
+        panic("namecmp result");
+
+#ifdef XV6_RUST_SKIPELEM
+  check_component("", -1, "", 0);
+  check_component("////", -1, "", 0);
+  check_component("///a//bb", 6, "a", 2);
+  check_component("a", 1, "a", 2);
+  check_component("abcdefghijklmn/", 15, "abcdefghijklmn", DIRSIZ);
+  check_component("abcdefghijklmnop/b", 17, "abcdefghijklmn", DIRSIZ);
+  check_component("\377\200//b", 4, "\377\200", 3);
+  check_component("/\000hidden", -1, "", 0);
+#endif
+
+#ifdef XV6_RUST_DIRLOOKUP
+  if(!xv6_rust_dirlookup_test())
+    panic("dirlookup result");
+#endif
+
+  cprintf("XV6_RUST_CHECKS_OK\n");
+}

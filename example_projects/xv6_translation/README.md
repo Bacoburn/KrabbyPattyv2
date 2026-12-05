@@ -1,0 +1,66 @@
+# xv6 x86 translation
+
+The [xv6_86 source tree](../xv6_86/) contains the full tracked snapshot of
+[MIT's xv6-public at eeb7b41](https://github.com/mit-pdos/xv6-public/tree/eeb7b415dbcb12cc362d0783e41c3d1f44066b17),
+including its license, build files, kernel, boot code, and user programs.
+
+## Run on a worker with Ollama
+
+Use Python 3.9 or later, GNU Make, GCC and binutils with 32-bit x86 support,
+Perl, patch, a recent Rust compiler, and QEMU x86. The runner uses QEMU
+software emulation. If QEMU or Rust is installed outside PATH, pass
+`--qemu /path/to/qemu-system-i386` or `--rustc /path/to/rustc`.
+
+With your Ollama server running on the worker, run these from the repository root.
+
+```bash
+ollama pull qwen3-coder-next
+rustup target add i586-unknown-linux-gnu
+
+./example_projects/translate-xv6.sh --list-steps
+./example_projects/translate-xv6.sh
+```
+
+The runner uses `qwen3-coder-next` for both instructions and Rust generation.
+It takes the server URL from `TRANSLATOR_ENDPOINT` or `OLLAMA_HOST`, with an
+explicit override available as `--endpoint http://127.0.0.1:11434/v1`.
+Use `--model` to set both stages to a different local tag. The default is
+ten Rust attempts per step with a 20-minute timeout per model request.
+
+## Steps and verification
+
+1. **namecmp** compares xv6's 14-byte names.
+2. **skipelem** extracts the next path component.
+3. **dirlookup** scans entries from a locked directory and reports the first match.
+
+The first run builds and boots the original C kernel. For each subsequent
+candidate, the runner builds a mixed kernel in a temporary directory. The
+generated functions compile as safe `no_std` Rust. Fixed adapters preserve
+the C ABI, and the directory adapter leaves inode operations in C. QEMU
+must pass focused kernel checks, start a shell, and read back a file
+created in a new directory. Compiler errors and QEMU failures from a
+candidate go back to the model for repair.
+
+Each invocation translates the next pending step. To finish the current
+filesystem sequence or run checks without a model request, use:
+
+```bash
+./example_projects/translate-xv6.sh --through dirlookup
+./example_projects/translate-xv6.sh --check-only
+./example_projects/translate-xv6.sh --baseline
+```
+
+Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
+suite. Use `--check-only --usertests` to run it on the latest checkpoint.
+The archived C kernel can hang in the concurrent `linkunlink` test,
+so the default gate uses the focused checks above.
+
+Checkpoints live in `example_projects/generated/xv6_86/`. Each accepted step
+contains the Rust function, translation plan, build and verification logs,
+and both bootable disk images. The runner reuses the accepted Rust functions
+on the next step and applies its integration patches in a temporary copy of
+the upstream source. Use `--output-dir` for a separate run.
+
+This sequence establishes the mixed-kernel workflow for the first three
+filesystem functions. Later slices can add contracts, integration patches,
+and targeted checks to the same workflow.

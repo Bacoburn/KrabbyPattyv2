@@ -1,0 +1,47 @@
+--- a/Makefile
++++ b/Makefile
+@@ -27,6 +27,8 @@
+ 	uart.o\
+ 	vectors.o\
+ 	vm.o\
++	xv6_rust_checks.o\
++	librust_kernel.a
+ 
+ # Cross-compiling (e.g., on Mac OS X)
+ # TOOLPREFIX = i386-jos-elf
+@@ -121,7 +123,7 @@
+ 	$(OBJDUMP) -S initcode.o > initcode.asm
+ 
+ kernel: $(OBJS) entry.o entryother initcode kernel.ld
+-	$(LD) $(LDFLAGS) -T kernel.ld -o kernel entry.o $(OBJS) -b binary initcode entryother
++	$(LD) $(LDFLAGS) --gc-sections -T kernel.ld -o kernel entry.o $(OBJS) -b binary initcode entryother
+ 	$(OBJDUMP) -S kernel > kernel.asm
+ 	$(OBJDUMP) -t kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > kernel.sym
+ 
+@@ -133,7 +135,7 @@
+ # needing a scratch disk.
+ MEMFSOBJS = $(filter-out ide.o,$(OBJS)) memide.o
+ kernelmemfs: $(MEMFSOBJS) entry.o entryother initcode kernel.ld fs.img
+-	$(LD) $(LDFLAGS) -T kernel.ld -o kernelmemfs entry.o  $(MEMFSOBJS) -b binary initcode entryother fs.img
++	$(LD) $(LDFLAGS) --gc-sections -T kernel.ld -o kernelmemfs entry.o  $(MEMFSOBJS) -b binary initcode entryother fs.img
+ 	$(OBJDUMP) -S kernelmemfs > kernelmemfs.asm
+ 	$(OBJDUMP) -t kernelmemfs | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > kernelmemfs.sym
+ 
+--- a/main.c
++++ b/main.c
+@@ -6,6 +6,7 @@
+ #include "proc.h"
+ #include "x86.h"
+ 
++void xv6_rust_checks(void);
+ static void startothers(void);
+ static void mpmain(void)  __attribute__((noreturn));
+ extern pde_t *kpgdir;
+@@ -26,6 +27,7 @@
+   ioapicinit();    // another interrupt controller
+   consoleinit();   // console hardware
+   uartinit();      // serial port
++  xv6_rust_checks();
+   pinit();         // process table
+   tvinit();        // trap vectors
+   binit();         // buffer cache
