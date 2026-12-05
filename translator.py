@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from hashlib import sha256
 from http.client import HTTPException
 import json
 import os
@@ -193,6 +194,30 @@ def request_completion(args, messages, *, model=None, reasoning_effort=None, max
     if not isinstance(content, str) or not content.strip():
         raise ModelOutputError("model returned no answer text")
     return content.strip()
+
+
+def translation_plan(args, path, *, prompt, context, announce):
+    """Request a plan or reuse one generated with matching inputs."""
+    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": context}]
+    settings = {
+        "model": args.planner_model,
+        "reasoning_effort": args.planner_reasoning_effort,
+        "max_tokens": args.planner_max_tokens,
+    }
+    digest = sha256(json.dumps([messages, settings], sort_keys=True).encode()).hexdigest()
+    header = f"<!-- Planner inputs SHA-256 {digest} -->\n\n"
+    if path.is_file():
+        cached = path.read_text(encoding="utf-8")
+        if cached.startswith(header) and cached[len(header):].strip():
+            return cached[len(header):].removesuffix("\n")
+
+    announce()
+    plan = request_completion(args, messages, **settings)
+    with tempfile.TemporaryDirectory(prefix=".plan-", dir=path.parent) as directory:
+        pending = Path(directory) / path.name
+        pending.write_text(header + plan + "\n", encoding="utf-8")
+        pending.replace(path)
+    return plan
 
 
 def request_translation(args, messages, *, model=None, reasoning_effort=None, max_tokens=None,

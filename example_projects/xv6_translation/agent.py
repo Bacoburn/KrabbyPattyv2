@@ -9,9 +9,11 @@ import shutil
 import sys
 import tempfile
 
-from example_projects.planner import translation_plan
 from example_projects.xv6_translation.qemu import SmokeFailure, find_qemu, smoke
-from translator import ModelOutputError, ModelTimeoutError, TranslationError, positive, request_translation, run
+from translator import (
+    ModelOutputError, ModelTimeoutError, TranslationError, positive,
+    request_translation, run, translation_plan,
+)
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent / "xv6_86"
