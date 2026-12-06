@@ -43,6 +43,29 @@ Use namecmp(name, &entry_name), which the harness puts in scope. Return the
 first matching offset and inode pair, or Ok(None) when there is no match.
 The C adapter retains locking assumptions, panic, the optional output
 pointer, and the final iget. Do not implement those in the Rust function.""",
+    "namex": """Provide pub fn namex(
+    path: &[u8], want_parent: bool,
+    next_component: impl FnMut(&[u8]) -> Option<(usize, [u8; 14])>,
+    visit: impl FnMut([u8; 14], bool) -> bool,
+) -> bool.
+The C adapter already holds the root inode for an absolute path or the
+current directory for a relative path. Start with the entire NUL-terminated
+path, including its leading slashes. Call next_component on the remaining
+slice. When it returns Some((offset, name)), offset is relative to that slice
+and points to the next component or the terminating NUL. The callback also
+updates the caller's name buffer, preserving skipelem's truncation, NUL,
+and untouched trailing bytes. Use the returned name as-is.
+Call visit(name, stop_at_parent) once per component, where stop_at_parent is
+true exactly when want_parent is true and the byte at offset is NUL. In
+regular mode visit looks up the component in the current directory and moves
+to the child inode. In stop-at-parent mode it only checks that the current
+inode is a directory. If visit returns false, return false immediately. If
+stop_at_parent is true and visit succeeded, return true immediately without
+looking up the final component. Otherwise continue with the slice at offset.
+On None from next_component, return true for normal lookup and false for
+parent lookup. This includes paths containing only slashes or no bytes before
+NUL. Let the C adapter handle all inode references, locks, and cleanup.
+Do not parse the path yourself or invoke callbacks outside this sequence.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -74,7 +97,7 @@ def default_endpoint():
 
 def c_function(path, function):
     source = (SOURCE / path).read_text(encoding="utf-8")
-    pattern = rf"^(?:int|static char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
+    pattern = rf"^(?:static )?(?:int|char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
     match = re.search(pattern, source, re.MULTILINE | re.DOTALL)
     if match is None:
         raise TranslationError(f"could not find {function} in the vendored {path}")
@@ -87,6 +110,8 @@ def prompt_context(step):
         source += "\n\n" + c_function("string.c", "strncmp")
     if step == "dirlookup":
         source += "\n\n" + c_function("fs.c", "namecmp")
+    if step == "namex":
+        source += "\n\n" + c_function("fs.c", "skipelem")
     return (
         f"Required behavior for {step}\n\n{STEPS[step]}\n\n"
         f"Pinned xv6 x86 C source and relevant callee\n\n```c\n#define DIRSIZ 14\n{source}\n```"
@@ -143,7 +168,7 @@ def build_and_test(args, qemu, directory, sources):
         shutil.copyfile(HERE / "kernel.rs", rust_dir / "kernel.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
-        flags = [step for step in ("skipelem", "dirlookup") if step in sources]
+        flags = [step for step in sources if step != "namecmp"]
         rust_cfg = [flag for step in flags for flag in ("--cfg", f"xv6_rust_{step}")]
         c_cfg = " ".join(f"-DXV6_RUST_{step.upper()}" for step in flags)
         make_flags.append(f"CPPFLAGS={c_cfg}")

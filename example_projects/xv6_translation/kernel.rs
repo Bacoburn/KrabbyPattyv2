@@ -18,6 +18,11 @@ mod generated_dirlookup {
     include!("dirlookup.rs");
 }
 
+#[cfg(xv6_rust_namex)]
+#[path = "namex.rs"]
+#[forbid(unsafe_code)]
+mod generated_namex;
+
 extern "C" {
     fn panic(message: *const c_char) -> !;
 
@@ -26,6 +31,13 @@ extern "C" {
 
     #[cfg(xv6_rust_dirlookup)]
     fn readi(inode: *mut core::ffi::c_void, out: *mut u8, offset: u32, size: u32) -> i32;
+
+    #[cfg(xv6_rust_namex)]
+    fn xv6_namex_visit(
+        current: *mut *mut core::ffi::c_void,
+        name: *mut u8,
+        stop_at_parent: i32,
+    ) -> i32;
 }
 
 #[panic_handler]
@@ -59,29 +71,70 @@ pub unsafe extern "C" fn namecmp(left: *const u8, right: *const u8) -> i32 {
     generated_namecmp::namecmp(&left, &right)
 }
 
-/// # Safety
-/// The path is a readable C string and name is a separate writable DIRSIZ buffer.
+// The caller supplies a NUL-terminated path slice and a separate writable
+// DIRSIZ buffer. Copy only the bytes skipelem writes to the C buffer.
 #[cfg(xv6_rust_skipelem)]
-#[no_mangle]
-pub unsafe extern "C" fn xv6_rust_skipelem(path: *mut u8, name: *mut u8) -> *mut u8 {
-    // SAFETY: The path is readable all the way through the terminating NUL.
-    let len = unsafe { strlen(path) } as usize;
-    let bytes = unsafe { core::slice::from_raw_parts(path, len + 1) };
-    // The original destination can be uninitialized. Use a local buffer and
-    // write back only the prefix (including one NUL for short components).
+unsafe fn copy_component(path: &[u8], name: *mut u8) -> Option<(usize, [u8; DIRSIZ])> {
     let mut component = [0; DIRSIZ];
-    let Some(offset) = generated_skipelem::skipelem(bytes, &mut component) else {
-        return core::ptr::null_mut();
-    };
-    assert!(offset <= len);
-    for (index, byte) in component.into_iter().enumerate() {
+    let offset = generated_skipelem::skipelem(path, &mut component)?;
+    assert!(offset < path.len());
+    for (index, &byte) in component.iter().enumerate() {
         // SAFETY: Each index is within the writable destination.
         unsafe { name.add(index).write(byte) };
         if byte == 0 {
             break;
         }
     }
-    path.wrapping_add(offset)
+    Some((offset, component))
+}
+
+/// # Safety
+/// The path is a readable C string and name is a separate writable DIRSIZ buffer.
+#[cfg(xv6_rust_skipelem)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_skipelem(path: *mut u8, name: *mut u8) -> *mut u8 {
+    // SAFETY: Both buffers meet their contracts.
+    let len = unsafe { strlen(path) } as usize;
+    let bytes = unsafe { core::slice::from_raw_parts(path, len + 1) };
+    match unsafe { copy_component(bytes, name) } {
+        Some((offset, _)) => path.wrapping_add(offset),
+        None => core::ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// The path and name meet the skipelem buffer contracts. The caller holds
+/// a filesystem transaction and provides a separate writable inode slot
+/// owning an unlocked inode reference.
+#[cfg(xv6_rust_namex)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_namex(
+    path: *const u8,
+    want_parent: i32,
+    name: *mut u8,
+    current: *mut *mut core::ffi::c_void,
+) -> i32 {
+    // SAFETY: The path is readable through the first NUL.
+    let len = unsafe { strlen(path) } as usize;
+    let path = unsafe { core::slice::from_raw_parts(path, len + 1) };
+    let found = generated_namex::namex(
+        path,
+        want_parent != 0,
+        |remaining| {
+            // Safe Rust can supply a subslice without the terminating NUL.
+            assert!(remaining.last() == Some(&0));
+            // SAFETY: name is writable for DIRSIZ bytes and disjoint from path.
+            unsafe { copy_component(remaining, name) }
+        },
+        |mut component, stop_at_parent| {
+            // SAFETY: current belongs to the C caller for this transaction,
+            // and component is a fully initialized DIRSIZ buffer.
+            unsafe {
+                xv6_namex_visit(current, component.as_mut_ptr(), i32::from(stop_at_parent)) != 0
+            }
+        },
+    );
+    i32::from(found)
 }
 
 /// Return 1 on a match, 0 on a miss, or -1 on a read error.

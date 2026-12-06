@@ -30,11 +30,19 @@ def check_shell(process, timeout, *, boot_marker=None, usertests=False):
         stages.append((boot_line, f"kernel marker {boot_marker.decode()}", None))
     stages.extend([
         (PROMPT, "initial shell prompt", b"mkdir rust-test\n"),
-        (PROMPT, "shell prompt after mkdir", b"echo " + marker + b" > rust-test/value\n"),
-        (PROMPT, "shell prompt after writing the test file", b"cat rust-test/value\n"),
+        (PROMPT, "shell prompt after mkdir", b"mkdir /rust-test//nested\n"),
+        (PROMPT, "shell prompt after nested mkdir", b"echo " + marker + b" > /rust-test//nested/value\n"),
+        (PROMPT, "shell prompt after writing the test file", b"cd rust-test/nested\n"),
+        (PROMPT, "shell prompt after changing directories", b"/cat value\n"),
         (output_line, "contents of the test file", None),
-        (PROMPT, "shell prompt after cat", b"rm rust-test/value\n"),
-        (PROMPT, "shell prompt after removing the test file", b"rm rust-test\n"),
+        (PROMPT, "shell prompt after cat", b"/cat missing\n"),
+        (re.compile(rb"(?:^|\n)cat: cannot open missing\r?\n"), "missing file rejection", None),
+        (PROMPT, "shell prompt after missing file", b"/cat value/child\n"),
+        (re.compile(rb"(?:^|\n)cat: cannot open value/child\r?\n"), "non-directory component rejection", None),
+        (PROMPT, "shell prompt after non-directory component", b"/rm value\n"),
+        (PROMPT, "shell prompt after removing the test file", b"cd /\n"),
+        (PROMPT, "shell prompt after returning to root", b"rm rust-test/nested\n"),
+        (PROMPT, "shell prompt after removing the nested directory", b"rm rust-test\n"),
         (PROMPT, "returning shell prompt", b"usertests\n" if usertests else None),
     ])
     if usertests:

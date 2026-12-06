@@ -32,6 +32,9 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 1. **namecmp** compares xv6's 14-byte names.
 2. **skipelem** extracts the next path component.
 3. **dirlookup** scans entries from a locked directory and reports the first match.
+4. **namex** resolves a path one component at a time and can return its parent
+   directory. Rust drives traversal using `skipelem` and `dirlookup`. The C
+   adapter selects the starting inode and handles locks and references.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -40,15 +43,17 @@ metadata out of the raw boot image and prevents extra user program segments.
 For each candidate, the runner builds a mixed kernel in a temporary directory. The
 generated functions compile as safe `no_std` Rust. Fixed adapters preserve
 the C ABI, and the directory adapter leaves inode operations in C. QEMU
-must pass focused kernel checks, start a shell, and read back a file
-created in a new directory. Compiler errors and QEMU failures from a
+must pass focused kernel checks and start a shell. The shell checks create
+nested directories and a file, read the file using a relative path after
+changing directories, and reject missing entries and non-directory path
+components. Compiler errors and QEMU failures from a
 candidate go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through dirlookup
+./example_projects/translate-xv6.sh --through namex
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
@@ -64,6 +69,6 @@ and both bootable disk images. The runner reuses the accepted Rust functions
 on the next step and applies its integration patches in a temporary copy of
 the upstream source. Use `--output-dir` for a separate run.
 
-This sequence establishes the mixed-kernel workflow for the first three
+This sequence establishes the mixed-kernel workflow for four
 filesystem functions. Later slices can add contracts, integration patches,
 and targeted checks to the same workflow.

@@ -1,0 +1,76 @@
+--- a/fs.c
++++ b/fs.c
+@@ -590,6 +590,31 @@
+ //
+ extern char *xv6_rust_skipelem(char *path, char *name);
+
++extern int xv6_rust_namex(const char*, int, char*, struct inode**);
++
++// Update the inode reference for one component. Leave the current inode
++// unlocked on failure so namex can release any reference still in the slot.
++int
++xv6_namex_visit(struct inode **current, char *name, int stop_at_parent)
++{
++  struct inode *ip = *current;
++
++  if(ip == 0)
++    return 0;
++  ilock(ip);
++  if(ip->type != T_DIR){
++    iunlock(ip);
++    return 0;
++  }
++  if(stop_at_parent){
++    iunlock(ip);
++    return 1;
++  }
++  *current = dirlookup(ip, name, 0);
++  iunlockput(ip);
++  return *current != 0;
++}
++
+ // Look up and return the inode for a path name.
+ // If parent != 0, return the inode for the parent and copy the final
+ // path element into name, which must have room for DIRSIZ bytes.
+@@ -597,36 +622,18 @@
+ static struct inode*
+ namex(char *path, int nameiparent, char *name)
+ {
+-  struct inode *ip, *next;
++  struct inode *ip;
+
+   if(*path == '/')
+     ip = iget(ROOTDEV, ROOTINO);
+   else
+     ip = idup(myproc()->cwd);
+
+-  while((path = xv6_rust_skipelem(path, name)) != 0){
+-    ilock(ip);
+-    if(ip->type != T_DIR){
+-      iunlockput(ip);
+-      return 0;
+-    }
+-    if(nameiparent && *path == '\0'){
+-      // Stop one level early.
+-      iunlock(ip);
+-      return ip;
+-    }
+-    if((next = dirlookup(ip, name, 0)) == 0){
+-      iunlockput(ip);
+-      return 0;
+-    }
+-    iunlockput(ip);
+-    ip = next;
+-  }
+-  if(nameiparent){
++  if(xv6_rust_namex(path, nameiparent, name, &ip))
++    return ip;
++  if(ip != 0)
+     iput(ip);
+-    return 0;
+-  }
+-  return ip;
++  return 0;
+ }
+
+ struct inode*
