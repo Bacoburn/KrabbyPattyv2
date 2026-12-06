@@ -66,6 +66,23 @@ On None from next_component, return true for normal lookup and false for
 parent lookup. This includes paths containing only slashes or no bytes before
 NUL. Let the C adapter handle all inode references, locks, and cleanup.
 Do not parse the path yourself or invoke callbacks outside this sequence.""",
+    "dirlink": """Provide pub fn dirlink(
+    size: u32, name: &[u8; 14], inum: u32, already_exists: bool,
+    read_inum: impl FnMut(u32) -> Option<u16>,
+) -> Result<Option<(u32, [u8; 16])>, ()>.
+The C adapter has already looked up the name under the directory lock.
+If already_exists is true, return Ok(None) without calling read_inum.
+Otherwise scan offsets 0, 16, 32, ... below size. read_inum returns the
+inode number for a complete record or None on a short read. Return Err(())
+on the first short read. An inode number of zero marks a free slot. Stop
+at the first free slot. If all slots are occupied or the directory is empty,
+use size as the append offset. Directory sizes are multiples of 16.
+Return Ok(Some((offset, entry))) for either insertion. Encode the low
+16 bits of inum as the first two bytes of entry in little-endian order.
+Copy all 14 bytes of name into the remaining bytes. The adapter has already
+zero-padded short names as strncpy does, and full-width names have no extra
+terminator. The C adapter retains inode locks, reference handling, the
+transaction, writei, and the original panic messages.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -112,6 +129,8 @@ def prompt_context(step):
         source += "\n\n" + c_function("fs.c", "namecmp")
     if step == "namex":
         source += "\n\n" + c_function("fs.c", "skipelem")
+    if step == "dirlink":
+        source += "\n\n" + c_function("fs.c", "dirlookup")
     return (
         f"Required behavior for {step}\n\n{STEPS[step]}\n\n"
         f"Pinned xv6 x86 C source and relevant callee\n\n```c\n#define DIRSIZ 14\n{source}\n```"

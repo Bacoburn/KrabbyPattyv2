@@ -35,6 +35,9 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 4. **namex** resolves a path one component at a time and can return its parent
    directory. Rust drives traversal using `skipelem` and `dirlookup`. The C
    adapter selects the starting inode and handles locks and references.
+5. **dirlink** rejects duplicate directory entries, selects the first free
+   slot or the append offset, and encodes the directory entry. The C adapter
+   retains the directory lock, filesystem transaction, and disk writes.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -46,14 +49,15 @@ the C ABI, and the directory adapter leaves inode operations in C. QEMU
 must pass focused kernel checks and start a shell. The shell checks create
 nested directories and a file, read the file using a relative path after
 changing directories, and reject missing entries and non-directory path
-components. Compiler errors and QEMU failures from a
-candidate go back to the model for repair.
+components. They also verify that a hard link appends, a duplicate is
+rejected, and a replacement reuses an earlier slot by checking directory
+order. Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through namex
+./example_projects/translate-xv6.sh --through dirlink
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
@@ -69,6 +73,5 @@ and both bootable disk images. The runner reuses the accepted Rust functions
 on the next step and applies its integration patches in a temporary copy of
 the upstream source. Use `--output-dir` for a separate run.
 
-This sequence establishes the mixed-kernel workflow for four
-filesystem functions. Later slices can add contracts, integration patches,
-and targeted checks to the same workflow.
+Later slices can add contracts, integration patches, and targeted checks to
+the same mixed-kernel workflow.

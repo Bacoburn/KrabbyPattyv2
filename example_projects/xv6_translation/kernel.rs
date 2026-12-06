@@ -23,6 +23,11 @@ mod generated_dirlookup {
 #[forbid(unsafe_code)]
 mod generated_namex;
 
+#[cfg(xv6_rust_dirlink)]
+#[path = "dirlink.rs"]
+#[forbid(unsafe_code)]
+mod generated_dirlink;
+
 extern "C" {
     fn panic(message: *const c_char) -> !;
 
@@ -47,6 +52,8 @@ fn rust_panic(_: &core::panic::PanicInfo<'_>) -> ! {
 }
 
 const DIRSIZ: usize = 14;
+#[cfg(xv6_rust_dirlookup)]
+const DIRENT_SIZE: usize = 2 + DIRSIZ;
 
 // xv6 passes both fixed-width names and short C strings. Read only up to the
 // first NUL or DIRSIZ bytes because the rest of the buffer may be uninitialized.
@@ -137,6 +144,19 @@ pub unsafe extern "C" fn xv6_rust_namex(
     i32::from(found)
 }
 
+// The caller keeps the directory locked for the duration of the read.
+#[cfg(xv6_rust_dirlookup)]
+unsafe fn read_dirent(inode: *mut core::ffi::c_void, offset: u32) -> Option<(u16, [u8; DIRSIZ])> {
+    let mut bytes = [0u8; DIRENT_SIZE];
+    // SAFETY: The inode is locked and bytes is a full-sized writable record.
+    let count = unsafe { readi(inode, bytes.as_mut_ptr(), offset, DIRENT_SIZE as u32) };
+    if count != DIRENT_SIZE as i32 {
+        return None;
+    }
+    let [low, high, name @ ..] = bytes;
+    Some((u16::from_le_bytes([low, high]), name))
+}
+
 /// Return 1 on a match, 0 on a miss, or -1 on a read error.
 ///
 /// # Safety
@@ -153,15 +173,8 @@ pub unsafe extern "C" fn xv6_rust_dirlookup_scan(
 ) -> i32 {
     // SAFETY: The caller supplies a valid name as in namecmp.
     let name = unsafe { read_name(name) };
-    match generated_dirlookup::dirlookup(size, &name, |offset| {
-        let mut bytes = [0u8; 16];
-        // SAFETY: readi receives a locked inode and a 16-byte writable buffer.
-        let count = unsafe { readi(inode, bytes.as_mut_ptr(), offset, 16) };
-        if count != 16 {
-            return None;
-        }
-        let [low, high, name @ ..] = bytes;
-        Some((u16::from_le_bytes([low, high]), name))
+    match generated_dirlookup::dirlookup(size, &name, |offset| unsafe {
+        read_dirent(inode, offset)
     }) {
         Ok(Some((offset, inum))) => {
             assert!(offset < size && offset % 16 == 0 && inum != 0);
@@ -169,6 +182,42 @@ pub unsafe extern "C" fn xv6_rust_dirlookup_scan(
             unsafe {
                 result_offset.write(offset);
                 result_inode.write(inum);
+            }
+            1
+        }
+        Ok(None) => 0,
+        Err(()) => -1,
+    }
+}
+
+/// Return 1 for an insertion, 0 for a duplicate, or -1 on a read error.
+/// # Safety
+/// The directory remains live and locked. The name is readable through its
+/// first NUL or DIRSIZ bytes and both outputs are separate writable locations.
+#[cfg(xv6_rust_dirlink)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_dirlink_entry(
+    inode: *mut core::ffi::c_void,
+    size: u32,
+    name: *const u8,
+    inum: u32,
+    already_exists: i32,
+    result_offset: *mut u32,
+    result_entry: *mut [u8; DIRENT_SIZE],
+) -> i32 {
+    // SAFETY: The caller supplies a valid bounded name.
+    let name = unsafe { read_name(name) };
+    let entry = generated_dirlink::dirlink(size, &name, inum, already_exists != 0, |offset| {
+        // SAFETY: The C caller keeps the directory locked throughout the scan.
+        unsafe { read_dirent(inode, offset) }.map(|(inum, _)| inum)
+    });
+    match entry {
+        Ok(Some((offset, bytes))) => {
+            assert!(already_exists == 0 && offset <= size && offset % DIRENT_SIZE as u32 == 0);
+            // SAFETY: Both output pointers meet the caller's write contract.
+            unsafe {
+                result_offset.write(offset);
+                result_entry.write(bytes);
             }
             1
         }
@@ -201,5 +250,37 @@ pub extern "C" fn xv6_rust_dirlookup_test() -> i32 {
             && missing == Ok(None)
             && short_read == Err(())
             && empty == Ok(None),
+    )
+}
+
+#[cfg(xv6_rust_dirlink)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_dirlink_test() -> i32 {
+    use generated_dirlink::dirlink;
+
+    let full_name = b"abcdefghijklmn";
+    let short_name = b"x\0\0\0\0\0\0\0\0\0\0\0\0\0";
+    let duplicate = dirlink(32, full_name, 7, true, |_| panic!("read on duplicate link"));
+    let append = dirlink(16, full_name, 0xabcd_1234, false, |offset| {
+        (offset == 0).then_some(7)
+    });
+    let empty = dirlink(0, short_name, 7, false, |_| {
+        panic!("read from an empty directory")
+    });
+    let reused = dirlink(48, short_name, 7, false, |offset| match offset {
+        0 => Some(2),
+        16 => Some(0),
+        _ => panic!("read past the first free slot"),
+    });
+    let short_read = dirlink(32, short_name, 7, false, |offset| {
+        (offset == 0).then_some(2)
+    });
+    let short_entry = *b"\x07\x00x\0\0\0\0\0\0\0\0\0\0\0\0\0";
+    i32::from(
+        duplicate == Ok(None)
+            && append == Ok(Some((16, *b"\x34\x12abcdefghijklmn")))
+            && empty == Ok(Some((0, short_entry)))
+            && reused == Ok(Some((16, short_entry)))
+            && short_read == Err(()),
     )
 }

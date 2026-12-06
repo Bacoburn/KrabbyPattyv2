@@ -1,0 +1,44 @@
+--- a/fs.c
++++ b/fs.c
+@@ -538,28 +538,26 @@
+ }
+
++extern int xv6_rust_dirlink_entry(struct inode*, uint, const char*, uint,
++                                  int, uint*, struct dirent*);
++
+ // Write a new directory entry (name, inum) into the directory dp.
+ int
+ dirlink(struct inode *dp, char *name, uint inum)
+ {
+-  int off;
++  uint off;
+   struct dirent de;
+   struct inode *ip;
++  int exists, status;
+
+-  // Check that name is not present.
+-  if((ip = dirlookup(dp, name, 0)) != 0){
++  ip = dirlookup(dp, name, 0);
++  exists = ip != 0;
++  if(exists)
+     iput(ip);
+-    return -1;
+-  }
+
+-  // Look for an empty dirent.
+-  for(off = 0; off < dp->size; off += sizeof(de)){
+-    if(readi(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
+-      panic("dirlink read");
+-    if(de.inum == 0)
+-      break;
+-  }
+-
+-  strncpy(de.name, name, DIRSIZ);
+-  de.inum = inum;
++  status = xv6_rust_dirlink_entry(dp, dp->size, name, inum, exists, &off, &de);
++  if(status < 0)
++    panic("dirlink read");
++  if(status == 0)
++    return -1;
+   if(writei(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
+     panic("dirlink");

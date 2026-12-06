@@ -29,6 +29,17 @@ check_component(char *path, int offset, const char *expected, uint written)
 extern int xv6_rust_dirlookup_test(void);
 #endif
 
+#ifdef XV6_RUST_DIRLINK
+extern int xv6_rust_dirlink_test(void);
+
+// LLVM can lower Rust's byte-array equality to bcmp.
+int
+bcmp(const void *left, const void *right, uint n)
+{
+  return memcmp(left, right, n);
+}
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -56,6 +67,11 @@ xv6_rust_checks(void)
 #ifdef XV6_RUST_DIRLOOKUP
   if(!xv6_rust_dirlookup_test())
     panic("dirlookup result");
+#endif
+
+#ifdef XV6_RUST_DIRLINK
+  if(!xv6_rust_dirlink_test())
+    panic("dirlink result");
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");
