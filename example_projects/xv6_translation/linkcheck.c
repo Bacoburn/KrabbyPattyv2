@@ -71,11 +71,25 @@ check_create_open(void)
 }
 
 static void
+read_prefix(int fd, char *buffer, int capacity, int count)
+{
+  int n;
+
+  while(count > 0){
+    n = count < capacity ? count : capacity;
+    require(read(fd, buffer, n) == n, "read through the requested file prefix");
+    count -= n;
+  }
+}
+
+static void
 check_file_io(void)
 {
   static char data[BSIZE * (LOGSIZE + 3) + 17];
   char buffer[257];
   const char *name = "io-case";
+  const int boundary = NDIRECT * BSIZE;
+  struct stat st;
   int fd, alias, ends[2], i, offset, n;
 
   for(i = 0; i < sizeof(data); i++)
@@ -102,7 +116,23 @@ check_file_io(void)
   require(read(fd, buffer, 1) == 0 && read(alias, buffer, 1) == 0, "shared end of file");
   close(alias);
   close(fd);
+
+  fd = open(name, O_RDWR);
+  require(fd >= 0, "open file to overwrite mapped blocks");
+  read_prefix(fd, buffer, sizeof(buffer), boundary - 2);
+  require(write(fd, "ABCD", 4) == 4, "overwrite the direct-to-indirect boundary");
+  require(fstat(fd, &st) == 0 && st.size == sizeof(data) + 1, "retain file size after overwriting mapped blocks");
+  close(fd);
+
+  fd = open(name, O_RDONLY);
+  require(fd >= 0, "reopen file after overwriting mapped blocks");
+  read_prefix(fd, buffer, sizeof(buffer), boundary - 3);
+  require(read(fd, buffer, 6) == 6 && buffer[0] == data[boundary - 4]
+          && buffer[1] == 'A' && buffer[2] == 'B' && buffer[3] == 'C' && buffer[4] == 'D'
+          && buffer[5] == data[boundary + 1], "read overwritten bytes and neighbors across the boundary");
+  close(fd);
   require(unlink(name) == 0, "remove large write target");
+  printf(1, "XV6_BLOCK_MAP_OK\n");
 
   require(pipe(ends) == 0, "create pipe");
   require(write(ends[0], "x", 1) < 0 && read(ends[1], buffer, 1) < 0,
@@ -140,10 +170,7 @@ check_inode_limits(void)
 
   fd = open(name, O_RDONLY);
   require(fd >= 0, "reopen maximum size test file");
-  for(left = limit - 1; left > 0; left -= n){
-    n = left < sizeof(data) ? left : sizeof(data);
-    require(read(fd, data, n) == n, "read to the last byte of maximum size file");
-  }
+  read_prefix(fd, data, sizeof(data), limit - 1);
   require(read(fd, data, 2) == 1 && data[0] == 'z', "clip a read at EOF and retain the last written byte");
   require(read(fd, data, 1) == 0, "return EOF after the last byte");
   close(fd);

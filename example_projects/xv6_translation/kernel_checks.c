@@ -76,6 +76,10 @@ extern void xv6_rust_readi_test(void);
 extern void xv6_rust_writei_test(void);
 #endif
 
+#ifdef XV6_RUST_BMAP
+extern void xv6_rust_bmap_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -151,6 +155,10 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_WRITEI
   xv6_rust_writei_test();
+#endif
+
+#ifdef XV6_RUST_BMAP
+  xv6_rust_bmap_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

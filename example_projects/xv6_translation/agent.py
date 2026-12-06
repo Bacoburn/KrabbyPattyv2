@@ -238,6 +238,24 @@ After all transfers finish, call grow(end)
 exactly once if end exceeds the original size. Do not call grow for an
 overwrite. Return count as i32 on success. The C callbacks handle mapping,
 copying, updating the inode size, and logging the changed blocks.""",
+    "bmap": """Provide both public functions:
+pub fn bmap<T>(
+    logical: u32, direct_count: u32, indirect_count: u32,
+    direct: impl FnOnce(u32) -> T, indirect: impl FnOnce(u32) -> T,
+) -> Option<T>;
+pub fn bmap_slot(current: u32, allocate: impl FnOnce() -> u32) -> u32;
+If logical < direct_count, call direct(logical) once and return its
+opaque result in Some. Otherwise compute index = logical - direct_count.
+If index < indirect_count, call indirect(index) once and return its
+opaque result in Some. Return None without callbacks on an out-of-range
+logical block. Do not add the two counts or subtract before the direct
+check. With xv6's 12 direct and 128 indirect slots, logical 11 selects
+direct(11), 12 selects indirect(0), and 139 selects indirect(127).
+Separately, bmap_slot returns the existing address unchanged if current
+is nonzero, without calling allocate. For zero, call allocate exactly
+once and return the new address. C holds the inode lock and handles the
+actual slot writes, disk allocation, indirect buffer lifetime, and logging.
+It maps None to the original out-of-range panic.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -270,7 +288,7 @@ def default_endpoint():
 
 def c_function(path, function):
     source = (SOURCE / path).read_text(encoding="utf-8")
-    pattern = rf"^(?:static )?(?:int|char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
+    pattern = rf"^(?:static )?(?:int|uint|char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
     match = re.search(pattern, source, re.MULTILINE | re.DOTALL)
     if match is None:
         raise TranslationError(f"could not find {function} in the vendored {path}")

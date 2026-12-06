@@ -13,6 +13,11 @@ mod generated_writei {
     include!("writei.rs");
 }
 
+#[cfg(xv6_rust_bmap)]
+#[path = "bmap.rs"]
+#[forbid(unsafe_code)]
+mod generated_bmap;
+
 extern "C" {
     fn xv6_readi_block(inode: *mut c_void, dst: *mut u8, copied: u32, position: u32, length: u32);
 
@@ -27,6 +32,15 @@ extern "C" {
 
     #[cfg(xv6_rust_writei)]
     fn xv6_writei_grow(inode: *mut c_void, end: u32);
+
+    #[cfg(xv6_rust_bmap)]
+    fn xv6_bmap_allocate(inode: *mut c_void) -> u32;
+
+    #[cfg(xv6_rust_bmap)]
+    fn xv6_bmap_inode_slot(inode: *mut c_void, slot: u32) -> u32;
+
+    #[cfg(xv6_rust_bmap)]
+    fn xv6_bmap_indirect_slot(inode: *mut c_void, slot: u32) -> u32;
 }
 
 fn require(ok: bool, message: &CStr) {
@@ -139,6 +153,72 @@ pub unsafe extern "C" fn xv6_rust_writei(
     )
 }
 
+/// # Safety
+/// C holds the inode lock and any transaction needed to allocate disk blocks.
+/// The slot counts describe the live inode and on-disk indirect table.
+#[cfg(xv6_rust_bmap)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_bmap(
+    inode: *mut c_void,
+    logical: u32,
+    direct_count: u32,
+    indirect_count: u32,
+) -> u32 {
+    struct MappedBlock(u32);
+
+    let mapped = generated_bmap::bmap(
+        logical,
+        direct_count,
+        indirect_count,
+        |slot| {
+            require(
+                slot == logical && slot < direct_count,
+                c"bmap: direct callback must receive the direct logical block number",
+            );
+            // SAFETY: The inode is locked and slot is a valid direct index.
+            MappedBlock(unsafe { xv6_bmap_inode_slot(inode, slot) })
+        },
+        |slot| {
+            require(
+                logical.checked_sub(direct_count) == Some(slot) && slot < indirect_count,
+                c"bmap: indirect callback must receive the index relative to the indirect table",
+            );
+            // SAFETY: The inode is locked and slot is within the indirect table.
+            MappedBlock(unsafe { xv6_bmap_indirect_slot(inode, slot) })
+        },
+    );
+    match mapped {
+        Some(block) => block.0,
+        None => unsafe { panic(c"bmap: out of range".as_ptr()) },
+    }
+}
+
+/// # Safety
+/// The inode is locked and current comes from an inode slot or a locked
+/// indirect buffer. The original transaction covers any new allocation.
+#[cfg(xv6_rust_bmap)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_bmap_slot(inode: *mut c_void, current: u32) -> u32 {
+    let mut allocated = None;
+    let address = generated_bmap::bmap_slot(current, || {
+        require(current == 0, c"bmap: allocate only for an empty slot");
+        // SAFETY: The caller owns the lock and the allocation transaction.
+        let address = unsafe { xv6_bmap_allocate(inode) };
+        allocated = Some(address);
+        address
+    });
+    let expected = if current == 0 {
+        allocated
+    } else {
+        Some(current)
+    };
+    require(
+        expected == Some(address),
+        c"bmap: return the stored or newly allocated address",
+    );
+    address
+}
+
 fn no_transfer(_: u32, _: u32) {
     unsafe { panic(c"inode I/O check: unexpected block transfer".as_ptr()) }
 }
@@ -242,5 +322,44 @@ pub extern "C" fn xv6_rust_writei_test() {
     require(
         writei(16, 1, u32::MAX, 4, 16, no_transfer, no_growth) == -1,
         c"writei check: reject unsigned overflow",
+    );
+}
+
+#[cfg(xv6_rust_bmap)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_bmap_test() {
+    use generated_bmap::{bmap, bmap_slot};
+
+    let no_lookup =
+        |_| -> u32 { unsafe { panic(c"bmap check: unexpected mapping callback".as_ptr()) } };
+    require(
+        bmap(11, 12, 128, |slot| slot + 100, no_lookup) == Some(111),
+        c"bmap check: block 11 maps to direct slot 11",
+    );
+    require(
+        bmap(12, 12, 128, no_lookup, |slot| slot + 200) == Some(200),
+        c"bmap check: block 12 maps to indirect slot 0",
+    );
+    require(
+        bmap(139, 12, 128, no_lookup, |slot| slot + 200) == Some(327),
+        c"bmap check: block 139 maps to indirect slot 127",
+    );
+    require(
+        bmap(140, 12, 128, no_lookup, no_lookup).is_none()
+            && bmap(u32::MAX, 12, 128, no_lookup, no_lookup).is_none(),
+        c"bmap check: out-of-range blocks return None without callbacks",
+    );
+
+    let mut new_block = false;
+    let allocated = bmap_slot(0, || {
+        new_block = true;
+        301
+    });
+    let reused = bmap_slot(301, || unsafe {
+        panic(c"bmap check: allocated for an occupied slot".as_ptr())
+    });
+    require(
+        new_block && allocated == 301 && reused == 301,
+        c"bmap check: allocate an empty slot and reuse an occupied slot",
     );
 }
