@@ -47,6 +47,11 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 8. **sys_link** reserves a source link, attempts insertion, and rolls back
    the source link count if insertion fails. C supplies the inode operations
    and manages the transaction.
+9. **create** decides when to reuse an existing file and orders allocation,
+   directory initialization, and publication of a new name.
+10. **sys_open** selects lookup or creation, checks directory open modes,
+    and determines descriptor permissions. C manages the descriptor table,
+    lock release, and cleanup on failure.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -64,20 +69,22 @@ order. Removal must fail while a live entry remains after a free slot and
 succeed once all entries are cleared. A guest test checks inode link counts,
 rollback after duplicate links and missing destination parents, rejection
 of `.` and `..`, and access to an open file after its last name is removed.
+It also checks inode reuse, open permissions, and recovery after filling the
+descriptor table, including a create that takes effect before open fails.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through sys_link
+./example_projects/translate-xv6.sh --through sys_open
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through sys_link --usertests` verifies and saves each pending
+Running `--through sys_open --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

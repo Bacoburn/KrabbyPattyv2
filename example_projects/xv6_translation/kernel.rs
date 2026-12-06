@@ -52,6 +52,16 @@ mod generated_sys_unlink {
 #[forbid(unsafe_code)]
 mod generated_sys_link;
 
+#[cfg(xv6_rust_create)]
+#[path = "create.rs"]
+#[forbid(unsafe_code)]
+mod generated_create;
+
+#[cfg(xv6_rust_sys_open)]
+#[path = "sys_open.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_open;
+
 extern "C" {
     fn panic(message: *const c_char) -> !;
 
@@ -82,6 +92,21 @@ extern "C" {
 
     #[cfg(xv6_rust_sys_link)]
     fn xv6_link_rollback(source: *mut core::ffi::c_void);
+
+    #[cfg(xv6_rust_create)]
+    fn xv6_create_allocate(work: *mut core::ffi::c_void);
+
+    #[cfg(xv6_rust_create)]
+    fn xv6_create_directory(work: *mut core::ffi::c_void);
+
+    #[cfg(xv6_rust_create)]
+    fn xv6_create_install(work: *mut core::ffi::c_void);
+
+    #[cfg(xv6_rust_sys_open)]
+    fn xv6_open_inode(work: *mut core::ffi::c_void, create_file: i32) -> i32;
+
+    #[cfg(xv6_rust_sys_open)]
+    fn xv6_open_descriptor(work: *mut core::ffi::c_void) -> i32;
 }
 
 #[panic_handler]
@@ -351,6 +376,65 @@ pub unsafe extern "C" fn xv6_rust_sys_link(
     }
 }
 
+/// # Safety
+/// The C context belongs to an active transaction and contains either a
+/// locked existing inode or the locked parent of a missing path component.
+#[cfg(xv6_rust_create)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_create(
+    work: *mut core::ffi::c_void,
+    kind: i16,
+    existing_kind: i16,
+) -> i32 {
+    let existing = (existing_kind != 0).then_some((false, existing_kind));
+    let selected = generated_create::create(
+        kind,
+        existing,
+        || {
+            assert!(existing_kind == 0);
+            // SAFETY: C holds the parent lock and has found no existing entry.
+            unsafe { xv6_create_allocate(work) }
+            true
+        },
+        |&new_inode| {
+            assert!(new_inode && kind == 1);
+            // SAFETY: The allocation token guarantees C holds both locks.
+            unsafe { xv6_create_directory(work) }
+        },
+        |&new_inode| {
+            assert!(new_inode);
+            // SAFETY: C holds the parent and new inode locks.
+            unsafe { xv6_create_install(work) }
+        },
+    );
+    i32::from(selected.is_some())
+}
+
+/// Return the readable/writable bits on success, or -1 on failure.
+/// # Safety
+/// The C context is initialized for a validated path and an active transaction.
+#[cfg(xv6_rust_sys_open)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_open(work: *mut core::ffi::c_void, mode: i32) -> i32 {
+    let result = generated_sys_open::sys_open(
+        mode,
+        |create_file| {
+            // SAFETY: The C context owns any inode acquired by this call.
+            let kind = unsafe { xv6_open_inode(work, i32::from(create_file)) };
+            (kind >= 0).then_some(((), kind != 0))
+        },
+        |()| {
+            // SAFETY: The token confirms the context owns a locked inode.
+            let fd = unsafe { xv6_open_descriptor(work) };
+            (fd >= 0).then_some(())
+        },
+    );
+    match result {
+        Some(((), readable, writable)) => i32::from(readable) | (i32::from(writable) << 1),
+        None => -1,
+    }
+}
+
 #[cfg(xv6_rust_dirlookup)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_dirlookup_test() -> i32 {
@@ -500,4 +584,85 @@ pub extern "C" fn xv6_rust_sys_link_test() -> i32 {
         }
     }
     1
+}
+
+#[cfg(xv6_rust_create)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_create_test() -> i32 {
+    use core::cell::Cell;
+    use generated_create::create;
+
+    let no_alloc = || -> u8 { panic!("allocated over an existing inode") };
+    let no_update = |_: &u8| panic!("changed an existing inode");
+    for (kind, stored, expected) in [
+        (2, 2, Some(7)),
+        (2, 1, None),
+        (2, 3, None),
+        (1, 2, None),
+        (3, 3, None),
+    ] {
+        if create(kind, Some((7, stored)), no_alloc, no_update, no_update) != expected {
+            return 0;
+        }
+    }
+    for (kind, expected_trace) in [(1, 123), (2, 13), (3, 13)] {
+        let trace = Cell::new(0);
+        let new = create(
+            kind,
+            None,
+            || {
+                trace.set(1);
+                7
+            },
+            |_| trace.set(trace.get() * 10 + 2),
+            |_| trace.set(trace.get() * 10 + 3),
+        );
+        if new != Some(7) || trace.get() != expected_trace {
+            return 0;
+        }
+    }
+    1
+}
+
+#[cfg(xv6_rust_sys_open)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_open_test() -> i32 {
+    use core::cell::Cell;
+    use generated_sys_open::sys_open;
+
+    let cases = [
+        (0, true, false, Some((9, true, false))),
+        (1, true, false, None),
+        (0x40, true, false, None),
+        (0x200, false, true, Some((9, true, false))),
+        (0x201, false, true, Some((9, false, true))),
+        (2, false, false, Some((9, true, true))),
+        (3, false, false, Some((9, false, true))),
+    ];
+    for (mode, is_dir, creating, expected) in cases {
+        let acquired = Cell::new(false);
+        let allocated = Cell::new(false);
+        let opened = sys_open(
+            mode,
+            |create_file| {
+                assert!(create_file == creating);
+                acquired.set(true);
+                Some(((), is_dir))
+            },
+            |()| {
+                allocated.set(true);
+                Some(9)
+            },
+        );
+        if opened != expected || !acquired.get() || allocated.get() != expected.is_some() {
+            return 0;
+        }
+    }
+    let missing = sys_open(
+        0,
+        |_| None::<((), bool)>,
+        |()| -> Option<i32> { panic!("allocated without an inode") },
+    );
+    let no_fd = sys_open(0, |_| Some(((), false)), |()| None::<i32>);
+    i32::from(missing.is_none() && no_fd.is_none())
 }

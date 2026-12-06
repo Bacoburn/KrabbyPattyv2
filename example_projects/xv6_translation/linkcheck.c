@@ -1,6 +1,7 @@
 #include "types.h"
 #include "stat.h"
 #include "fcntl.h"
+#include "param.h"
 #include "user.h"
 
 static void
@@ -10,6 +11,62 @@ require(int ok, const char *message)
     printf(2, "XV6_LINK_CHECKS_FAIL %s\n", message);
     exit();
   }
+}
+
+static void
+check_create_open(void)
+{
+  const char *directory = "open-case";
+  const char *value = "open-case/value";
+  const char *device = "open-case/device";
+  const char *created = "open-case/created";
+  struct stat original, reopened;
+  int fd, fds[NOFILE], count, i;
+  char byte;
+
+  require(mkdir(directory) == 0, "create open test directory");
+  fd = open(directory, O_RDONLY);
+  require(fd >= 0 && close(fd) == 0, "open directory read-only");
+  require(open(directory, O_WRONLY) < 0 && open(directory, O_RDWR) < 0,
+          "reject writable directory opens");
+  require(open(directory, O_CREATE | O_RDONLY) < 0, "reject file create over directory");
+  require(mknod(device, 1, 1) == 0, "create device inode");
+  require(stat(device, &original) == 0 && original.type == T_DEV, "verify device inode type");
+  require(open(device, O_CREATE | O_RDONLY) < 0, "reject file create over device");
+
+  fd = open(value, O_CREATE | O_WRONLY);
+  require(fd >= 0, "create write-only file");
+  require(read(fd, &byte, 1) < 0 && write(fd, "x", 1) == 1, "write-only permissions");
+  require(fstat(fd, &original) == 0 && close(fd) == 0, "record original inode");
+  require(mkdir(value) < 0 && mknod(value, 1, 1) < 0, "reject nonfile create over file");
+  fd = open(value, O_CREATE | O_RDONLY);
+  require(fd >= 0 && fstat(fd, &reopened) == 0 && reopened.ino == original.ino,
+          "reuse existing regular inode");
+  require(read(fd, &byte, 1) == 1 && byte == 'x' && write(fd, "y", 1) < 0,
+          "reopen preserves contents and read-only permissions");
+  close(fd);
+  fd = open(value, O_RDWR);
+  require(fd >= 0 && read(fd, &byte, 1) == 1 && byte == 'x' && write(fd, "y", 1) == 1,
+          "read-write permissions");
+  close(fd);
+
+  for(count = 0; count < NOFILE; count++){
+    if((fd = open(value, O_RDONLY)) < 0)
+      break;
+    fds[count] = fd;
+  }
+  require(count > 0 && count < NOFILE, "reach descriptor limit");
+  require(open(created, O_CREATE | O_WRONLY) < 0, "descriptor limit after creating inode");
+  for(i = 0; i < NFILE; i++)
+    require(open(value, O_RDONLY) < 0, "keep descriptor limit during repeated failures");
+  for(i = 0; i < count; i++)
+    close(fds[i]);
+
+  require(stat(created, &reopened) == 0 && reopened.type == T_FILE && reopened.size == 0,
+          "reclaim file slots and preserve create before descriptor failure");
+  require(unlink(created) == 0 && unlink(value) == 0 && unlink(device) == 0 && unlink(directory) == 0,
+          "remove open test fixtures");
+  printf(1, "XV6_OPEN_CHECKS_OK\n");
 }
 
 int
@@ -58,6 +115,7 @@ main(void)
   close(fd);
   require(unlink(directory) == 0, "remove empty parent");
 
+  check_create_open();
   printf(1, "XV6_LINK_CHECKS_OK\n");
   exit();
 }

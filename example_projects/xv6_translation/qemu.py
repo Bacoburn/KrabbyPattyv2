@@ -61,7 +61,8 @@ def check_shell(process, timeout, *, boot_marker=None, usertests=False):
         (re.compile(rb"(?:^|\n)ls: cannot open rust-test/nested\r?\n"),
          "confirmed removal of the now-empty directory", None),
         (PROMPT, "shell prompt after confirming directory removal", b"rm rust-test\n"),
-        (PROMPT, "shell prompt before link count checks", b"linkcheck\n"),
+        (PROMPT, "shell prompt before the filesystem guest checks", b"linkcheck\n"),
+        (re.compile(rb"(?:^|\n)XV6_OPEN_CHECKS_OK\r?\n"), "creation and open checks", None),
         (re.compile(rb"(?:^|\n)XV6_LINK_CHECKS_OK\r?\n"), "link count and rollback checks", None),
         (PROMPT, "returning shell prompt", b"usertests\n" if usertests else None),
     ])
@@ -93,7 +94,7 @@ def check_shell(process, timeout, *, boot_marker=None, usertests=False):
                     raise SmokeFailure("xv6 reported a kernel panic")
                 if failure := LINK_CHECK_FAILURE.search(pending):
                     detail = failure.group(1).decode(errors="replace")
-                    raise SmokeFailure(f"xv6 link check failed: {detail}")
+                    raise SmokeFailure(f"xv6 filesystem guest check failed: {detail}")
                 while match := pattern.search(pending):
                     pending = pending[match.end():]
                     if command is not None:

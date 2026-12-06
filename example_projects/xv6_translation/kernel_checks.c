@@ -52,6 +52,14 @@ extern int xv6_rust_sys_unlink_test(void);
 extern int xv6_rust_sys_link_test(void);
 #endif
 
+#ifdef XV6_RUST_CREATE
+extern int xv6_rust_create_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_OPEN
+extern int xv6_rust_sys_open_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -99,6 +107,16 @@ xv6_rust_checks(void)
 #ifdef XV6_RUST_SYS_LINK
   if(!xv6_rust_sys_link_test())
     panic("sys_link result");
+#endif
+
+#ifdef XV6_RUST_CREATE
+  if(!xv6_rust_create_test())
+    panic("create result");
+#endif
+
+#ifdef XV6_RUST_SYS_OPEN
+  if(!xv6_rust_sys_open_test())
+    panic("sys_open result");
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

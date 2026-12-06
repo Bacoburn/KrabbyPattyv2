@@ -128,6 +128,37 @@ takes the source lock again, decrements and persists its count, and unlocks
 it. C retains syscall argument handling, transactions, and reference
 cleanup. Preserve this order so the source link count covers the new entry
 before it can become visible.""",
+    "create": """Provide pub fn create<T>(
+    kind: i16, existing: Option<(T, i16)>,
+    allocate: impl FnOnce() -> T, init_directory: impl FnOnce(&T),
+    install: impl FnOnce(&T),
+) -> Option<T>.
+The xv6 inode types are T_DIR=1, T_FILE=2, and T_DEV=3. If there is an
+existing locked inode, return its token only when both kind and its type
+are T_FILE. Otherwise return None. Do not call callbacks for an existing
+inode. On a miss the parent is still locked. Call allocate once to get a
+new locked inode with major, minor, and nlink initialized. Only for T_DIR,
+call init_directory on that token to update the parent's link count and
+create '.' and '..'. Then call install once to publish the new name in
+the parent. Return the new token. The C adapter resolves the parent and
+existing name, owns the locks and references, and implements all inode and
+directory operations, including the original panic behavior.""",
+    "sys_open": """Provide pub fn sys_open<T, F>(
+    mode: i32, acquire: impl FnOnce(bool) -> Option<(T, bool)>,
+    allocate_fd: impl FnOnce(T) -> Option<F>,
+) -> Option<(F, bool, bool)>.
+The xv6 flags are O_RDONLY=0, O_WRONLY=1, O_RDWR=2, and O_CREATE=0x200.
+Call acquire once with whether O_CREATE is set. It either creates/reuses
+a regular file, or resolves and locks an existing inode. Return None if
+acquisition fails. The second returned value says whether the inode is a
+directory. In the non-creation branch reject a directory unless mode is
+exactly O_RDONLY. Do not allocate a descriptor for a rejected inode.
+Call allocate_fd with the acquired token and return None on failure.
+On success return the descriptor token, readable = (mode & O_WRONLY) == 0,
+and writable = (mode & (O_WRONLY | O_RDWR)) != 0, in that order. Preserve
+these bit tests even for mixed or unknown flags. C handles the filesystem
+transaction, lock release, rollback of partial allocation, and file
+descriptor initialization.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -167,7 +198,8 @@ def c_function(path, function):
 
 
 def prompt_context(step):
-    path = "sysfile.c" if step in ("isdirempty", "sys_unlink", "sys_link") else "fs.c"
+    sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open")
+    path = "sysfile.c" if step in sysfile_steps else "fs.c"
     source = c_function(path, step)
     if step == "namecmp":
         source += "\n\n" + c_function("string.c", "strncmp")
@@ -181,6 +213,10 @@ def prompt_context(step):
         source += "\n\n" + c_function("sysfile.c", "isdirempty")
     if step == "sys_link":
         source += "\n\n" + c_function("fs.c", "dirlink")
+    if step == "create":
+        source += "\n\n" + c_function("fs.c", "dirlink")
+    if step == "sys_open":
+        source += "\n\n" + c_function("sysfile.c", "create")
     return (
         f"Required behavior for {step}\n\n{STEPS[step]}\n\n"
         f"Pinned xv6 x86 C source and relevant callee\n\n```c\n#define DIRSIZ 14\n{source}\n```"
