@@ -9,7 +9,7 @@ mod generated_readi;
 #[cfg(xv6_rust_writei)]
 #[forbid(unsafe_code)]
 mod generated_writei {
-    use super::generated_readi::transfer_inode_blocks;
+    use super::transfer_inode_blocks;
     include!("writei.rs");
 }
 
@@ -33,6 +33,26 @@ fn require(ok: bool, message: &CStr) {
     if !ok {
         // SAFETY: The message is a readable NUL-terminated string.
         unsafe { panic(message.as_ptr()) }
+    }
+}
+
+// The write path needs a stable callback order even when a saved readi
+// implementation uses its block helper only internally or omits it.
+#[cfg(xv6_rust_writei)]
+fn transfer_inode_blocks(
+    offset: u32,
+    count: u32,
+    block_size: u32,
+    mut transfer: impl FnMut(u32, u32),
+) {
+    require(block_size > 0, c"writei: block size must be positive");
+    let mut available = block_size - offset % block_size;
+    let mut copied = 0;
+    while copied < count {
+        let length = (count - copied).min(available);
+        transfer(copied, length);
+        copied += length;
+        available = block_size;
     }
 }
 

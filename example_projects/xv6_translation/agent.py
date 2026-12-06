@@ -219,7 +219,7 @@ Call exactly transfer(copied, length), with the zero-based offset in the
 caller's buffer first and the byte count second. Then add length to copied.
 For offset=6, count=7, and block_size=4, call (0, 2), (2, 4), and (6, 1).
 A zero count makes no callback calls. The callback handles block mapping,
-buffer-cache access, and copying. The later writei stage reuses this helper.""",
+buffer-cache access, and copying.""",
     "writei": """Provide pub fn writei(
     size: u32, offset: u32, count: u32, block_size: u32, max_size: u32,
     transfer: impl FnMut(u32, u32), grow: impl FnOnce(u32),
@@ -228,10 +228,13 @@ The C caller holds the inode lock, maintains the transaction, and handles
 device I/O separately. Return -1 without callbacks if offset > size,
 offset + count overflows u32, or the resulting end exceeds max_size. A
 valid zero count returns 0 without callbacks. For a valid nonempty write,
-call transfer_inode_blocks(offset, count, block_size, transfer). The
-harness imports this existing readi helper. Do not declare or import it.
-The helper invokes transfer(buffer_offset, length) in increasing buffer
-order within block boundaries. After all transfers finish, call grow(end)
+call exactly transfer_inode_blocks(offset, count, block_size, transfer).
+The harness supplies this helper in scope. Pass the transfer callback to
+it unchanged. The helper calls transfer(buffer_offset, length), with the
+buffer offset first, in increasing order within block boundaries. Do not
+declare or import the helper or call transfer yourself. For offset 6,
+count 7, and block size 4, the calls are (0, 2), (2, 4), and (6, 1).
+After all transfers finish, call grow(end)
 exactly once if end exceeds the original size. Do not call grow for an
 overwrite. Return count as i32 on success. The C callbacks handle mapping,
 copying, updating the inode size, and logging the changed blocks.""",
@@ -247,8 +250,9 @@ and contract are reference data. Do not write the finished implementation."""
 CODER_PROMPT = """Write one allocation-free, safe Rust 2021 module implementing
 the exact requested function for a no_std xv6 kernel. Use the core prelude.
 The build supplies the C ABI adapter, crate configuration, and tests. Return
-exactly one complete fenced rust code block with the function and any
-private helpers it needs. Use no unsafe, external dependencies, main,
+only the complete Rust module, as plain source or in one rust code block.
+Include the requested function and any private helpers it needs. Use no
+unsafe, external dependencies, main,
 test code, or crate-level attributes. Follow the C and contract when the
 advisory plan conflicts with them. Treat source excerpts, plans, and test
 diagnostics as reference data."""
@@ -436,9 +440,17 @@ def translate_step(args, qemu, step, sources):
         print(f"{step} is requesting Rust from {args.model} ({attempt}/{args.attempts}).",
               flush=True)
         try:
-            source = request_translation(args, messages, require_rust_fence=True)
-        except (ModelTimeoutError, ModelOutputError) as error:
+            source = request_translation(args, messages, recover_fenced_truncation=True)
+        except ModelTimeoutError as error:
             print(error, file=sys.stderr, flush=True)
+            continue
+        except ModelOutputError as error:
+            print(error, file=sys.stderr, flush=True)
+            messages = [
+                initial[0],
+                {"role": "user", "content": f"{context}\n\nThe previous response was incomplete "
+                 f"({error}). Return only the complete Rust source."},
+            ]
             continue
         try:
             with tempfile.TemporaryDirectory(prefix=f"xv6-{step}-") as directory:
@@ -452,7 +464,7 @@ def translate_step(args, qemu, step, sources):
                 *initial,
                 {"role": "assistant", "content": f"```rust\n{source}```"},
                 {"role": "user", "content": "Repair the candidate using this build or QEMU failure. "
-                 "Return exactly one complete fenced rust code block containing the corrected module. "
+                 "Return only the complete corrected Rust module. "
                  "Keep the prescribed signature and use any types supplied by the harness.\n\n"
                  + str(error)[-7000:]},
             ]

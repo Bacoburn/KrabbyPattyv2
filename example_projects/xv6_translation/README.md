@@ -58,8 +58,9 @@ ten Rust attempts per step with a 20-minute timeout per model request.
     log transactions. C handles the I/O, locks, and transaction boundaries.
 13. **readi** validates the read range, clips at EOF, and schedules transfers
     within filesystem blocks. C handles device reads and buffer-cache access.
-14. **writei** validates the file-size limit, reuses that block traversal,
-    and requests inode growth after the copy. C logs blocks and inode updates.
+14. **writei** validates the file-size limit, uses the harness's block
+    traversal, and requests inode growth after the copy. C logs blocks and
+    inode updates.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
