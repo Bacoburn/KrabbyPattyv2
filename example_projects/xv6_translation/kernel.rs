@@ -4,6 +4,9 @@ use core::ffi::c_char;
 #[cfg(xv6_rust_fileread)]
 use core::ffi::c_void;
 
+#[cfg(xv6_rust_readi)]
+mod kernel_inode_io;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

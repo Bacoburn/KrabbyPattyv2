@@ -1,0 +1,53 @@
+--- a/fs.c
++++ b/fs.c
+@@ -476,2 +476,22 @@
+ // PAGEBREAK!
++extern int xv6_rust_writei(struct inode*, const char*, uint, uint, uint, uint, uint);
++
++void
++xv6_writei_block(struct inode *ip, const char *src, uint copied, uint position, uint length)
++{
++  struct buf *bp;
++
++  bp = bread(ip->dev, bmap(ip, position / BSIZE));
++  memmove(bp->data + position % BSIZE, src + copied, length);
++  log_write(bp);
++  brelse(bp);
++}
++
++void
++xv6_writei_grow(struct inode *ip, uint end)
++{
++  ip->size = end;
++  iupdate(ip);
++}
++
+ // Write data to inode.
+@@ -481,5 +501,2 @@
+ {
+-  uint tot, m;
+-  struct buf *bp;
+-
+   if(ip->type == T_DEV){
+@@ -490,20 +507,3 @@
+
+-  if(off > ip->size || off + n < off)
+-    return -1;
+-  if(off + n > MAXFILE*BSIZE)
+-    return -1;
+-
+-  for(tot=0; tot<n; tot+=m, off+=m, src+=m){
+-    bp = bread(ip->dev, bmap(ip, off/BSIZE));
+-    m = min(n - tot, BSIZE - off%BSIZE);
+-    memmove(bp->data + off%BSIZE, src, m);
+-    log_write(bp);
+-    brelse(bp);
+-  }
+-
+-  if(n > 0 && off > ip->size){
+-    ip->size = off;
+-    iupdate(ip);
+-  }
+-  return n;
++  return xv6_rust_writei(ip, src, ip->size, off, n, BSIZE, MAXFILE * BSIZE);
+ }

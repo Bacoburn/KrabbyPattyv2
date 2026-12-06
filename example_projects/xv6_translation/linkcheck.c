@@ -115,6 +115,42 @@ check_file_io(void)
   printf(1, "XV6_IO_CHECKS_OK\n");
 }
 
+static void
+check_inode_limits(void)
+{
+  enum { chunk = ((MAXOPBLOCKS - 1 - 1 - 2) / 2) * BSIZE };
+  static char data[2 * chunk];
+  const char *name = "inode-limit";
+  const int limit = MAXFILE * BSIZE;
+  struct stat st;
+  int fd, left, n;
+
+  fd = open(name, O_CREATE | O_WRONLY);
+  require(fd >= 0, "open maximum size test file");
+  for(left = limit - chunk; left > 0; left -= n){
+    n = left < sizeof(data) ? left : sizeof(data);
+    require(write(fd, data, n) == n, "approach maximum size across direct and indirect blocks");
+  }
+
+  data[chunk - 1] = 'z';
+  require(write(fd, data, sizeof(data)) < 0, "reject the transaction beyond maximum file size");
+  require(fstat(fd, &st) == 0 && st.size == limit, "retain the successful chunk before size rejection");
+  require(write(fd, data, 1) < 0, "reject another byte after reaching maximum size");
+  close(fd);
+
+  fd = open(name, O_RDONLY);
+  require(fd >= 0, "reopen maximum size test file");
+  for(left = limit - 1; left > 0; left -= n){
+    n = left < sizeof(data) ? left : sizeof(data);
+    require(read(fd, data, n) == n, "read to the last byte of maximum size file");
+  }
+  require(read(fd, data, 2) == 1 && data[0] == 'z', "clip a read at EOF and retain the last written byte");
+  require(read(fd, data, 1) == 0, "return EOF after the last byte");
+  close(fd);
+  require(unlink(name) == 0, "remove maximum size test file");
+  printf(1, "XV6_INODE_LIMITS_OK\n");
+}
+
 int
 main(void)
 {
@@ -163,6 +199,7 @@ main(void)
 
   check_create_open();
   check_file_io();
+  check_inode_limits();
   printf(1, "XV6_LINK_CHECKS_OK\n");
   exit();
 }

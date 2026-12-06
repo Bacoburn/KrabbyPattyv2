@@ -1,0 +1,39 @@
+--- a/fs.c
++++ b/fs.c
+@@ -449,2 +449,14 @@
+ //PAGEBREAK!
++extern int xv6_rust_readi(struct inode*, char*, uint, uint, uint, uint);
++
++void
++xv6_readi_block(struct inode *ip, char *dst, uint copied, uint position, uint length)
++{
++  struct buf *bp;
++
++  bp = bread(ip->dev, bmap(ip, position / BSIZE));
++  memmove(dst + copied, bp->data + position % BSIZE, length);
++  brelse(bp);
++}
++
+ // Read data from inode.
+@@ -454,5 +466,2 @@
+ {
+-  uint tot, m;
+-  struct buf *bp;
+-
+   if(ip->type == T_DEV){
+@@ -463,14 +472,3 @@
+
+-  if(off > ip->size || off + n < off)
+-    return -1;
+-  if(off + n > ip->size)
+-    n = ip->size - off;
+-
+-  for(tot=0; tot<n; tot+=m, off+=m, dst+=m){
+-    bp = bread(ip->dev, bmap(ip, off/BSIZE));
+-    m = min(n - tot, BSIZE - off%BSIZE);
+-    memmove(dst, bp->data + off%BSIZE, m);
+-    brelse(bp);
+-  }
+-  return n;
++  return xv6_rust_readi(ip, dst, ip->size, off, n, BSIZE);
+ }

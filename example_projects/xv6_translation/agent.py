@@ -199,6 +199,42 @@ declare or import WriteError in the generated module.
    otherwise. Zero and negative counts make no inode callback calls.
 The adapter owns the buffer and advances the inode's shared offset under
 its lock inside each log transaction. Do not roll back earlier writes.""",
+    "readi": """Provide both public functions:
+pub fn readi(
+    size: u32, offset: u32, count: u32, block_size: u32,
+    transfer: impl FnMut(u32, u32),
+) -> i32;
+pub fn transfer_inode_blocks(
+    offset: u32, count: u32, block_size: u32, transfer: impl FnMut(u32, u32),
+);
+The C caller holds the inode lock and handles device I/O separately.
+Return -1 if offset > size or if offset + count overflows u32. Use
+checked_add before clipping. Clamp a valid read count to size - offset,
+pass it to transfer_inode_blocks, and return the clamped count as i32.
+transfer_inode_blocks receives an already validated, non-overflowing range
+and a positive block_size. Start with copied = 0. While copied < count,
+the current file position is offset + copied. Set length to the smaller
+of count - copied and block_size - ((offset + copied) % block_size).
+Call exactly transfer(copied, length), with the zero-based offset in the
+caller's buffer first and the byte count second. Then add length to copied.
+For offset=6, count=7, and block_size=4, call (0, 2), (2, 4), and (6, 1).
+A zero count makes no callback calls. The callback handles block mapping,
+buffer-cache access, and copying. The later writei stage reuses this helper.""",
+    "writei": """Provide pub fn writei(
+    size: u32, offset: u32, count: u32, block_size: u32, max_size: u32,
+    transfer: impl FnMut(u32, u32), grow: impl FnOnce(u32),
+) -> i32.
+The C caller holds the inode lock, maintains the transaction, and handles
+device I/O separately. Return -1 without callbacks if offset > size,
+offset + count overflows u32, or the resulting end exceeds max_size. A
+valid zero count returns 0 without callbacks. For a valid nonempty write,
+call transfer_inode_blocks(offset, count, block_size, transfer). The
+harness imports this existing readi helper. Do not declare or import it.
+The helper invokes transfer(buffer_offset, length) in increasing buffer
+order within block boundaries. After all transfers finish, call grow(end)
+exactly once if end exceeds the original size. Do not call grow for an
+overwrite. Return count as i32 on success. The C callbacks handle mapping,
+copying, updating the inode size, and logging the changed blocks.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -321,6 +357,8 @@ def build_and_test(args, qemu, directory, sources):
         rust_dir = directory / "rust"
         rust_dir.mkdir()
         shutil.copyfile(HERE / "kernel.rs", rust_dir / "kernel.rs")
+        if "readi" in sources:
+            shutil.copyfile(HERE / "kernel_inode_io.rs", rust_dir / "kernel_inode_io.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

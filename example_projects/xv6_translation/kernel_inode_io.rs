@@ -1,0 +1,226 @@
+use core::ffi::{c_void, CStr};
+
+use super::panic;
+
+#[path = "readi.rs"]
+#[forbid(unsafe_code)]
+mod generated_readi;
+
+#[cfg(xv6_rust_writei)]
+#[forbid(unsafe_code)]
+mod generated_writei {
+    use super::generated_readi::transfer_inode_blocks;
+    include!("writei.rs");
+}
+
+extern "C" {
+    fn xv6_readi_block(inode: *mut c_void, dst: *mut u8, copied: u32, position: u32, length: u32);
+
+    #[cfg(xv6_rust_writei)]
+    fn xv6_writei_block(
+        inode: *mut c_void,
+        src: *const u8,
+        copied: u32,
+        position: u32,
+        length: u32,
+    );
+
+    #[cfg(xv6_rust_writei)]
+    fn xv6_writei_grow(inode: *mut c_void, end: u32);
+}
+
+fn require(ok: bool, message: &CStr) {
+    if !ok {
+        // SAFETY: The message is a readable NUL-terminated string.
+        unsafe { panic(message.as_ptr()) }
+    }
+}
+
+fn block_position(
+    offset: u32,
+    count: u32,
+    limit: u32,
+    block_size: u32,
+    copied: u32,
+    length: u32,
+) -> u32 {
+    let Some(position) = offset.checked_add(copied) else {
+        unsafe { panic(c"inode transfer: offset and buffer position overflow".as_ptr()) }
+    };
+    require(
+        length > 0
+            && copied <= count
+            && length <= count - copied
+            && position <= limit
+            && length <= limit - position
+            && length <= block_size - position % block_size,
+        c"inode transfer: transfer(buffer_offset, length) exceeds the buffer, inode, or block",
+    );
+    position
+}
+
+/// # Safety
+/// The inode remains locked and dst is writable for count bytes. The caller
+/// supplies the live inode size and the filesystem's positive block size.
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_readi(
+    inode: *mut c_void,
+    dst: *mut u8,
+    size: u32,
+    offset: u32,
+    count: u32,
+    block_size: u32,
+) -> i32 {
+    generated_readi::readi(size, offset, count, block_size, |copied, length| {
+        let position = block_position(offset, count, size, block_size, copied, length);
+        // SAFETY: The C caller holds the inode lock and the checked range
+        // lies within one filesystem block and the writable buffer.
+        unsafe { xv6_readi_block(inode, dst, copied, position, length) }
+    })
+}
+
+/// # Safety
+/// The inode remains locked in a filesystem transaction and src is readable
+/// for count bytes. The caller supplies the inode's size and filesystem limits.
+#[cfg(xv6_rust_writei)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_writei(
+    inode: *mut c_void,
+    src: *const u8,
+    size: u32,
+    offset: u32,
+    count: u32,
+    block_size: u32,
+    max_size: u32,
+) -> i32 {
+    generated_writei::writei(
+        size,
+        offset,
+        count,
+        block_size,
+        max_size,
+        |copied, length| {
+            let position = block_position(offset, count, max_size, block_size, copied, length);
+            // SAFETY: The C caller holds the inode lock and the checked range
+            // lies within one filesystem block and the readable buffer.
+            unsafe { xv6_writei_block(inode, src, copied, position, length) }
+        },
+        |end| {
+            require(
+                count > 0
+                    && end > size
+                    && end <= max_size
+                    && offset.checked_add(count) == Some(end),
+                c"writei: grow must receive the new inode size after a nonempty extending write",
+            );
+            // SAFETY: The original filesystem transaction and lock are active.
+            unsafe { xv6_writei_grow(inode, end) }
+        },
+    )
+}
+
+fn no_transfer(_: u32, _: u32) {
+    unsafe { panic(c"inode I/O check: unexpected block transfer".as_ptr()) }
+}
+
+#[no_mangle]
+pub extern "C" fn xv6_rust_readi_test() {
+    use generated_readi::readi;
+
+    let mut calls = 0;
+    let clipped = readi(13, 6, 10, 4, |copied, length| {
+        require(
+            [(0, 2), (2, 4), (6, 1)].get(calls) == Some(&(copied, length)),
+            c"readi check: expected transfer(buffer_offset, length) calls (0,2), (2,4), (6,1)",
+        );
+        calls += 1;
+    });
+    require(
+        clipped == 7 && calls == 3,
+        c"readi check: clamp the read at EOF",
+    );
+    require(
+        readi(13, 13, 2, 4, no_transfer) == 0,
+        c"readi check: read at EOF returns zero",
+    );
+    require(
+        readi(13, 14, 0, 4, no_transfer) == -1,
+        c"readi check: reject an offset past EOF",
+    );
+    require(
+        readi(13, 3, u32::MAX, 4, no_transfer) == -1,
+        c"readi check: reject overflow before clipping",
+    );
+}
+
+#[cfg(xv6_rust_writei)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_writei_test() {
+    use core::cell::Cell;
+    use generated_writei::writei;
+
+    let calls = Cell::new(0);
+    let grew = Cell::new(false);
+    let extended = writei(
+        7,
+        6,
+        7,
+        4,
+        16,
+        |copied, length| {
+            let call = calls.get();
+            require(
+                [(0, 2), (2, 4), (6, 1)].get(call) == Some(&(copied, length)),
+                c"writei check: expected transfer(buffer_offset, length) calls (0,2), (2,4), (6,1)",
+            );
+            calls.set(call + 1);
+        },
+        |end| {
+            require(
+                calls.get() == 3 && end == 13,
+                c"writei check: grow to the end after transferring every block",
+            );
+            grew.set(true);
+        },
+    );
+    require(
+        extended == 7 && grew.get(),
+        c"writei check: extending write must report seven bytes and grow",
+    );
+
+    let no_growth = |_| unsafe { panic(c"writei check: unexpected inode growth".as_ptr()) };
+    let overwrite = writei(
+        16,
+        12,
+        4,
+        4,
+        16,
+        |copied, length| {
+            require(
+                copied == 0 && length == 4,
+                c"writei check: overwrite exactly four bytes",
+            );
+        },
+        no_growth,
+    );
+    require(
+        overwrite == 4,
+        c"writei check: allow a write ending at the exact size limit",
+    );
+    require(
+        writei(16, 16, 0, 4, 16, no_transfer, no_growth) == 0,
+        c"writei check: zero-byte write has no effects",
+    );
+    require(
+        writei(16, 16, 1, 4, 16, no_transfer, no_growth) == -1,
+        c"writei check: reject a write beyond the limit",
+    );
+    require(
+        writei(7, 8, 1, 4, 16, no_transfer, no_growth) == -1,
+        c"writei check: reject a write past EOF",
+    );
+    require(
+        writei(16, 1, u32::MAX, 4, 16, no_transfer, no_growth) == -1,
+        c"writei check: reject unsigned overflow",
+    );
+}
