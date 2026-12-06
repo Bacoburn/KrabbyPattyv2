@@ -108,10 +108,27 @@ def checked(command, directory, timeout):
 
 def build_and_test(args, qemu, directory, sources):
     shutil.copytree(SOURCE, directory)
+    makefile = directory / "Makefile"
+    rules = makefile.read_text(encoding="utf-8")
+    initcode_recipe = "-O binary initcode.out initcode"
+    if initcode_recipe not in rules:
+        raise TranslationError("expected the xv6 x86 initcode recipe in the vendored Makefile")
+    # initcode's instructions and data live in .text. Including an ELF note
+    # at the default ELF address can inflate this raw binary by 128 MiB.
+    rules = rules.replace(initcode_recipe, "-O binary -j .text initcode.out initcode", 1)
     # Some GCC builds enable SSE even with -m32. xv6 never initializes it.
     # CFLAGS applies to the guest build while mkfs remains a host executable.
-    with (directory / "Makefile").open("a", encoding="utf-8") as makefile:
-        makefile.write(f"\nCFLAGS += {GUEST_CFLAGS}\n")
+    guest_flags = GUEST_CFLAGS
+    # An allocated GNU property note can become an unaligned LOAD segment
+    # in a user executable. Older assemblers may lack the opt-out switch.
+    no_isa_note = "-Wa,-mx86-used-note=no"
+    probe = run(["gcc", "-m32", no_isa_note, "-x", "assembler", "-c", "/dev/null",
+                 "-o", "/dev/null"], directory, timeout=args.build_timeout)
+    if probe.exit_code == 0:
+        guest_flags += f" {no_isa_note}"
+    makefile.write_text(
+        rules + f"\nCFLAGS += {guest_flags}\nLDFLAGS += --build-id=none\n", encoding="utf-8",
+    )
     log = checked(["make", "clean"], directory, args.build_timeout)
     make_flags = []
     if sources:

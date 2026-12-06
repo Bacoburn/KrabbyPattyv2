@@ -34,9 +34,10 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 3. **dirlookup** scans entries from a locked directory and reports the first match.
 
 The first run builds and boots the original C kernel. In the temporary build,
-the runner targets i586 for guest C code to match xv6's boot setup and the
-Rust target. For each subsequent
-candidate, the runner builds a mixed kernel in a temporary directory. The
+the runner targets i586 for guest C code, suppresses generated ELF notes,
+and extracts the init stub from its `.text` section. This keeps linker
+metadata out of the raw boot image and prevents extra user program segments.
+For each candidate, the runner builds a mixed kernel in a temporary directory. The
 generated functions compile as safe `no_std` Rust. Fixed adapters preserve
 the C ABI, and the directory adapter leaves inode operations in C. QEMU
 must pass focused kernel checks, start a shell, and read back a file

@@ -53,7 +53,12 @@ def check_shell(process, timeout, *, boot_marker=None, usertests=False):
                     raise SmokeFailure(f"timed out waiting for {stage}")
                 chunk = os.read(process.stdout.fileno(), 4096)
                 if not chunk:
-                    raise SmokeFailure(f"QEMU closed its console before {stage}")
+                    try:
+                        status = process.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        raise SmokeFailure(f"QEMU closed its console before {stage}") from None
+                    detail = f"signal {-status}" if status < 0 else f"exit status {status}"
+                    raise SmokeFailure(f"QEMU stopped before {stage} ({detail})")
                 transcript = (transcript + chunk)[-TRANSCRIPT_LIMIT:]
                 pending += chunk
                 if PANIC.search(pending):
