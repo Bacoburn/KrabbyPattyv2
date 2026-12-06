@@ -2,6 +2,7 @@
 #include "stat.h"
 #include "fcntl.h"
 #include "param.h"
+#include "fs.h"
 #include "user.h"
 
 static void
@@ -69,6 +70,51 @@ check_create_open(void)
   printf(1, "XV6_OPEN_CHECKS_OK\n");
 }
 
+static void
+check_file_io(void)
+{
+  static char data[BSIZE * (LOGSIZE + 3) + 17];
+  char buffer[257];
+  const char *name = "io-case";
+  int fd, alias, ends[2], i, offset, n;
+
+  for(i = 0; i < sizeof(data); i++)
+    data[i] = i % 251;
+  fd = open(name, O_CREATE | O_WRONLY);
+  require(fd >= 0, "open large write target");
+  alias = dup(fd);
+  require(alias >= 0 && write(fd, "p", 1) == 1, "set unaligned shared write offset");
+  require(write(alias, data, sizeof(data)) == sizeof(data), "write across log transactions");
+  require(write(alias, data, 0) == 0, "zero-byte inode write");
+  close(alias);
+  close(fd);
+
+  fd = open(name, O_RDONLY);
+  require(fd >= 0, "open large read target");
+  alias = dup(fd);
+  require(alias >= 0 && read(fd, buffer, 1) == 1 && buffer[0] == 'p', "read file prefix");
+  for(offset = 0; offset < sizeof(data); offset += n){
+    n = read(offset % 2 == 0 ? alias : fd, buffer, sizeof(buffer));
+    require(n > 0 && n <= sizeof(data) - offset, "read using shared file offset");
+    for(i = 0; i < n; i++)
+      require(buffer[i] == data[offset + i], "match multi-transaction write contents");
+  }
+  require(read(fd, buffer, 1) == 0 && read(alias, buffer, 1) == 0, "shared end of file");
+  close(alias);
+  close(fd);
+  require(unlink(name) == 0, "remove large write target");
+
+  require(pipe(ends) == 0, "create pipe");
+  require(write(ends[0], "x", 1) < 0 && read(ends[1], buffer, 1) < 0,
+          "reject invalid pipe access directions");
+  require(write(ends[1], "xy", 2) == 2 && read(ends[0], buffer, 2) == 2
+          && buffer[0] == 'x' && buffer[1] == 'y', "transfer bytes using pipe descriptors");
+  close(ends[1]);
+  require(read(ends[0], buffer, 1) == 0, "pipe EOF after writer closes");
+  close(ends[0]);
+  printf(1, "XV6_IO_CHECKS_OK\n");
+}
+
 int
 main(void)
 {
@@ -116,6 +162,7 @@ main(void)
   require(unlink(directory) == 0, "remove empty parent");
 
   check_create_open();
+  check_file_io();
   printf(1, "XV6_LINK_CHECKS_OK\n");
   exit();
 }

@@ -1,6 +1,8 @@
 #![no_std]
 
 use core::ffi::c_char;
+#[cfg(xv6_rust_fileread)]
+use core::ffi::c_void;
 
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
@@ -62,6 +64,25 @@ mod generated_create;
 #[forbid(unsafe_code)]
 mod generated_sys_open;
 
+#[cfg(xv6_rust_fileread)]
+#[path = "fileread.rs"]
+#[forbid(unsafe_code)]
+mod generated_fileread;
+
+#[cfg(xv6_rust_filewrite)]
+#[derive(PartialEq, Eq)]
+pub enum WriteError {
+    InvalidFile,
+    ShortWrite,
+}
+
+#[cfg(xv6_rust_filewrite)]
+#[forbid(unsafe_code)]
+mod generated_filewrite {
+    use super::WriteError;
+    include!("filewrite.rs");
+}
+
 extern "C" {
     fn panic(message: *const c_char) -> !;
 
@@ -107,6 +128,18 @@ extern "C" {
 
     #[cfg(xv6_rust_sys_open)]
     fn xv6_open_descriptor(work: *mut core::ffi::c_void) -> i32;
+
+    #[cfg(xv6_rust_fileread)]
+    fn xv6_fileread_pipe(file: *mut c_void, addr: *mut u8, count: i32) -> i32;
+
+    #[cfg(xv6_rust_fileread)]
+    fn xv6_fileread_inode(file: *mut c_void, addr: *mut u8, count: i32) -> i32;
+
+    #[cfg(xv6_rust_filewrite)]
+    fn xv6_filewrite_pipe(file: *mut c_void, addr: *mut u8, count: i32) -> i32;
+
+    #[cfg(xv6_rust_filewrite)]
+    fn xv6_filewrite_chunk(file: *mut c_void, addr: *mut u8, start: i32, count: i32) -> i32;
 }
 
 #[panic_handler]
@@ -435,6 +468,82 @@ pub unsafe extern "C" fn xv6_rust_sys_open(work: *mut core::ffi::c_void, mode: i
     }
 }
 
+#[cfg(xv6_rust_fileread)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_advance_file_offset(offset: u32, result: i32) -> u32 {
+    generated_fileread::advance_file_offset(offset, result)
+}
+
+/// # Safety
+/// The C caller owns a live file reference and a buffer valid for the read.
+#[cfg(xv6_rust_fileread)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_fileread(
+    file: *mut c_void,
+    addr: *mut u8,
+    count: i32,
+    readable: i32,
+    kind: i32,
+) -> i32 {
+    let result = generated_fileread::fileread(
+        readable != 0,
+        kind,
+        || {
+            assert!(readable != 0 && kind == 1);
+            // SAFETY: The file is a readable pipe and the buffer is valid.
+            unsafe { xv6_fileread_pipe(file, addr, count) }
+        },
+        || {
+            assert!(readable != 0 && kind == 2);
+            // SAFETY: The file is a readable inode and the buffer is valid.
+            unsafe { xv6_fileread_inode(file, addr, count) }
+        },
+    );
+    match result {
+        Ok(count) => count,
+        Err(()) => unsafe { panic(c"fileread".as_ptr()) },
+    }
+}
+
+/// # Safety
+/// The C caller owns a live file reference and a buffer valid for the write.
+#[cfg(xv6_rust_filewrite)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_filewrite(
+    file: *mut c_void,
+    addr: *mut u8,
+    count: i32,
+    writable: i32,
+    kind: i32,
+    max_chunk: i32,
+) -> i32 {
+    let result = generated_filewrite::filewrite(
+        writable != 0,
+        kind,
+        count,
+        max_chunk,
+        || {
+            assert!(writable != 0 && kind == 1);
+            // SAFETY: The file is a writable pipe and the buffer is valid.
+            unsafe { xv6_filewrite_pipe(file, addr, count) }
+        },
+        |start, len| {
+            assert!(writable != 0 && kind == 2);
+            assert!(
+                start >= 0 && len > 0 && len <= max_chunk && len <= count && start <= count - len
+            );
+            // SAFETY: The live file is a writable inode and the checked range
+            // lies in the caller's buffer. C holds the lock during I/O.
+            unsafe { xv6_filewrite_chunk(file, addr, start, len) }
+        },
+    );
+    match result {
+        Ok(count) => count,
+        Err(WriteError::InvalidFile) => unsafe { panic(c"filewrite".as_ptr()) },
+        Err(WriteError::ShortWrite) => unsafe { panic(c"short filewrite".as_ptr()) },
+    }
+}
+
 #[cfg(xv6_rust_dirlookup)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_dirlookup_test() -> i32 {
@@ -665,4 +774,61 @@ pub extern "C" fn xv6_rust_sys_open_test() -> i32 {
     );
     let no_fd = sys_open(0, |_| Some(((), false)), |()| None::<i32>);
     i32::from(missing.is_none() && no_fd.is_none())
+}
+
+#[cfg(xv6_rust_fileread)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_fileread_test() -> i32 {
+    use generated_fileread::{advance_file_offset, fileread};
+
+    let no_read = || -> i32 { panic!("unexpected file read") };
+    i32::from(
+        fileread(false, 0, no_read, no_read) == Ok(-1)
+            && fileread(true, 0, no_read, no_read) == Err(())
+            && fileread(true, 1, || 3, no_read) == Ok(3)
+            && fileread(true, 1, || -1, no_read) == Ok(-1)
+            && fileread(true, 2, no_read, || 0) == Ok(0)
+            && fileread(true, 2, no_read, || 7) == Ok(7)
+            && advance_file_offset(9, 3) == 12
+            && advance_file_offset(9, 0) == 9
+            && advance_file_offset(9, -1) == 9
+            && advance_file_offset(u32::MAX, 3) == 2,
+    )
+}
+
+#[cfg(xv6_rust_filewrite)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_filewrite_test() -> i32 {
+    use generated_filewrite::filewrite;
+
+    let no_pipe = || -> i32 { panic!("unexpected write to pipe") };
+    let no_chunk = |_, _| -> i32 { panic!("unexpected inode write") };
+    let mut writes = 0;
+    let full = filewrite(true, 2, 10, 4, no_pipe, |start, len| {
+        let expected = [(0, 4), (4, 4), (8, 2)];
+        assert!((start, len) == expected[writes]);
+        writes += 1;
+        len
+    });
+    let error = filewrite(true, 2, 10, 4, no_pipe, |start, len| match start {
+        0 => len,
+        4 => -1,
+        _ => panic!("continued writing after an error"),
+    });
+    let short = filewrite(true, 2, 10, 4, no_pipe, |start, len| {
+        assert!(start == 0);
+        len - 1
+    });
+    i32::from(
+        full == Ok(10)
+            && writes == 3
+            && error == Ok(-1)
+            && short == Err(WriteError::ShortWrite)
+            && filewrite(false, 0, 5, 4, no_pipe, no_chunk) == Ok(-1)
+            && filewrite(true, 0, 5, 4, no_pipe, no_chunk) == Err(WriteError::InvalidFile)
+            && filewrite(true, 1, 5, 4, || 3, no_chunk) == Ok(3)
+            && filewrite(true, 1, 5, 4, || -1, no_chunk) == Ok(-1)
+            && filewrite(true, 2, 0, 4, no_pipe, no_chunk) == Ok(0)
+            && filewrite(true, 2, -1, 4, no_pipe, no_chunk) == Ok(-1),
+    )
 }

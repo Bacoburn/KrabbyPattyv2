@@ -60,6 +60,14 @@ extern int xv6_rust_create_test(void);
 extern int xv6_rust_sys_open_test(void);
 #endif
 
+#ifdef XV6_RUST_FILEREAD
+extern int xv6_rust_fileread_test(void);
+#endif
+
+#ifdef XV6_RUST_FILEWRITE
+extern int xv6_rust_filewrite_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -117,6 +125,16 @@ xv6_rust_checks(void)
 #ifdef XV6_RUST_SYS_OPEN
   if(!xv6_rust_sys_open_test())
     panic("sys_open result");
+#endif
+
+#ifdef XV6_RUST_FILEREAD
+  if(!xv6_rust_fileread_test())
+    panic("fileread result");
+#endif
+
+#ifdef XV6_RUST_FILEWRITE
+  if(!xv6_rust_filewrite_test())
+    panic("filewrite result");
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

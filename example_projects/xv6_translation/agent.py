@@ -159,6 +159,40 @@ and writable = (mode & (O_WRONLY | O_RDWR)) != 0, in that order. Preserve
 these bit tests even for mixed or unknown flags. C handles the filesystem
 transaction, lock release, rollback of partial allocation, and file
 descriptor initialization.""",
+    "fileread": """Provide both public functions:
+pub fn fileread(
+    readable: bool, kind: i32, read_pipe: impl FnOnce() -> i32,
+    read_inode: impl FnOnce() -> i32,
+) -> Result<i32, ()>;
+pub fn advance_file_offset(offset: u32, result: i32) -> u32;
+If readable is false, return Ok(-1) without calling either callback,
+regardless of kind. FD_PIPE=1 and FD_INODE=2. Dispatch to the matching
+callback exactly once and return its signed result unchanged in Ok. An
+unsupported kind on a readable file returns Err(()), which the adapter
+maps to the original panic. The callbacks capture the buffer and count.
+The inode callback holds the inode lock during the I/O and invokes
+advance_file_offset under that lock. For a strictly positive result, add
+its unsigned value to the u32 offset with wrapping, matching C unsigned
+arithmetic. For zero and negative results, return the original offset.""",
+    "filewrite": """Provide pub fn filewrite(
+    writable: bool, kind: i32, count: i32, max_chunk: i32,
+    write_pipe: impl FnOnce() -> i32,
+    write_chunk: impl FnMut(i32, i32) -> i32,
+) -> Result<i32, WriteError>.
+WriteError is in scope with variants InvalidFile and ShortWrite. If
+writable is false, return Ok(-1) without callbacks. FD_PIPE=1 delegates
+exactly once to write_pipe; return that signed result unchanged in Ok.
+FD_INODE=2 uses write_chunk. Unsupported kinds return Err(InvalidFile).
+For an inode, start with zero completed bytes. A zero count succeeds with
+no writes; a negative count returns Ok(-1) with no writes. While bytes
+remain, request min(count - completed, max_chunk) bytes at the buffer
+offset completed, in that order. max_chunk is the positive transaction
+limit calculated by the C adapter. A negative chunk result immediately
+returns Ok(-1), even after earlier chunks succeeded. A nonnegative result
+unequal to the requested chunk returns Err(ShortWrite) immediately. Only
+a complete chunk advances completed. Return Ok(count) on full success.
+The adapter owns the buffer and advances the inode's shared offset under
+its lock inside each log transaction. Do not roll back earlier writes.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -199,7 +233,12 @@ def c_function(path, function):
 
 def prompt_context(step):
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open")
-    path = "sysfile.c" if step in sysfile_steps else "fs.c"
+    if step in sysfile_steps:
+        path = "sysfile.c"
+    elif step in ("fileread", "filewrite"):
+        path = "file.c"
+    else:
+        path = "fs.c"
     source = c_function(path, step)
     if step == "namecmp":
         source += "\n\n" + c_function("string.c", "strncmp")

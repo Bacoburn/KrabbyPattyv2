@@ -1,0 +1,45 @@
+--- a/file.c
++++ b/file.c
+@@ -94,5 +94,13 @@
+
+-// Read from file f.
++extern int xv6_rust_fileread(struct file*, char*, int, int, int);
++extern uint xv6_rust_advance_file_offset(uint, int);
++
+ int
+-fileread(struct file *f, char *addr, int n)
++xv6_fileread_pipe(struct file *f, char *addr, int n)
++{
++  return piperead(f->pipe, addr, n);
++}
++
++int
++xv6_fileread_inode(struct file *f, char *addr, int n)
+ {
+@@ -100,14 +108,14 @@
+
+-  if(f->readable == 0)
+-    return -1;
+-  if(f->type == FD_PIPE)
+-    return piperead(f->pipe, addr, n);
+-  if(f->type == FD_INODE){
+-    ilock(f->ip);
+-    if((r = readi(f->ip, addr, f->off, n)) > 0)
+-      f->off += r;
+-    iunlock(f->ip);
+-    return r;
+-  }
+-  panic("fileread");
++  ilock(f->ip);
++  r = readi(f->ip, addr, f->off, n);
++  f->off = xv6_rust_advance_file_offset(f->off, r);
++  iunlock(f->ip);
++  return r;
++}
++
++// Read from file f.
++int
++fileread(struct file *f, char *addr, int n)
++{
++  return xv6_rust_fileread(f, addr, n, f->readable, f->type);
+ }
