@@ -33,7 +33,9 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 2. **skipelem** extracts the next path component.
 3. **dirlookup** scans entries from a locked directory and reports the first match.
 
-The first run builds and boots the original C kernel. For each subsequent
+The first run builds and boots the original C kernel. In the temporary build,
+the runner targets i586 for guest C code to match xv6's boot setup and the
+Rust target. For each subsequent
 candidate, the runner builds a mixed kernel in a temporary directory. The
 generated functions compile as safe `no_std` Rust. Fixed adapters preserve
 the C ABI, and the directory adapter leaves inode operations in C. QEMU

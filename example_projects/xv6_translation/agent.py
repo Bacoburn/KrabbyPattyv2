@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent / "xv6_86"
 OUTPUT = HERE.parent / "generated" / "xv6_86"
 TARGET = "i586-unknown-linux-gnu"
+GUEST_CFLAGS = "-march=i586"
 STEPS = {
     "namecmp": """Provide pub fn namecmp(left: &[u8; 14], right: &[u8; 14]) -> i32.
 Match xv6 strncmp exactly for up to 14 unsigned bytes. At the first difference,
@@ -107,6 +108,10 @@ def checked(command, directory, timeout):
 
 def build_and_test(args, qemu, directory, sources):
     shutil.copytree(SOURCE, directory)
+    # Some GCC builds enable SSE even with -m32. xv6 never initializes it.
+    # CFLAGS applies to the guest build while mkfs remains a host executable.
+    with (directory / "Makefile").open("a", encoding="utf-8") as makefile:
+        makefile.write(f"\nCFLAGS += {GUEST_CFLAGS}\n")
     log = checked(["make", "clean"], directory, args.build_timeout)
     make_flags = []
     if sources:
