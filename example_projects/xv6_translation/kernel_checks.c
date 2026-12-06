@@ -40,6 +40,10 @@ bcmp(const void *left, const void *right, uint n)
 }
 #endif
 
+#ifdef XV6_RUST_ISDIREMPTY
+extern int xv6_rust_isdirempty_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -72,6 +76,11 @@ xv6_rust_checks(void)
 #ifdef XV6_RUST_DIRLINK
   if(!xv6_rust_dirlink_test())
     panic("dirlink result");
+#endif
+
+#ifdef XV6_RUST_ISDIREMPTY
+  if(!xv6_rust_isdirempty_test())
+    panic("isdirempty result");
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

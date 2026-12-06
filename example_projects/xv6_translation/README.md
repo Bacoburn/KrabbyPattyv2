@@ -38,6 +38,9 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 5. **dirlink** rejects duplicate directory entries, selects the first free
    slot or the append offset, and encodes the directory entry. The C adapter
    retains the directory lock, filesystem transaction, and disk writes.
+6. **isdirempty** checks whether a directory can be removed by scanning for
+   live entries after `.` and `..`. C holds the inode lock and handles I/O
+   and the enclosing unlink transaction.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -51,13 +54,15 @@ nested directories and a file, read the file using a relative path after
 changing directories, and reject missing entries and non-directory path
 components. They also verify that a hard link appends, a duplicate is
 rejected, and a replacement reuses an earlier slot by checking directory
-order. Compiler errors and QEMU failures go back to the model for repair.
+order. Removal must fail while a live entry remains after a free slot and
+succeed once all entries are cleared. Compiler errors and QEMU failures go
+back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through dirlink
+./example_projects/translate-xv6.sh --through isdirempty
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```

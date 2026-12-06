@@ -1,0 +1,25 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -166,2 +166,4 @@
+
++extern int xv6_rust_isdirempty(struct inode*, uint);
++
+ // Is the directory dp empty except for "." and ".." ?
+@@ -170,12 +172,8 @@
+ {
+-  int off;
+-  struct dirent de;
++  int empty;
+
+-  for(off=2*sizeof(de); off<dp->size; off+=sizeof(de)){
+-    if(readi(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
+-      panic("isdirempty: readi");
+-    if(de.inum != 0)
+-      return 0;
+-  }
+-  return 1;
++  empty = xv6_rust_isdirempty(dp, dp->size);
++  if(empty < 0)
++    panic("isdirempty: readi");
++  return empty;
+ }

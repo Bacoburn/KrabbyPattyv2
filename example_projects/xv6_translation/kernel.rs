@@ -28,6 +28,11 @@ mod generated_namex;
 #[forbid(unsafe_code)]
 mod generated_dirlink;
 
+#[cfg(xv6_rust_isdirempty)]
+#[path = "isdirempty.rs"]
+#[forbid(unsafe_code)]
+mod generated_isdirempty;
+
 extern "C" {
     fn panic(message: *const c_char) -> !;
 
@@ -226,6 +231,21 @@ pub unsafe extern "C" fn xv6_rust_dirlink_entry(
     }
 }
 
+/// Return 1 for an empty directory, 0 for a live entry, or -1 on a read error.
+/// # Safety
+/// The inode must be a live directory and remain locked throughout the scan.
+#[cfg(xv6_rust_isdirempty)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_isdirempty(inode: *mut core::ffi::c_void, size: u32) -> i32 {
+    match generated_isdirempty::isdirempty(size, |offset| {
+        // SAFETY: The C caller keeps the directory locked throughout the scan.
+        unsafe { read_dirent(inode, offset) }.map(|(inum, _)| inum)
+    }) {
+        Ok(empty) => i32::from(empty),
+        Err(()) => -1,
+    }
+}
+
 #[cfg(xv6_rust_dirlookup)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_dirlookup_test() -> i32 {
@@ -281,6 +301,36 @@ pub extern "C" fn xv6_rust_dirlink_test() -> i32 {
             && append == Ok(Some((16, *b"\x34\x12abcdefghijklmn")))
             && empty == Ok(Some((0, short_entry)))
             && reused == Ok(Some((16, short_entry)))
+            && short_read == Err(()),
+    )
+}
+
+#[cfg(xv6_rust_isdirempty)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_isdirempty_test() -> i32 {
+    use generated_isdirempty::isdirempty;
+
+    let dot_entries_only = isdirempty(32, |_| panic!("read a dot entry"));
+    let mut empty_reads = 0;
+    let cleared = isdirempty(64, |offset| {
+        assert!(offset == 32 + empty_reads * 16);
+        empty_reads += 1;
+        Some(0)
+    });
+    let occupied = isdirempty(80, |offset| match offset {
+        32 => Some(0),
+        48 => Some(7),
+        _ => panic!("read outside the occupied-directory scan"),
+    });
+    let short_read = isdirempty(64, |offset| {
+        assert!(offset == 32);
+        None
+    });
+    i32::from(
+        dot_entries_only == Ok(true)
+            && cleared == Ok(true)
+            && empty_reads == 2
+            && occupied == Ok(false)
             && short_read == Err(()),
     )
 }

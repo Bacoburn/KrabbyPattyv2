@@ -83,6 +83,18 @@ Copy all 14 bytes of name into the remaining bytes. The adapter has already
 zero-padded short names as strncpy does, and full-width names have no extra
 terminator. The C adapter retains inode locks, reference handling, the
 transaction, writei, and the original panic messages.""",
+    "isdirempty": """Provide pub fn isdirempty(
+    size: u32, read_inum: impl FnMut(u32) -> Option<u16>,
+) -> Result<bool, ()>.
+The C caller holds the directory inode lock. Skip the two 16-byte entries
+for '.' and '..' by starting at byte offset 32. Visit offsets 32, 48, 64,
+and so on strictly below size, in order. The callback returns the inode
+number for a complete entry or None when the read was short. Return Err(())
+on the first short read. A zero inode number denotes an unused slot. Return
+Ok(false) immediately for a nonzero inode number. Return Ok(true) if every
+visited slot is unused, including when size is no greater than 32. Do not
+read any more slots after a live entry or a read error. The C adapter
+retains readi and panics with the original message on a read error.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -122,7 +134,8 @@ def c_function(path, function):
 
 
 def prompt_context(step):
-    source = c_function("fs.c", step)
+    path = "sysfile.c" if step == "isdirempty" else "fs.c"
+    source = c_function(path, step)
     if step == "namecmp":
         source += "\n\n" + c_function("string.c", "strncmp")
     if step == "dirlookup":
