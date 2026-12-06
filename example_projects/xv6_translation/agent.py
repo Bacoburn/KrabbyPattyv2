@@ -179,18 +179,24 @@ arithmetic. For zero and negative results, return the original offset.""",
     write_pipe: impl FnOnce() -> i32,
     write_chunk: impl FnMut(i32, i32) -> i32,
 ) -> Result<i32, WriteError>.
-WriteError is in scope with variants InvalidFile and ShortWrite. If
-writable is false, return Ok(-1) without callbacks. FD_PIPE=1 delegates
-exactly once to write_pipe; return that signed result unchanged in Ok.
-FD_INODE=2 uses write_chunk. Unsupported kinds return Err(InvalidFile).
-For an inode, start with zero completed bytes. A zero count succeeds with
-no writes; a negative count returns Ok(-1) with no writes. While bytes
-remain, request min(count - completed, max_chunk) bytes at the buffer
-offset completed, in that order. max_chunk is the positive transaction
-limit calculated by the C adapter. A negative chunk result immediately
-returns Ok(-1), even after earlier chunks succeeded. A nonnegative result
-unequal to the requested chunk returns Err(ShortWrite) immediately. Only
-a complete chunk advances completed. Return Ok(count) on full success.
+The harness already defines and imports WriteError. Use
+WriteError::InvalidFile and WriteError::ShortWrite directly. Do not
+declare or import WriteError in the generated module.
+1. If writable is false, return Ok(-1) without calling either callback.
+   For FD_PIPE=1, return Ok(write_pipe()). An inode has FD_INODE=2.
+   For any other writable kind, return Err(WriteError::InvalidFile).
+2. For an inode, initialize completed = 0. While completed < count,
+   set requested = (count - completed).min(max_chunk) and call exactly
+   write_chunk(completed, requested). The first argument is the byte
+   offset within the input buffer. The second is the number of bytes to
+   write. For count=10 and max_chunk=4, successful calls have arguments
+   (0, 4), (4, 4), and (8, 2). max_chunk is the positive log limit.
+3. If the callback returns a negative result, return Ok(-1) immediately,
+   including after a successful earlier chunk. If the result is zero or
+   positive and differs from requested, return Err(WriteError::ShortWrite).
+   Otherwise add the result to completed and continue the loop.
+4. After the loop, return Ok(count) if completed == count or Ok(-1)
+   otherwise. Zero and negative counts make no inode callback calls.
 The adapter owns the buffer and advances the inode's shared offset under
 its lock inside each log transaction. Do not roll back earlier writes.""",
 }
@@ -408,7 +414,9 @@ def translate_step(args, qemu, step, sources):
                 *initial,
                 {"role": "assistant", "content": f"```rust\n{source}```"},
                 {"role": "user", "content": "Repair the candidate using this build or QEMU failure. "
-                 "Return the complete corrected Rust module.\n\n" + str(error)[-7000:]},
+                 "Return exactly one complete fenced rust code block containing the corrected module. "
+                 "Keep the prescribed signature and use any types supplied by the harness.\n\n"
+                 + str(error)[-7000:]},
             ]
         else:
             print(f"{step} passed its kernel and QEMU checks. Saved {args.output_dir / step}.",

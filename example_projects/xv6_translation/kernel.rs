@@ -523,14 +523,21 @@ pub unsafe extern "C" fn xv6_rust_filewrite(
         count,
         max_chunk,
         || {
-            assert!(writable != 0 && kind == 1);
+            require_filewrite(
+                writable != 0 && kind == 1,
+                c"filewrite: pipe callback on wrong file",
+            );
             // SAFETY: The file is a writable pipe and the buffer is valid.
             unsafe { xv6_filewrite_pipe(file, addr, count) }
         },
         |start, len| {
-            assert!(writable != 0 && kind == 2);
-            assert!(
-                start >= 0 && len > 0 && len <= max_chunk && len <= count && start <= count - len
+            require_filewrite(
+                writable != 0 && kind == 2,
+                c"filewrite: inode callback on wrong file",
+            );
+            require_filewrite(
+                start >= 0 && len > 0 && len <= max_chunk && len <= count && start <= count - len,
+                c"filewrite: write_chunk(offset, length) is outside the buffer or log limit",
             );
             // SAFETY: The live file is a writable inode and the checked range
             // lies in the caller's buffer. C holds the lock during I/O.
@@ -797,38 +804,79 @@ pub extern "C" fn xv6_rust_fileread_test() -> i32 {
 }
 
 #[cfg(xv6_rust_filewrite)]
+fn require_filewrite(ok: bool, message: &core::ffi::CStr) {
+    if !ok {
+        // SAFETY: The message is a readable NUL-terminated string.
+        unsafe { panic(message.as_ptr()) }
+    }
+}
+
+#[cfg(xv6_rust_filewrite)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_filewrite_test() -> i32 {
     use generated_filewrite::filewrite;
 
-    let no_pipe = || -> i32 { panic!("unexpected write to pipe") };
-    let no_chunk = |_, _| -> i32 { panic!("unexpected inode write") };
+    let no_pipe =
+        || -> i32 { unsafe { panic(c"filewrite check: unexpected pipe callback".as_ptr()) } };
+    let no_chunk =
+        |_, _| -> i32 { unsafe { panic(c"filewrite check: unexpected inode callback".as_ptr()) } };
     let mut writes = 0;
     let full = filewrite(true, 2, 10, 4, no_pipe, |start, len| {
         let expected = [(0, 4), (4, 4), (8, 2)];
-        assert!((start, len) == expected[writes]);
+        require_filewrite(
+            expected.get(writes) == Some(&(start, len)),
+            c"filewrite check: expected write_chunk(offset, length) calls (0,4), (4,4), (8,2)",
+        );
         writes += 1;
         len
     });
-    let error = filewrite(true, 2, 10, 4, no_pipe, |start, len| match start {
-        0 => len,
-        4 => -1,
-        _ => panic!("continued writing after an error"),
+    require_filewrite(
+        full == Ok(10) && writes == 3,
+        c"filewrite check: full write must return 10 after three chunks",
+    );
+
+    let error = filewrite(true, 2, 10, 4, no_pipe, |start, len| {
+        require_filewrite(
+            len == 4 && (start == 0 || start == 4),
+            c"filewrite check: stop immediately after a negative chunk result",
+        );
+        if start == 0 {
+            len
+        } else {
+            -1
+        }
     });
+    require_filewrite(
+        error == Ok(-1),
+        c"filewrite check: negative chunk result returns Ok(-1) even after progress",
+    );
+
     let short = filewrite(true, 2, 10, 4, no_pipe, |start, len| {
-        assert!(start == 0);
+        require_filewrite(
+            start == 0 && len == 4,
+            c"filewrite check: stop after the first short chunk",
+        );
         len - 1
     });
-    i32::from(
-        full == Ok(10)
-            && writes == 3
-            && error == Ok(-1)
-            && short == Err(WriteError::ShortWrite)
-            && filewrite(false, 0, 5, 4, no_pipe, no_chunk) == Ok(-1)
-            && filewrite(true, 0, 5, 4, no_pipe, no_chunk) == Err(WriteError::InvalidFile)
-            && filewrite(true, 1, 5, 4, || 3, no_chunk) == Ok(3)
-            && filewrite(true, 1, 5, 4, || -1, no_chunk) == Ok(-1)
-            && filewrite(true, 2, 0, 4, no_pipe, no_chunk) == Ok(0)
+    require_filewrite(
+        short == Err(WriteError::ShortWrite),
+        c"filewrite check: nonnegative short chunk returns Err(WriteError::ShortWrite)",
+    );
+
+    require_filewrite(
+        filewrite(false, 0, 5, 4, no_pipe, no_chunk) == Ok(-1)
+            && filewrite(true, 0, 5, 4, no_pipe, no_chunk) == Err(WriteError::InvalidFile),
+        c"filewrite check: reject nonwritable files before checking descriptor kind",
+    );
+    require_filewrite(
+        filewrite(true, 1, 5, 4, || 3, no_chunk) == Ok(3)
+            && filewrite(true, 1, 5, 4, || -1, no_chunk) == Ok(-1),
+        c"filewrite check: return the signed pipe callback result unchanged",
+    );
+    require_filewrite(
+        filewrite(true, 2, 0, 4, no_pipe, no_chunk) == Ok(0)
             && filewrite(true, 2, -1, 4, no_pipe, no_chunk) == Ok(-1),
-    )
+        c"filewrite check: zero count returns Ok(0) and negative count returns Ok(-1)",
+    );
+    1
 }
