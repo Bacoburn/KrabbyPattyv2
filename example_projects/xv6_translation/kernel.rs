@@ -33,6 +33,25 @@ mod generated_dirlink;
 #[forbid(unsafe_code)]
 mod generated_isdirempty;
 
+#[cfg(xv6_rust_sys_unlink)]
+#[derive(PartialEq, Eq)]
+pub enum UnlinkError {
+    Rejected,
+    BadLinkCount,
+}
+
+#[cfg(xv6_rust_sys_unlink)]
+#[forbid(unsafe_code)]
+mod generated_sys_unlink {
+    use super::UnlinkError;
+    include!("sys_unlink.rs");
+}
+
+#[cfg(xv6_rust_sys_link)]
+#[path = "sys_link.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_link;
+
 extern "C" {
     fn panic(message: *const c_char) -> !;
 
@@ -48,6 +67,21 @@ extern "C" {
         name: *mut u8,
         stop_at_parent: i32,
     ) -> i32;
+
+    #[cfg(xv6_rust_sys_unlink)]
+    fn xv6_unlink_lookup(work: *mut core::ffi::c_void, links: *mut i16, is_dir: *mut i32) -> i32;
+
+    #[cfg(xv6_rust_sys_unlink)]
+    fn xv6_unlink_empty(work: *mut core::ffi::c_void) -> i32;
+
+    #[cfg(xv6_rust_sys_link)]
+    fn xv6_link_reserve(source: *mut core::ffi::c_void);
+
+    #[cfg(xv6_rust_sys_link)]
+    fn xv6_link_insert(source: *mut core::ffi::c_void, new_path: *mut u8) -> i32;
+
+    #[cfg(xv6_rust_sys_link)]
+    fn xv6_link_rollback(source: *mut core::ffi::c_void);
 }
 
 #[panic_handler]
@@ -246,6 +280,77 @@ pub unsafe extern "C" fn xv6_rust_isdirempty(inode: *mut core::ffi::c_void, size
     }
 }
 
+/// # Safety
+/// `work` points to the C caller's active unlink transaction with a locked
+/// parent. `name` is readable through its first NUL or DIRSIZ bytes.
+#[cfg(xv6_rust_sys_unlink)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_unlink(work: *mut core::ffi::c_void, name: *const u8) -> i32 {
+    // SAFETY: The C caller supplies a readable bounded name.
+    let name = unsafe { read_name(name) };
+    let result = generated_sys_unlink::sys_unlink(
+        &name,
+        || {
+            // A reserved name could make lookup lock the parent a second time.
+            assert!(!(name[0] == b'.' && (name[1] == 0 || (name[1] == b'.' && name[2] == 0))));
+            let mut links = 0;
+            let mut is_dir = 0;
+            // SAFETY: The C adapter holds the parent lock and owns the inode slots.
+            let found = unsafe { xv6_unlink_lookup(work, &mut links, &mut is_dir) };
+            (found != 0).then_some((is_dir != 0, links, is_dir != 0))
+        },
+        |&is_dir| {
+            // The opaque token comes from a successful lookup. C keeps that
+            // target locked until the generated function returns.
+            assert!(is_dir);
+            unsafe { xv6_unlink_empty(work) != 0 }
+        },
+    );
+    match result {
+        Ok(_) => 0,
+        Err(UnlinkError::Rejected) => -1,
+        Err(UnlinkError::BadLinkCount) => -2,
+    }
+}
+
+/// # Safety
+/// The caller owns a locked source inode and an active transaction, supplies
+/// a valid new path, and provides a writable initialized source lock flag.
+#[cfg(xv6_rust_sys_link)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_link(
+    source: *mut core::ffi::c_void,
+    new_path: *mut u8,
+    is_directory: i32,
+    source_locked: *mut i32,
+) -> i32 {
+    let linked = generated_sys_link::sys_link(
+        is_directory != 0,
+        || {
+            assert!(is_directory == 0);
+            // SAFETY: The C caller holds the source lock. The reservation
+            // releases it, and the caller still owns the inode reference.
+            unsafe {
+                xv6_link_reserve(source);
+                source_locked.write(0);
+            }
+        },
+        |&()| {
+            // SAFETY: The token is available only after releasing the source lock.
+            unsafe { xv6_link_insert(source, new_path) != 0 }
+        },
+        |()| {
+            // SAFETY: Reservation released the lock and incremented the count.
+            unsafe { xv6_link_rollback(source) }
+        },
+    );
+    if linked {
+        0
+    } else {
+        -1
+    }
+}
+
 #[cfg(xv6_rust_dirlookup)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_dirlookup_test() -> i32 {
@@ -333,4 +438,66 @@ pub extern "C" fn xv6_rust_isdirempty_test() -> i32 {
             && occupied == Ok(false)
             && short_read == Err(()),
     )
+}
+
+#[cfg(xv6_rust_sys_unlink)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_unlink_test() -> i32 {
+    use generated_sys_unlink::sys_unlink;
+
+    let mut name = [0; DIRSIZ];
+    name[0] = b'.';
+    for next in [0, b'.'] {
+        name[1] = next;
+        if sys_unlink::<()>(
+            &name,
+            || panic!("looked up a reserved name"),
+            |_| panic!("scanned a reserved name"),
+        ) != Err(UnlinkError::Rejected)
+        {
+            return 0;
+        }
+    }
+    name[1] = b'x';
+    let no_scan = |_: &u8| -> bool { panic!("unexpected directory scan") };
+    i32::from(
+        sys_unlink(&name, || None, no_scan) == Err(UnlinkError::Rejected)
+            && sys_unlink(&name, || Some((1, 0, true)), no_scan) == Err(UnlinkError::BadLinkCount)
+            && sys_unlink(&name, || Some((2, 1, false)), no_scan) == Ok(2)
+            && sys_unlink(&name, || Some((3, 1, true)), |_| false) == Err(UnlinkError::Rejected)
+            && sys_unlink(&name, || Some((4, 1, true)), |target| *target == 4) == Ok(4),
+    )
+}
+
+#[cfg(xv6_rust_sys_link)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_link_test() -> i32 {
+    use core::cell::Cell;
+    use generated_sys_link::sys_link;
+
+    for (is_dir, insert_ok, expected_trace) in
+        [(true, false, 0), (false, true, 12), (false, false, 123)]
+    {
+        let trace = Cell::new(0);
+        let result = sys_link(
+            is_dir,
+            || {
+                trace.set(1);
+                7
+            },
+            |&token| {
+                assert!(token == 7);
+                trace.set(trace.get() * 10 + 2);
+                insert_ok
+            },
+            |token| {
+                assert!(token == 7);
+                trace.set(trace.get() * 10 + 3);
+            },
+        );
+        if result != insert_ok || trace.get() != expected_trace {
+            return 0;
+        }
+    }
+    1
 }

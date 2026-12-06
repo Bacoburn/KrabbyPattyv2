@@ -41,6 +41,12 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 6. **isdirempty** checks whether a directory can be removed by scanning for
    live entries after `.` and `..`. C holds the inode lock and handles I/O
    and the enclosing unlink transaction.
+7. **sys_unlink** validates the final path component and the locked target
+   before authorizing removal. C clears the entry, updates inode link counts,
+   and releases references and locks.
+8. **sys_link** reserves a source link, attempts insertion, and rolls back
+   the source link count if insertion fails. C supplies the inode operations
+   and manages the transaction.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -55,20 +61,24 @@ changing directories, and reject missing entries and non-directory path
 components. They also verify that a hard link appends, a duplicate is
 rejected, and a replacement reuses an earlier slot by checking directory
 order. Removal must fail while a live entry remains after a free slot and
-succeed once all entries are cleared. Compiler errors and QEMU failures go
-back to the model for repair.
+succeed once all entries are cleared. A guest test checks inode link counts,
+rollback after duplicate links and missing destination parents, rejection
+of `.` and `..`, and access to an open file after its last name is removed.
+Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through isdirempty
+./example_projects/translate-xv6.sh --through sys_link
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
+Running `--through sys_link --usertests` verifies and saves each pending
+stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.
 

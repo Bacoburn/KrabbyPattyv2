@@ -1,0 +1,87 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -116,2 +116,36 @@
+
++extern int xv6_rust_sys_link(struct inode*, char*, int, int*);
++
++void
++xv6_link_reserve(struct inode *ip)
++{
++  ip->nlink++;
++  iupdate(ip);
++  iunlock(ip);
++}
++
++int
++xv6_link_insert(struct inode *ip, char *new)
++{
++  char name[DIRSIZ];
++  struct inode *dp;
++  int linked;
++
++  if((dp = nameiparent(new, name)) == 0)
++    return 0;
++  ilock(dp);
++  linked = dp->dev == ip->dev && dirlink(dp, name, ip->inum) == 0;
++  iunlockput(dp);
++  return linked;
++}
++
++void
++xv6_link_rollback(struct inode *ip)
++{
++  ilock(ip);
++  ip->nlink--;
++  iupdate(ip);
++  iunlock(ip);
++}
++
+ // Create the path new as a link to the same inode as old.
+@@ -120,4 +154,6 @@
+ {
+-  char name[DIRSIZ], *new, *old;
+-  struct inode *dp, *ip;
++  char *new, *old;
++  struct inode *ip;
++  int source_locked = 1;
++  int status;
+
+@@ -133,33 +169,9 @@
+   ilock(ip);
+-  if(ip->type == T_DIR){
++  status = xv6_rust_sys_link(ip, new, ip->type == T_DIR, &source_locked);
++  if(source_locked)
+     iunlockput(ip);
+-    end_op();
+-    return -1;
+-  }
+-
+-  ip->nlink++;
+-  iupdate(ip);
+-  iunlock(ip);
+-
+-  if((dp = nameiparent(new, name)) == 0)
+-    goto bad;
+-  ilock(dp);
+-  if(dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
+-    iunlockput(dp);
+-    goto bad;
+-  }
+-  iunlockput(dp);
+-  iput(ip);
+-
+-  end_op();
+-
+-  return 0;
+-
+-bad:
+-  ilock(ip);
+-  ip->nlink--;
+-  iupdate(ip);
+-  iunlockput(ip);
++  else
++    iput(ip);
+   end_op();
+-  return -1;
++  return status;
+ }

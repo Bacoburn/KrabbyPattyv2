@@ -1,0 +1,92 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -181,2 +181,32 @@
+ //PAGEBREAK!
++struct xv6_unlink {
++  struct inode *parent;
++  struct inode *target;
++  char *name;
++  uint offset;
++};
++
++extern int xv6_rust_sys_unlink(struct xv6_unlink*, const char*);
++
++// Expose metadata from a locked target and retain its reference for cleanup.
++int
++xv6_unlink_lookup(struct xv6_unlink *work, short *links, int *is_dir)
++{
++  struct inode *ip;
++
++  if((ip = dirlookup(work->parent, work->name, &work->offset)) == 0)
++    return 0;
++  ilock(ip);
++  work->target = ip;
++  *links = ip->nlink;
++  *is_dir = ip->type == T_DIR;
++  return 1;
++}
++
++int
++xv6_unlink_empty(struct xv6_unlink *work)
++{
++  return isdirempty(work->target);
++}
++
+ int
+@@ -184,2 +214,3 @@
+ {
++  struct xv6_unlink work;
+   struct inode *ip, *dp;
+@@ -187,3 +218,3 @@
+   char name[DIRSIZ], *path;
+-  uint off;
++  int status;
+
+@@ -197,18 +228,17 @@
+   }
+-
+   ilock(dp);
+
+-  // Cannot unlink "." or "..".
+-  if(namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
+-    goto bad;
+-
+-  if((ip = dirlookup(dp, name, &off)) == 0)
+-    goto bad;
+-  ilock(ip);
+-
+-  if(ip->nlink < 1)
++  work.parent = dp;
++  work.target = 0;
++  work.name = name;
++  status = xv6_rust_sys_unlink(&work, name);
++  ip = work.target;
++  if(status == -2)
+     panic("unlink: nlink < 1");
+-  if(ip->type == T_DIR && !isdirempty(ip)){
+-    iunlockput(ip);
+-    goto bad;
++  if(status < 0){
++    if(ip)
++      iunlockput(ip);
++    iunlockput(dp);
++    end_op();
++    return -1;
+   }
+@@ -216,3 +246,3 @@
+   memset(&de, 0, sizeof(de));
+-  if(writei(dp, (char*)&de, off, sizeof(de)) != sizeof(de))
++  if(writei(dp, (char*)&de, work.offset, sizeof(de)) != sizeof(de))
+     panic("unlink: writei");
+@@ -227,11 +257,4 @@
+   iunlockput(ip);
+-
+   end_op();
+-
+   return 0;
+-
+-bad:
+-  iunlockput(dp);
+-  end_op();
+-  return -1;
+ }

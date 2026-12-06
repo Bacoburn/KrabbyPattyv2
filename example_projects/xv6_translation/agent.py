@@ -95,6 +95,39 @@ Ok(false) immediately for a nonzero inode number. Return Ok(true) if every
 visited slot is unused, including when size is no greater than 32. Do not
 read any more slots after a live entry or a read error. The C adapter
 retains readi and panics with the original message on a read error.""",
+    "sys_unlink": """Provide pub fn sys_unlink<T>(
+    name: &[u8; 14],
+    lookup: impl FnOnce() -> Option<(T, i16, bool)>,
+    is_empty: impl FnOnce(&T) -> bool,
+) -> Result<T, UnlinkError>.
+UnlinkError is in scope with variants Rejected and BadLinkCount. C resolves
+and locks the parent before calling this function. name is its final byte
+component, zero-padded for short names. Reject exactly '.' and '..' with
+Err(UnlinkError::Rejected) before calling lookup. A leading dot is otherwise
+valid. lookup returns None for a missing entry or Some((target, nlink,
+is_directory)) for the locked target. Reject a missing entry. If nlink is
+less than one, return Err(UnlinkError::BadLinkCount) before any emptiness
+check. For a directory, call is_empty(&target) and reject if it is false.
+For other inode types, do not call is_empty. Return Ok(target) to authorize
+removal. C then clears the entry, updates link counts, and releases locks
+and references in the original order. C also handles the transaction,
+syscall arguments, and the original panic messages.""",
+    "sys_link": """Provide pub fn sys_link<T>(
+    is_directory: bool, reserve: impl FnOnce() -> T,
+    insert: impl FnOnce(&T) -> bool, rollback: impl FnOnce(T),
+) -> bool.
+C has resolved and locked the source inode in the active transaction.
+Return false for a directory without calling any callback. Otherwise call
+reserve first. It increments and persists the source inode's link count
+while locked, then unlocks it and returns an opaque token. Call insert
+once with a reference to that token. It resolves and locks the destination
+parent, checks the device, attempts dirlink, and releases that parent.
+Return true on insertion success without rollback. On insertion failure,
+call rollback with the token exactly once before returning false. Rollback
+takes the source lock again, decrements and persists its count, and unlocks
+it. C retains syscall argument handling, transactions, and reference
+cleanup. Preserve this order so the source link count covers the new entry
+before it can become visible.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -134,7 +167,7 @@ def c_function(path, function):
 
 
 def prompt_context(step):
-    path = "sysfile.c" if step == "isdirempty" else "fs.c"
+    path = "sysfile.c" if step in ("isdirempty", "sys_unlink", "sys_link") else "fs.c"
     source = c_function(path, step)
     if step == "namecmp":
         source += "\n\n" + c_function("string.c", "strncmp")
@@ -144,6 +177,10 @@ def prompt_context(step):
         source += "\n\n" + c_function("fs.c", "skipelem")
     if step == "dirlink":
         source += "\n\n" + c_function("fs.c", "dirlookup")
+    if step == "sys_unlink":
+        source += "\n\n" + c_function("sysfile.c", "isdirempty")
+    if step == "sys_link":
+        source += "\n\n" + c_function("fs.c", "dirlink")
     return (
         f"Required behavior for {step}\n\n{STEPS[step]}\n\n"
         f"Pinned xv6 x86 C source and relevant callee\n\n```c\n#define DIRSIZ 14\n{source}\n```"
@@ -173,6 +210,11 @@ def build_and_test(args, qemu, directory, sources):
     # initcode's instructions and data live in .text. Including an ELF note
     # at the default ELF address can inflate this raw binary by 128 MiB.
     rules = rules.replace(initcode_recipe, "-O binary -j .text initcode.out initcode", 1)
+    fs_rule = "fs.img: mkfs README $(UPROGS)"
+    if fs_rule not in rules:
+        raise TranslationError("expected the xv6 x86 filesystem image rule in the vendored Makefile")
+    rules = rules.replace(fs_rule, "UPROGS += _linkcheck\n\n" + fs_rule, 1)
+    shutil.copyfile(HERE / "linkcheck.c", directory / "linkcheck.c")
     # Some GCC builds enable SSE even with -m32. xv6 never initializes it.
     # CFLAGS applies to the guest build while mkfs remains a host executable.
     guest_flags = GUEST_CFLAGS
