@@ -741,11 +741,18 @@ of va within the page, and the smaller of remaining and the room left in
 that page. For zero remaining the length is zero. C obtains the mapping
 and copies bytes after receiving the result.""",
     "loaduvm": """Provide pub fn loaduvm(address: u32, size: u32) -> Option<(u32, u32)>.
-Return None if address is not 4096-byte aligned, including for size zero.
-Otherwise return Some((whole_page_bytes, trailing_bytes)), with the first
-value equal to size rounded down to a multiple of 4096 and the second
-equal to size modulo 4096. C loads each mapped page, using the shorter
-read only for the final partial page.""",
+This function only checks alignment and splits a byte count. If
+address & 0xfff != 0, return None, even when size is zero. Otherwise
+return Some((size & !0xfff_u32, size & 0xfff_u32)). Both tuple fields
+are byte counts. The split depends only on size, so never add size to
+address or round size up. An aligned address accepts every u32 size.
+Examples:
+  loaduvm(0x4001, 0) -> None
+  loaduvm(0x4000, 0) -> Some((0, 0))
+  loaduvm(0x4000, 4099) -> Some((4096, 3))
+  loaduvm(0x4000, 0xffff_ffff) -> Some((0xffff_f000, 0xfff))
+C performs the actual page reads. The Rust module needs no imports,
+pointer operations, loops, or calls into C.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a

@@ -219,18 +219,48 @@ pub extern "C" fn xv6_rust_copyout_test() {
 }
 
 #[cfg(xv6_rust_loaduvm)]
+extern "C" {
+    fn cprintf(format: *const core::ffi::c_char, ...);
+}
+
+#[cfg(xv6_rust_loaduvm)]
+fn print_loaduvm_result(label: &core::ffi::CStr, result: Option<(u32, u32)>) {
+    // SAFETY: The formats and label are NUL-terminated. xv6's %x takes a u32.
+    unsafe {
+        match result {
+            Some((whole, tail)) => cprintf(
+                c"%s Some((0x%x, 0x%x))".as_ptr(),
+                label.as_ptr(),
+                whole,
+                tail,
+            ),
+            None => cprintf(c"%s None".as_ptr(), label.as_ptr()),
+        }
+    }
+}
+
+#[cfg(xv6_rust_loaduvm)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_loaduvm_test() {
     use generated_loaduvm::loaduvm;
 
-    require(
-        loaduvm(0x4001, 0).is_none()
-            && loaduvm(0x4001, 4097).is_none()
-            && loaduvm(0x4000, 0) == Some((0, 0))
-            && loaduvm(0x4000, 3) == Some((0, 3))
-            && loaduvm(0x4000, 4096) == Some((4096, 0))
-            && loaduvm(0x4000, 4099) == Some((4096, 3))
-            && loaduvm(0x4000, u32::MAX) == Some((0xffff_f000, 4095)),
-        c"loaduvm check: reject unaligned starts and split the image into full and trailing bytes",
-    );
+    for (address, size, expected) in [
+        (0x4001, 0, None),
+        (0x4001, 4097, None),
+        (0x4000, 0, Some((0, 0))),
+        (0x4000, 3, Some((0, 3))),
+        (0x4000, 4096, Some((4096, 0))),
+        (0x4000, 4099, Some((4096, 3))),
+        (0x4000, u32::MAX, Some((0xffff_f000, 4095))),
+    ] {
+        let actual = loaduvm(address, size);
+        if actual != expected {
+            // SAFETY: The format is NUL-terminated and both arguments are u32.
+            unsafe { cprintf(c"loaduvm(0x%x, 0x%x): ".as_ptr(), address, size) };
+            print_loaduvm_result(c"expected", expected);
+            print_loaduvm_result(c", got", actual);
+            unsafe { cprintf(c"\n".as_ptr()) };
+            require(false, c"loaduvm check: incorrect alignment or byte counts");
+        }
+    }
 }
