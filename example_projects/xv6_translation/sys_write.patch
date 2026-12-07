@@ -1,0 +1,27 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -106,16 +106,17 @@
+   return fileread(args.file, args.buffer, n);
+ }
+
++extern int xv6_rust_sys_write(struct xv6_io_args*);
++
+ int
+ sys_write(void)
+ {
+-  struct file *f;
+-  int n;
+-  char *p;
+-
+-  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argptr(1, &p, n) < 0)
+-    return -1;
+-  return filewrite(f, p, n);
++  struct xv6_io_args args = { .checked = -1 };
++  int n = xv6_rust_sys_write(&args);
++
++  if (n < 0 || args.file == 0 || args.checked != n)
++    return -1;
++  return filewrite(args.file, args.buffer, n);
+ }
+
+ int

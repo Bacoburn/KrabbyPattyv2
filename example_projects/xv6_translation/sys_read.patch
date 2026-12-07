@@ -1,0 +1,54 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -66,16 +66,44 @@
+   return xv6_rust_sys_dup(f, fdalloc, filedup);
+ }
+
++struct xv6_io_args {
++  struct file *file;
++  char *buffer;
++  int checked;
++};
++
++int
++xv6_arg_file(struct xv6_io_args *args)
++{
++  return argfd(0, 0, &args->file) == 0;
++}
++
++int
++xv6_arg_count(int *count)
++{
++  return argint(2, count) == 0;
++}
++
++int
++xv6_arg_buffer(struct xv6_io_args *args, int count)
++{
++  if (argptr(1, &args->buffer, count) < 0)
++    return 0;
++  args->checked = count;
++  return 1;
++}
++
++extern int xv6_rust_sys_read(struct xv6_io_args*);
++
+ int
+ sys_read(void)
+ {
+-  struct file *f;
+-  int n;
+-  char *p;
+-
+-  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argptr(1, &p, n) < 0)
+-    return -1;
+-  return fileread(f, p, n);
++  struct xv6_io_args args = { .checked = -1 };
++  int n = xv6_rust_sys_read(&args);
++
++  if (n < 0 || args.file == 0 || args.checked != n)
++    return -1;
++  return fileread(args.file, args.buffer, n);
+ }
+
+ int

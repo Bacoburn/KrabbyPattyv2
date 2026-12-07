@@ -200,6 +200,18 @@ extern void xv6_rust_argfd_test(void);
 extern void xv6_rust_sys_dup_test(void);
 #endif
 
+#ifdef XV6_RUST_SYS_READ
+extern void xv6_rust_sys_read_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_WRITE
+extern void xv6_rust_sys_write_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_FSTAT
+extern void xv6_rust_sys_fstat_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -399,6 +411,18 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_SYS_DUP
   xv6_rust_sys_dup_test();
+#endif
+
+#ifdef XV6_RUST_SYS_READ
+  xv6_rust_sys_read_test();
+#endif
+
+#ifdef XV6_RUST_SYS_WRITE
+  xv6_rust_sys_write_test();
+#endif
+
+#ifdef XV6_RUST_SYS_FSTAT
+  xv6_rust_sys_fstat_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

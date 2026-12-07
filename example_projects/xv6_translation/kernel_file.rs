@@ -34,6 +34,21 @@ mod generated_argfd;
 #[forbid(unsafe_code)]
 mod generated_sys_dup;
 
+#[cfg(xv6_rust_sys_read)]
+#[path = "sys_read.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_read;
+
+#[cfg(xv6_rust_sys_write)]
+#[path = "sys_write.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_write;
+
+#[cfg(xv6_rust_sys_fstat)]
+#[path = "sys_fstat.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_fstat;
+
 #[cfg(xv6_rust_fdalloc)]
 type FilePtr = *mut core::ffi::c_void;
 
@@ -138,6 +153,61 @@ pub unsafe extern "C" fn xv6_rust_sys_dup(
             unsafe { retain(file) };
         },
     )
+}
+
+#[cfg(xv6_rust_sys_read)]
+type IoArgsPtr = *mut core::ffi::c_void;
+
+#[cfg(xv6_rust_sys_read)]
+extern "C" {
+    fn xv6_arg_file(args: IoArgsPtr) -> i32;
+    fn xv6_arg_count(count: *mut i32) -> i32;
+    fn xv6_arg_buffer(args: IoArgsPtr, count: i32) -> i32;
+}
+
+#[cfg(xv6_rust_sys_read)]
+fn syscall_count() -> Option<i32> {
+    let mut count = 0;
+    // SAFETY: C reads the current syscall argument and writes only this local.
+    (unsafe { xv6_arg_count(&mut count) } != 0).then_some(count)
+}
+
+/// # Safety
+/// args points to C's exclusive syscall argument state for this call.
+#[cfg(xv6_rust_sys_read)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_read(args: IoArgsPtr) -> i32 {
+    generated_sys_read::sys_read(
+        || unsafe { xv6_arg_file(args) != 0 },
+        syscall_count,
+        |count| unsafe { xv6_arg_buffer(args, count) != 0 },
+    )
+    .unwrap_or(-1)
+}
+
+/// # Safety
+/// args points to C's exclusive syscall argument state for this call.
+#[cfg(xv6_rust_sys_write)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_write(args: IoArgsPtr) -> i32 {
+    generated_sys_write::sys_write(
+        || unsafe { xv6_arg_file(args) != 0 },
+        syscall_count,
+        |count| unsafe { xv6_arg_buffer(args, count) != 0 },
+    )
+    .unwrap_or(-1)
+}
+
+/// # Safety
+/// args points to C's exclusive syscall argument state for this call.
+#[cfg(xv6_rust_sys_fstat)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_fstat(args: IoArgsPtr, stat_size: i32) -> i32 {
+    i32::from(generated_sys_fstat::sys_fstat(
+        stat_size,
+        || unsafe { xv6_arg_file(args) != 0 },
+        |size| unsafe { xv6_arg_buffer(args, size) != 0 },
+    ))
 }
 
 #[no_mangle]
@@ -292,6 +362,85 @@ pub extern "C" fn xv6_rust_sys_dup_test() {
         require(
             result == descriptor && calls.get() == if descriptor < 0 { 1 } else { 2 },
             c"sys_dup check: return the allocated descriptor and retain exactly once on success",
+        );
+    }
+}
+
+#[cfg(xv6_rust_sys_read)]
+fn check_transfer_args(
+    parse: impl Fn(&dyn Fn() -> bool, &dyn Fn() -> Option<i32>, &dyn Fn(i32) -> bool) -> Option<i32>,
+    failure: &core::ffi::CStr,
+) {
+    use core::cell::Cell;
+
+    for (found, count, accepted, expected, calls) in [
+        (false, Some(7), true, None, 1),
+        (true, None, true, None, 2),
+        (true, Some(-1), false, None, 3),
+        (true, Some(7), false, None, 3),
+        (true, Some(0), true, Some(0), 3),
+        (true, Some(7), true, Some(7), 3),
+    ] {
+        let phase = Cell::new(0);
+        let result = parse(
+            &|| {
+                require(phase.replace(1) == 0, failure);
+                found
+            },
+            &|| {
+                require(phase.replace(2) == 1 && found, failure);
+                count
+            },
+            &|length| {
+                require(phase.replace(3) == 2 && count == Some(length), failure);
+                accepted
+            },
+        );
+        require(result == expected && phase.get() == calls, failure);
+    }
+}
+
+#[cfg(xv6_rust_sys_read)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_read_test() {
+    check_transfer_args(
+        |lookup, count, buffer| generated_sys_read::sys_read(lookup, count, buffer),
+        c"sys_read check: look up the file, fetch the count, then validate that exact span",
+    );
+}
+
+#[cfg(xv6_rust_sys_write)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_write_test() {
+    check_transfer_args(
+        |lookup, count, buffer| generated_sys_write::sys_write(lookup, count, buffer),
+        c"sys_write check: look up the file, fetch the count, then validate that exact span",
+    );
+}
+
+#[cfg(xv6_rust_sys_fstat)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_fstat_test() {
+    use core::cell::Cell;
+    use generated_sys_fstat::sys_fstat;
+
+    let failure = c"sys_fstat check: validate the supplied size only after a successful lookup";
+    for (found, size, accepted) in [(false, 20, true), (true, 20, false), (true, 36, true)] {
+        let phase = Cell::new(0);
+        let result = sys_fstat(
+            size,
+            || {
+                require(phase.replace(1) == 0, failure);
+                found
+            },
+            |length| {
+                require(phase.replace(2) == 1 && found && length == size, failure);
+                accepted
+            },
+        );
+        require(
+            result == (found && accepted) && phase.get() == if found { 2 } else { 1 },
+            failure,
         );
     }
 }

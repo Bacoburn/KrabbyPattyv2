@@ -1,0 +1,26 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -132,15 +132,17 @@
+   return 0;
+ }
+
++extern int xv6_rust_sys_fstat(struct xv6_io_args*, int);
++
+ int
+ sys_fstat(void)
+ {
+-  struct file *f;
+-  struct stat *st;
+-
+-  if(argfd(0, 0, &f) < 0 || argptr(1, (void*)&st, sizeof(*st)) < 0)
+-    return -1;
+-  return filestat(f, st);
++  struct xv6_io_args args = { .checked = -1 };
++  const int size = sizeof(struct stat);
++
++  if (!xv6_rust_sys_fstat(&args, size) || args.file == 0 || args.checked != size)
++    return -1;
++  return filestat(args.file, (struct stat*)args.buffer);
+ }
+
+ extern int xv6_rust_sys_link(struct inode*, char*, int, int*);

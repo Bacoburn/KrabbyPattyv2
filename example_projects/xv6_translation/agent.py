@@ -566,6 +566,32 @@ once. If it returns a negative number, return -1 without calling retain.
 Otherwise call retain exactly once after allocate, then return the
 descriptor returned by allocate, including descriptor zero. C assigns
 the file to the new slot and uses filedup to increment its reference.""",
+    "sys_read": """Provide pub fn sys_read(
+    lookup: impl FnOnce() -> bool, count: impl FnOnce() -> Option<i32>,
+    check_buffer: impl FnOnce(i32) -> bool,
+) -> Option<i32>.
+Call lookup first. Stop with None if it returns false. Next call count
+and stop with None if the argument is missing. With Some(n), call
+check_buffer(n) exactly once, including when n is zero or negative.
+Return Some(n) only if it accepts the span. C validates the user address
+and performs fileread after Rust returns successfully.""",
+    "sys_write": """Provide pub fn sys_write(
+    lookup: impl FnOnce() -> bool, count: impl FnOnce() -> Option<i32>,
+    check_buffer: impl FnOnce(i32) -> bool,
+) -> Option<i32>.
+Call lookup first. Stop with None if it returns false. Next call count
+and stop with None if the argument is missing. With Some(n), call
+check_buffer(n) exactly once, including when n is zero or negative.
+Return Some(n) only if it accepts the span. C validates the user address
+and performs filewrite after Rust returns successfully.""",
+    "sys_fstat": """Provide pub fn sys_fstat(
+    stat_size: i32, lookup: impl FnOnce() -> bool,
+    check_buffer: impl FnOnce(i32) -> bool,
+) -> bool.
+Call lookup first. If it returns false, return false without checking
+the buffer. Otherwise call check_buffer(stat_size) exactly once and
+return its result. Use the size supplied by C instead of assuming a
+layout. C fills the verified user buffer through filestat on success.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -607,7 +633,7 @@ def c_function(path, function):
 
 def prompt_context(step):
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
-                     "fdalloc", "argfd", "sys_dup")
+                     "fdalloc", "argfd", "sys_dup", "sys_read", "sys_write", "sys_fstat")
     if step in sysfile_steps:
         path = "sysfile.c"
     elif step in ("fileread", "filewrite", "filealloc", "filedup", "fileclose", "filestat"):

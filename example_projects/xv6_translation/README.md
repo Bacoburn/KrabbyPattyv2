@@ -166,6 +166,11 @@ kernel. `--jobs` controls local Make parallelism.
     C fetches the system call argument and fills the optional outputs.
 45. **sys_dup** allocates a new descriptor before retaining the file.
     If allocation fails, the original reference count stays unchanged.
+46. **sys_read** checks the file descriptor, count, and exact user buffer
+    span in order. C performs the read after validation.
+47. **sys_write** checks the same arguments before C starts the write.
+48. **sys_fstat** checks the descriptor and uses the C stat record size
+    to validate the metadata output buffer.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -211,21 +216,22 @@ The kernel checks exercise the exact journal header bytes, empty headers,
 count validation, source and destination order for journal writes and
 replay, duplicate entries and dirty flags, reservation capacity,
 the ordering of commit, recovery, and initialization, file table reference
-counts, descriptor lookup and allocation, and duplication order.
+counts, descriptor lookup and allocation, duplication order, and the
+short-circuit order and exact buffer sizes for syscall argument checks.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through sys_dup
+./example_projects/translate-xv6.sh --through sys_fstat
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through sys_dup --usertests` verifies and saves each pending
+Running `--through sys_fstat --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.
