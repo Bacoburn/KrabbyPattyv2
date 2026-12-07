@@ -459,11 +459,27 @@ pub extern "C" fn xv6_rust_cgaputc_test() {
 #[cfg(xv6_rust_consputc)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_consputc_test() {
-    let failure = c"consputc check: serial backspace sequence precedes the display";
-    for (character, expected) in [
-        (0x100, &[8, 32, 8][..]),
-        (0x1ff, &[0x1ff][..]),
-        (10, &[10][..]),
+    for (character, expected, serial_failure) in [
+        (
+            0x100,
+            &[8, 32, 8][..],
+            c"consputc check: 0x100 sends exactly 8, 32, 8 to serial",
+        ),
+        (
+            8,
+            &[8][..],
+            c"consputc check: ASCII 8 sends only 8 to serial",
+        ),
+        (
+            0x1ff,
+            &[0x1ff][..],
+            c"consputc check: serial gets the full 0x1ff, including the high bits",
+        ),
+        (
+            10,
+            &[10][..],
+            c"consputc check: newline sends only 10 to serial",
+        ),
     ] {
         let sends = Cell::new(0);
         let draws = Cell::new(false);
@@ -471,15 +487,21 @@ pub extern "C" fn xv6_rust_consputc_test() {
             character,
             |value| {
                 let index = sends.get();
-                require(!draws.get() && expected.get(index) == Some(&value), failure);
+                require(!draws.get(), c"consputc check: serial comes before display");
+                require(expected.get(index) == Some(&value), serial_failure);
                 sends.set(index + 1);
             },
             |value| {
-                require(sends.get() == expected.len() && value == character, failure);
+                require(sends.get() == expected.len(), serial_failure);
+                require(
+                    value == character,
+                    c"consputc check: display gets the original i32",
+                );
                 draws.set(true);
             },
         );
-        require(sends.get() == expected.len() && draws.get(), failure);
+        require(sends.get() == expected.len(), serial_failure);
+        require(draws.get(), c"consputc check: call display once");
     }
 }
 

@@ -992,9 +992,16 @@ scrolls the display if needed, and updates cursor and video memory.""",
     "consputc": """Provide pub fn consputc(
     character: i32, serial: impl FnMut(i32), display: impl FnOnce(i32),
 ).
-For backspace (0x100), send 8, 32, 8 to serial in that order. For all other
-characters send the original i32 once. Then send the original character
-once to display. C handles the panicked state before calling Rust.""",
+Compare the original i32 with xv6's BACKSPACE sentinel 0x100 (256).
+For exactly 0x100, call serial(8), serial(32), and serial(8) in that order.
+For every other input call serial(character) once with the entire i32.
+After the serial calls, call display(character) exactly once with the same
+original i32. Do not mask or cast either argument to a byte. The callbacks
+handle device encoding. Examples of complete callback sequences:
+  0x100 -> serial(8), serial(32), serial(8), display(0x100)
+  8     -> serial(8), display(8)
+  0x1ff -> serial(0x1ff), display(0x1ff)
+C handles the panicked state before calling Rust.""",
     "printint": """Provide pub fn printint(
     value: i32, base: u32, signed: bool, emit: impl FnMut(i32),
 ).

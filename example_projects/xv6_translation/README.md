@@ -64,10 +64,10 @@ focused kernel and QEMU checks for each candidate. Then run
 `--check-only --usertests` to require the full suite on the combined
 kernel. `--jobs` controls local Make parallelism.
 
-## Resume a stalled keyboard translation
+## Resume a stalled console translation
 
-If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs`, use the
-checked-in keyboard candidate from the same worker:
+If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs` or `consputc.rs`,
+use the checked-in recovery candidates from the same worker:
 
 ```bash
 ./example_projects/translate-xv6.sh --qemu "$qemu" \
@@ -75,9 +75,9 @@ checked-in keyboard candidate from the same worker:
   --through consoleintr --usertests
 ```
 
-The runner resumes from the existing checkpoints, builds and tests the
-keyboard candidate before saving it, and asks Ollama for the remaining
-stages as usual.
+The runner resumes from the existing checkpoints, builds and tests each
+pending recovery candidate before saving it, and asks Ollama for the
+remaining stages as usual.
 
 ## Steps and verification
 

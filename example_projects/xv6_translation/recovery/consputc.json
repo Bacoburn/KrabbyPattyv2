@@ -1,0 +1,6 @@
+{
+  "model": "qwen3-coder-next",
+  "key": "134a06f2bcd4f9d2b687b275d15eea328d4f37876c006fcbca86562cd75be834",
+  "plan": "1. Compare the complete input with the special backspace value 0x100.\n2. For backspace, send 8, 32, and 8 to serial. Otherwise send the original i32 once.\n3. After the serial writes, pass the unchanged input to the display.",
+  "source": "pub fn consputc(character: i32, mut serial: impl FnMut(i32), display: impl FnOnce(i32)) {\n    if character == 0x100 {\n        serial(8);\n        serial(32);\n        serial(8);\n    } else {\n        serial(character);\n    }\n    display(character);\n}\n"
+}
