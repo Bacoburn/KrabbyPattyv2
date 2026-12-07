@@ -64,6 +64,7 @@ def check_shell(process, timeout, *, boot_marker=None, usertests=False):
         (PROMPT, "shell prompt before the filesystem guest checks", b"linkcheck\n"),
         (re.compile(rb"(?:^|\n)XV6_INODE_METADATA_OK\r?\n"), "inode metadata reload and reuse checks", None),
         (re.compile(rb"(?:^|\n)XV6_OPEN_CHECKS_OK\r?\n"), "creation and open checks", None),
+        (re.compile(rb"(?:^|\n)XV6_BUFFER_CACHE_OK\r?\n"), "concurrent I/O under buffer cache pressure", None),
         (re.compile(rb"(?:^|\n)XV6_BLOCK_MAP_OK\r?\n"), "direct and indirect block reuse checks", None),
         (re.compile(rb"(?:^|\n)XV6_IO_CHECKS_OK\r?\n"), "file and pipe I/O checks", None),
         (re.compile(rb"(?:^|\n)XV6_INODE_LIMITS_OK\r?\n"), "inode size limits and EOF checks", None),

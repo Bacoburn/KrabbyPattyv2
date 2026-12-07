@@ -1,0 +1,19 @@
+--- a/bio.c
++++ b/bio.c
+@@ -128,2 +128,4 @@
+
++extern uint xv6_rust_brelse(uint, int*);
++
+ // Release a locked buffer.
+@@ -133,2 +135,4 @@
+ {
++  int move_to_mru;
++
+   if(!holdingsleep(&b->lock))
+@@ -139,4 +143,4 @@
+   acquire(&bcache.lock);
+-  b->refcnt--;
+-  if (b->refcnt == 0) {
++  b->refcnt = xv6_rust_brelse(b->refcnt, &move_to_mru);
++  if(move_to_mru){
+     // no one is waiting for it.

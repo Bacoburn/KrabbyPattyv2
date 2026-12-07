@@ -83,6 +83,12 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 24. **iput** decides when the last reference to an unlinked inode can
     reclaim it, then decrements the current reference count. C keeps the
     original lock order and handles reclamation in the caller's transaction.
+25. **bget** prefers a device-and-block cache hit or selects the least
+    recently used clean buffer with zero references. C owns the locks and
+    updates the selected buffer.
+26. **brelse** decrements the buffer reference count and selects when to
+    promote it. C releases the sleep lock and manages the LRU list under
+    the cache spin lock.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -116,20 +122,22 @@ The inode cache check creates more persistent files than cache slots and
 verifies data and metadata through a surviving open reference after unlink.
 A fork test checks that a child retains its inherited working directory
 after unlink and that the inode becomes reusable after the child exits.
+The buffer cache check validates a reader's data while another process
+writes a file larger than the cache.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through iput
+./example_projects/translate-xv6.sh --through brelse
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through iput --usertests` verifies and saves each pending
+Running `--through brelse --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

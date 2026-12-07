@@ -13,6 +13,9 @@ mod kernel_block_alloc;
 #[cfg(xv6_rust_ialloc)]
 mod kernel_inode_metadata;
 
+#[cfg(xv6_rust_bget)]
+mod kernel_buffer_cache;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

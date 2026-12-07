@@ -1,0 +1,72 @@
+--- a/bio.c
++++ b/bio.c
+@@ -57,2 +57,20 @@
+
++extern struct buf* xv6_rust_bget(uint, uint, struct buf*, struct buf*,
++                                  struct buf*, int*);
++
++// Inspect one entry while bcache.lock protects its keys, links and refs.
++struct buf*
++xv6_bcache_step(struct buf *b, int reverse, uint *first, uint *second)
++{
++  if(reverse){
++    *first = b->refcnt;
++    // Preserve the original short circuit. Only inspect flags when unused.
++    *second = b->refcnt == 0 && (b->flags & B_DIRTY) != 0;
++    return b->prev;
++  }
++  *first = b->dev;
++  *second = b->blockno;
++  return b->next;
++}
++
+ // Look through buffer cache for block on device dev.
+@@ -64,30 +82,23 @@
+   struct buf *b;
++  int hit;
+
+   acquire(&bcache.lock);
+-
+-  // Is the block already cached?
+-  for(b = bcache.head.next; b != &bcache.head; b = b->next){
+-    if(b->dev == dev && b->blockno == blockno){
+-      b->refcnt++;
+-      release(&bcache.lock);
+-      acquiresleep(&b->lock);
+-      return b;
+-    }
+-  }
+-
+-  // Not cached; recycle an unused buffer.
+-  // Even if refcnt==0, B_DIRTY indicates a buffer is in use
+-  // because log.c has modified it but not yet committed it.
+-  for(b = bcache.head.prev; b != &bcache.head; b = b->prev){
+-    if(b->refcnt == 0 && (b->flags & B_DIRTY) == 0) {
+-      b->dev = dev;
+-      b->blockno = blockno;
+-      b->flags = 0;
+-      b->refcnt = 1;
+-      release(&bcache.lock);
+-      acquiresleep(&b->lock);
+-      return b;
+-    }
++  b = xv6_rust_bget(dev, blockno, &bcache.head, bcache.head.next,
++                    bcache.head.prev, &hit);
++  if(b == 0)
++    panic("bget: no buffers");
++  if(hit){
++    if(b->dev != dev || b->blockno != blockno)
++      panic("bget: invalid cache hit");
++  } else {
++    if(b->refcnt != 0 || (b->flags & B_DIRTY) != 0)
++      panic("bget: cannot recycle buffer");
++    b->dev = dev;
++    b->blockno = blockno;
++    b->flags = 0;
+   }
+-  panic("bget: no buffers");
++  b->refcnt++;
++  release(&bcache.lock);
++  acquiresleep(&b->lock);
++  return b;
+ }

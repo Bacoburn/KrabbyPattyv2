@@ -83,6 +83,45 @@ read_prefix(int fd, char *buffer, int capacity, int count)
 }
 
 static void
+check_buffer_pressure(const char *name, const char *data, int length)
+{
+  static char dirty[BSIZE * (NBUF + 1)];
+  char buffer[BSIZE], byte;
+  int status[2], pid, fd, offset, i, count;
+
+  require(pipe(status) == 0, "synchronize buffer cache workers");
+  require((pid = fork()) >= 0, "fork a reader during buffer cache pressure");
+  if(pid == 0){
+    close(status[0]);
+    fd = open(name, O_RDONLY);
+    require(fd >= 0 && read(fd, &byte, 1) == 1 && byte == 'p', "start reader on cached file");
+    require(write(status[1], "s", 1) == 1, "notify buffer cache writer");
+    for(offset = 0; offset < length; offset += count){
+      count = read(fd, buffer, sizeof(buffer));
+      require(count > 0 && count <= length - offset, "read under buffer cache pressure");
+      for(i = 0; i < count; i++)
+        require(buffer[i] == data[offset + i], "retain reader data while other blocks are logged");
+    }
+    require(read(fd, &byte, 1) == 0 && close(fd) == 0, "complete cache pressure reader");
+    require(write(status[1], "y", 1) == 1, "report successful cache pressure read");
+    close(status[1]);
+    exit();
+  }
+
+  close(status[1]);
+  require(read(status[0], &byte, 1) == 1 && byte == 's', "wait for cache pressure reader");
+  memset(dirty, 'w', sizeof(dirty));
+  fd = open("cache-pressure", O_CREATE | O_WRONLY);
+  require(fd >= 0 && write(fd, dirty, sizeof(dirty)) == sizeof(dirty) && close(fd) == 0,
+          "write more dirty blocks than the buffer cache holds");
+  require(read(status[0], &byte, 1) == 1 && byte == 'y' && wait() == pid,
+          "complete concurrent cache reads and writes");
+  close(status[0]);
+  require(unlink("cache-pressure") == 0, "remove cache pressure test file");
+  printf(1, "XV6_BUFFER_CACHE_OK\n");
+}
+
+static void
 check_file_io(void)
 {
   static char data[BSIZE * (LOGSIZE + 3) + 17];
@@ -116,6 +155,8 @@ check_file_io(void)
   require(read(fd, buffer, 1) == 0 && read(alias, buffer, 1) == 0, "shared end of file");
   close(alias);
   close(fd);
+
+  check_buffer_pressure(name, data, sizeof(data));
 
   fd = open(name, O_RDWR);
   require(fd >= 0, "open file to overwrite mapped blocks");

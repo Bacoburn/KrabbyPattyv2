@@ -372,6 +372,28 @@ lock again before calling release_inode_ref with the current count.
 Return ref_count - 1, allowing a last reference to become zero. Use the
 count supplied to that function, which can differ from the earlier
 snapshot. C applies the decrement even when no reclamation took place.""",
+    "bget": """Provide pub fn bget<T>(
+    dev: u32, blockno: u32,
+    most_recent_first: impl Iterator<Item = (T, u32, u32)>,
+    least_recent_first: impl Iterator<Item = (T, u32, bool)>,
+) -> Option<(T, bool)>.
+The C caller holds the buffer cache spin lock. First scan most_recent_first.
+Its tuple is (buffer_token, cached_dev, cached_blockno). Return the first
+exact device-and-block hit as Some((buffer_token, true)). Do not consume
+the other iterator on a hit. If no entry hits, scan least_recent_first.
+Its tuple is (buffer_token, ref_count, dirty). Select the first entry with
+zero references and dirty == false. Return Some((buffer_token, false)),
+or None if no such entry exists. A dirty buffer remains unavailable even
+if its reference count is zero. C updates the selected slot under the
+spin lock and releases that lock before acquiring the buffer sleep lock.
+C maps None to the original exhaustion panic.""",
+    "brelse": """Provide pub fn brelse(ref_count: u32) -> (u32, bool).
+Return the decremented count and whether to move the buffer to the most
+recently used end of the list. Use ref_count.wrapping_sub(1), matching C
+unsigned arithmetic. The second result is true exactly when the new
+count is zero. C has already released the buffer sleep lock and taken
+the cache spin lock. C stores the returned count and performs the linked
+list move while holding the spin lock when the boolean is true.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -404,7 +426,7 @@ def default_endpoint():
 
 def c_function(path, function):
     source = (SOURCE / path).read_text(encoding="utf-8")
-    pattern = rf"^(?:static )?(?:void|int|uint|char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
+    pattern = rf"^(?:static )?(?:void|int|uint|char\*|struct (?:inode|buf)\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
     match = re.search(pattern, source, re.MULTILINE | re.DOTALL)
     if match is None:
         raise TranslationError(f"could not find {function} in the vendored {path}")
@@ -417,6 +439,8 @@ def prompt_context(step):
         path = "sysfile.c"
     elif step in ("fileread", "filewrite"):
         path = "file.c"
+    elif step in ("bget", "brelse"):
+        path = "bio.c"
     else:
         path = "fs.c"
     source = c_function(path, step)
@@ -501,6 +525,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_block_alloc.rs", rust_dir / "kernel_block_alloc.rs")
         if "ialloc" in sources:
             shutil.copyfile(HERE / "kernel_inode_metadata.rs", rust_dir / "kernel_inode_metadata.rs")
+        if "bget" in sources:
+            shutil.copyfile(HERE / "kernel_buffer_cache.rs", rust_dir / "kernel_buffer_cache.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

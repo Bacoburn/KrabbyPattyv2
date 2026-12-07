@@ -116,6 +116,14 @@ extern void xv6_rust_idup_test(void);
 extern void xv6_rust_iput_test(void);
 #endif
 
+#ifdef XV6_RUST_BGET
+extern void xv6_rust_bget_test(void);
+#endif
+
+#ifdef XV6_RUST_BRELSE
+extern void xv6_rust_brelse_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -231,6 +239,14 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_IPUT
   xv6_rust_iput_test();
+#endif
+
+#ifdef XV6_RUST_BGET
+  xv6_rust_bget_test();
+#endif
+
+#ifdef XV6_RUST_BRELSE
+  xv6_rust_brelse_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");
