@@ -1,0 +1,27 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -77,15 +77,18 @@
+   return 0;
+ }
+
++static uint
++read_ticks(void)
++{
++  return ticks;
++}
++
++extern int xv6_rust_sys_uptime(struct spinlock*, uint (*)(void));
++
+ // return how many clock tick interrupts have occurred
+ // since start.
+ int
+ sys_uptime(void)
+ {
+-  uint xticks;
+-
+-  acquire(&tickslock);
+-  xticks = ticks;
+-  release(&tickslock);
+-  return xticks;
++  return xv6_rust_sys_uptime(&tickslock, read_ticks);
+ }

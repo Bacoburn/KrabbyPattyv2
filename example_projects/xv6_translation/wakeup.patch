@@ -1,0 +1,19 @@
+--- a/proc.c
++++ b/proc.c
+@@ -571,13 +571,13 @@
+   xv6_rust_wakeup1(chan, NPROC, proc_sleeping_here, proc_wake_slot);
+ }
+
++extern void xv6_rust_wakeup(struct spinlock*, void*, void (*)(void*));
++
+ // Wake up all processes sleeping on chan.
+ void
+ wakeup(void *chan)
+ {
+-  acquire(&ptable.lock);
+-  wakeup1(chan);
+-  release(&ptable.lock);
++  xv6_rust_wakeup(&ptable.lock, chan, wakeup1);
+ }
+
+ static int

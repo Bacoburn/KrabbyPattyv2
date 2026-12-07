@@ -1,0 +1,19 @@
+--- a/syscall.c
++++ b/syscall.c
+@@ -13,13 +13,15 @@
+ // library system call function. The saved user %esp points
+ // to a saved program counter, and then the first argument.
+
++extern int xv6_rust_fetchint(uint, uint);
++
+ // Fetch the int at addr from the current process.
+ int
+ fetchint(uint addr, int *ip)
+ {
+   struct proc *curproc = myproc();
+
+-  if(addr >= curproc->sz || addr+4 > curproc->sz)
++  if(!xv6_rust_fetchint(addr, curproc->sz))
+     return -1;
+   *ip = *(int*)(addr);
+   return 0;

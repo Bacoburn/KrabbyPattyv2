@@ -1,0 +1,23 @@
+--- a/syscall.c
++++ b/syscall.c
+@@ -72,6 +72,8 @@
+   return 0;
+ }
+
++extern int xv6_rust_argstr(int, char**, int (*)(uint, char**));
++
+ // Fetch the nth word-sized system call argument as a string pointer.
+ // Check that the pointer is valid and the string is nul-terminated.
+ // (There is no shared writable memory, so the string can't change
+@@ -79,10 +81,7 @@
+ int
+ argstr(int n, char **pp)
+ {
+-  int addr;
+-  if(argint(n, &addr) < 0)
+-    return -1;
+-  return fetchstr(addr, pp);
++  return xv6_rust_argstr(n, pp, fetchstr);
+ }
+
+ extern int sys_chdir(void);

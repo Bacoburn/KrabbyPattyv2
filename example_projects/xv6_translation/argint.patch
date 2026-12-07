@@ -1,0 +1,17 @@
+--- a/syscall.c
++++ b/syscall.c
+@@ -47,11 +47,13 @@
+   return -1;
+ }
+
++extern uint xv6_rust_argint(uint, int);
++
+ // Fetch the nth 32-bit system call argument.
+ int
+ argint(int n, int *ip)
+ {
+-  return fetchint((myproc()->tf->esp) + 4 + 4*n, ip);
++  return fetchint(xv6_rust_argint(myproc()->tf->esp, n), ip);
+ }
+
+ // Fetch the nth word-sized system call argument as a pointer

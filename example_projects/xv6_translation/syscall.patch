@@ -1,0 +1,30 @@
+--- a/syscall.c
++++ b/syscall.c
+@@ -130,15 +130,25 @@
+ [SYS_close]   sys_close,
+ };
+
++static int
++syscall_present(uint slot)
++{
++  return syscalls[slot] != 0;
++}
++
++extern uint xv6_rust_syscall(int, uint, int (*)(uint));
++
+ void
+ syscall(void)
+ {
+   int num;
++  uint slot;
+   struct proc *curproc = myproc();
+
+   num = curproc->tf->eax;
+-  if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
+-    curproc->tf->eax = syscalls[num]();
++  slot = xv6_rust_syscall(num, NELEM(syscalls), syscall_present);
++  if(slot != 0) {
++    curproc->tf->eax = syscalls[slot]();
+   } else {
+     cprintf("%d %s: unknown sys call %d\n",
+             curproc->pid, curproc->name, num);

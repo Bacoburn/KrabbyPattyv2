@@ -1,0 +1,31 @@
+--- a/proc.c
++++ b/proc.c
+@@ -52,17 +52,20 @@
+   panic("unknown apicid\n");
+ }
+
++static struct proc*
++current_cpu_proc(void)
++{
++  return mycpu()->proc;
++}
++
++extern struct proc *xv6_rust_myproc(struct proc *(*)(void));
++
+ // Disable interrupts so that we are not rescheduled
+ // while reading proc from the cpu structure
+ struct proc*
+-myproc(void) {
+-  struct cpu *c;
+-  struct proc *p;
+-  pushcli();
+-  c = mycpu();
+-  p = c->proc;
+-  popcli();
+-  return p;
++myproc(void)
++{
++  return xv6_rust_myproc(current_cpu_proc);
+ }
+
+ //PAGEBREAK: 32

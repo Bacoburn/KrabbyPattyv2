@@ -1,0 +1,36 @@
+--- a/syscall.c
++++ b/syscall.c
+@@ -27,24 +27,21 @@
+   return 0;
+ }
+
++static uchar
++read_user_byte(uint addr)
++{
++  return *(const uchar*)addr;
++}
++
++extern int xv6_rust_fetchstr(uint, uint, char**, uchar (*)(uint));
++
+ // Fetch the nul-terminated string at addr from the current process.
+ // Doesn't actually copy the string - just sets *pp to point at it.
+ // Returns length of string, not including nul.
+ int
+ fetchstr(uint addr, char **pp)
+ {
+-  char *s, *ep;
+-  struct proc *curproc = myproc();
+-
+-  if(addr >= curproc->sz)
+-    return -1;
+-  *pp = (char*)addr;
+-  ep = (char*)curproc->sz;
+-  for(s = *pp; s < ep; s++){
+-    if(*s == 0)
+-      return s - *pp;
+-  }
+-  return -1;
++  return xv6_rust_fetchstr(addr, myproc()->sz, pp, read_user_byte);
+ }
+
+ extern uint xv6_rust_argint(uint, int);

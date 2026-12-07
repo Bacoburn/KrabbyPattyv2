@@ -34,6 +34,9 @@ mod kernel_vm;
 #[cfg(xv6_rust_allocproc)]
 mod kernel_proc;
 
+#[cfg(xv6_rust_wakeup)]
+mod kernel_syscall;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

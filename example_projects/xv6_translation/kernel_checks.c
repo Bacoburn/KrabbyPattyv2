@@ -380,6 +380,46 @@ extern void xv6_rust_sys_sleep_test(void);
 extern void xv6_rust_sys_kill_test(void);
 #endif
 
+#ifdef XV6_RUST_WAKEUP
+extern void xv6_rust_wakeup_test(void);
+#endif
+
+#ifdef XV6_RUST_YIELD
+extern void xv6_rust_yield_test(void);
+#endif
+
+#ifdef XV6_RUST_MYPROC
+extern void xv6_rust_myproc_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_UPTIME
+extern void xv6_rust_sys_uptime_test(void);
+#endif
+
+#ifdef XV6_RUST_FETCHINT
+extern void xv6_rust_fetchint_test(void);
+#endif
+
+#ifdef XV6_RUST_ARGINT
+extern void xv6_rust_argint_test(void);
+#endif
+
+#ifdef XV6_RUST_ARGPTR
+extern void xv6_rust_argptr_test(void);
+#endif
+
+#ifdef XV6_RUST_FETCHSTR
+extern void xv6_rust_fetchstr_test(void);
+#endif
+
+#ifdef XV6_RUST_ARGSTR
+extern void xv6_rust_argstr_test(void);
+#endif
+
+#ifdef XV6_RUST_SYSCALL
+extern void xv6_rust_syscall_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -759,6 +799,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_SYS_KILL
   xv6_rust_sys_kill_test();
+#endif
+
+#ifdef XV6_RUST_WAKEUP
+  xv6_rust_wakeup_test();
+#endif
+
+#ifdef XV6_RUST_YIELD
+  xv6_rust_yield_test();
+#endif
+
+#ifdef XV6_RUST_MYPROC
+  xv6_rust_myproc_test();
+#endif
+
+#ifdef XV6_RUST_SYS_UPTIME
+  xv6_rust_sys_uptime_test();
+#endif
+
+#ifdef XV6_RUST_FETCHINT
+  xv6_rust_fetchint_test();
+#endif
+
+#ifdef XV6_RUST_ARGINT
+  xv6_rust_argint_test();
+#endif
+
+#ifdef XV6_RUST_ARGPTR
+  xv6_rust_argptr_test();
+#endif
+
+#ifdef XV6_RUST_FETCHSTR
+  xv6_rust_fetchstr_test();
+#endif
+
+#ifdef XV6_RUST_ARGSTR
+  xv6_rust_argstr_test();
+#endif
+
+#ifdef XV6_RUST_SYSCALL
+  xv6_rust_syscall_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

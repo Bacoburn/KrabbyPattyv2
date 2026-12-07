@@ -878,6 +878,67 @@ Fetch pid once. Return -1 for None without calling kill. For Some(pid),
 call kill once with that exact signed PID and return its result.
 Forward zero and negative values to C too. C validates the syscall
 argument and handles process state.""",
+    "wakeup": """Provide pub fn wakeup(
+    lock: impl FnOnce(), wake: impl FnOnce(), unlock: impl FnOnce(),
+).
+Call lock, then wake, then unlock, exactly once each. C locks the process
+table and the wake callback runs the existing wakeup1 on the original channel.""",
+    "yield": """Provide pub fn yield_cpu(
+    lock: impl FnOnce(), runnable: impl FnOnce(), schedule: impl FnOnce(),
+    unlock: impl FnOnce(),
+).
+Call lock, runnable, schedule, and unlock exactly once in that order.
+The schedule callback can switch away and return on a later scheduling turn.
+Keep the lock held until it returns. C changes the current process state.""",
+    "myproc": """Provide pub fn myproc<T>(
+    disable: impl FnOnce(), current: impl FnOnce() -> T,
+    restore: impl FnOnce(),
+) -> T.
+Disable interrupts, get the current process once, then restore the interrupt
+state. Return the opaque value from current unchanged after restore,
+including a value representing a null process. C implements the callbacks.""",
+    "sys_uptime": """Provide pub fn sys_uptime(
+    lock: impl FnOnce(), ticks: impl FnOnce() -> u32, unlock: impl FnOnce(),
+) -> i32.
+Call lock, read ticks once while locked, then call unlock. Return the
+captured ticks as i32 with their original 32 bits, even above i32::MAX.""",
+    "fetchint": """Provide pub fn fetchint(address: u32, limit: u32) -> bool.
+Accept only when all four bytes of the user integer fit below the exclusive
+limit. The last valid start is limit minus four when limit is at least four.
+Unaligned starts are allowed. A wrapping address cannot create extra room.
+C reads the integer and writes the output only when Rust accepts the range.""",
+    "argint": """Provide pub fn argint(esp: u32, argument: i32) -> u32.
+Compute the 32-bit address esp + 4 + 4 * argument, where the first four bytes
+are the saved return PC. Use wrapping unsigned arithmetic for each operation
+and preserve the bits of a signed index. C calls fetchint at that address.""",
+    "argptr": """Provide pub fn argptr(address: i32, length: i32, limit: u32) -> bool.
+Treat address as a u32 bit pattern. Reject a negative length, a start at or
+above the exclusive limit, and a range whose length exceeds limit minus its
+start. A zero length is valid only below the limit. A range may end exactly
+at the limit. Invalid ranges cannot become valid by wrapping. C obtains
+the argument and sets the output pointer only after a successful check.""",
+    "fetchstr": """Provide pub fn fetchstr(
+    start: u32, limit: u32, publish: impl FnOnce(), read: impl FnMut(u32) -> u8,
+) -> i32.
+If start >= limit, return -1 without calling either callback. Otherwise
+call publish once before any byte read. It sets the C output pointer even
+when the string will have no terminator. Read absolute byte addresses from
+start through at most limit - 1 in ascending order. Stop at the first zero
+byte and return the count of preceding bytes. If none is found, return -1.
+C supplies the validated process address-space size and reads the bytes.""",
+    "argstr": """Provide pub fn argstr(
+    address: impl FnOnce() -> Option<i32>, fetch: impl FnOnce(u32) -> i32,
+) -> i32.
+Call address once. On None return -1 without fetching. On Some, pass the
+32-bit bit pattern to fetch as u32 and return its result unchanged. C
+implements the argument read, output pointer, and fetchstr call.""",
+    "syscall": """Provide pub fn syscall(
+    number: i32, slots: usize, present: impl FnOnce(usize) -> bool,
+) -> Option<usize>.
+Return None for a number <= 0 or a number at or beyond slots, without
+calling present. Otherwise call present once with the exact index. Return
+that index only if present is true. C checks the existing dispatch table,
+invokes the selected syscall, and handles unknown calls and the trap frame.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -930,7 +991,9 @@ def prompt_context(step):
                 "walkpgdir", "mappages", "clearpteu", "uva2ka", "copyout", "loaduvm",
                 "allocuvm", "deallocuvm", "freevm", "copyuvm", "setupkvm", "growproc",
                 "allocproc", "fork", "wait", "wakeup1", "kill", "sched",
-                "scheduler", "sleep", "exit", "sys_sbrk", "sys_sleep", "sys_kill"):
+                "scheduler", "sleep", "exit", "sys_sbrk", "sys_sleep", "sys_kill",
+                "wakeup", "yield", "myproc", "sys_uptime", "fetchint", "argint",
+                "argptr", "fetchstr", "argstr", "syscall"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1045,6 +1108,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_vm.rs", rust_dir / "kernel_vm.rs")
         if "allocproc" in sources:
             shutil.copyfile(HERE / "kernel_proc.rs", rust_dir / "kernel_proc.rs")
+        if "wakeup" in sources:
+            shutil.copyfile(HERE / "kernel_syscall.rs", rust_dir / "kernel_syscall.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

@@ -255,6 +255,25 @@ kernel. `--jobs` controls local Make parallelism.
     arithmetic, including when the clock counter wraps.
 90. **sys_kill** validates the PID argument and forwards it unchanged
     to the kernel kill operation.
+91. **wakeup** holds the process-table lock while waking the channel.
+92. **yield** marks the current process runnable and schedules it before
+    releasing the process-table lock.
+93. **myproc** reads the current CPU's process with interrupts disabled
+    and restores the previous interrupt state before returning it.
+94. **sys_uptime** reads the tick count under its lock and returns the
+    original 32 bits as a signed syscall result.
+95. **fetchint** checks that all four bytes of a user integer fit in the
+    address space. C performs the read and stores the result.
+96. **argint** calculates the stack address of the requested argument,
+    skipping the saved return address.
+97. **argptr** validates the user pointer and requested length against
+    the process address space.
+98. **fetchstr** publishes the start of the string and reads until the
+    first NUL or the end of the process address space.
+99. **argstr** fetches the string only after successfully reading the
+    argument and forwards its address unchanged.
+100. **syscall** selects a populated dispatch slot for an in-range syscall
+     number. C invokes the handler and updates the trap frame.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -309,22 +328,22 @@ free-list and physical page boundary decisions, interrupt nesting, and
 spinlock and sleep-lock ownership, page indexes and permissions, and
 page boundary calculations, sparse page-table traversal, address-space
 copy and cleanup decisions, kernel mapping order, and process
-selection, wakeup, lock exchange, scheduler preconditions, and
-process syscall argument handling.
+selection, wakeup, lock exchange, scheduler preconditions, process syscall
+argument handling, and user-argument boundaries and dispatch slots.
 Compiler errors and QEMU failures go back to the model for repair.
 
-Each invocation translates the next pending step. To finish the current
-filesystem sequence or run checks without a model request, use:
+By default, each invocation translates the next pending step. To finish the
+current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through sys_kill
+./example_projects/translate-xv6.sh --through syscall
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through sys_kill --usertests` verifies and saves each pending
+Running `--through syscall --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

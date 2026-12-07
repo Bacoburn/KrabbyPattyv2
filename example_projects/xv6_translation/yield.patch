@@ -1,0 +1,26 @@
+--- a/proc.c
++++ b/proc.c
+@@ -470,14 +470,19 @@
+   mycpu()->intena = intena;
+ }
+
++static void
++proc_make_runnable(void)
++{
++  myproc()->state = RUNNABLE;
++}
++
++extern void xv6_rust_yield(struct spinlock*, void (*)(void), void (*)(void));
++
+ // Give up the CPU for one scheduling round.
+ void
+ yield(void)
+ {
+-  acquire(&ptable.lock);  //DOC: yieldlock
+-  myproc()->state = RUNNABLE;
+-  sched();
+-  release(&ptable.lock);
++  xv6_rust_yield(&ptable.lock, proc_make_runnable, sched);
+ }
+
+ // A fork child's very first scheduling by scheduler()

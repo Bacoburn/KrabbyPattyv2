@@ -1,0 +1,19 @@
+--- a/syscall.c
++++ b/syscall.c
+@@ -56,6 +56,8 @@
+   return fetchint(xv6_rust_argint(myproc()->tf->esp, n), ip);
+ }
+
++extern int xv6_rust_argptr(int, int, uint);
++
+ // Fetch the nth word-sized system call argument as a pointer
+ // to a block of memory of size bytes.  Check that the pointer
+ // lies within the process address space.
+@@ -68,6 +70,6 @@
+   if(argint(n, &i) < 0)
+     return -1;
+-  if(size < 0 || (uint)i >= curproc->sz || (uint)i+size > curproc->sz)
++  if(!xv6_rust_argptr(i, size, curproc->sz))
+     return -1;
+   *pp = (char*)i;
+   return 0;
