@@ -377,6 +377,8 @@ snapshot. C applies the decrement even when no reclamation took place.""",
     most_recent_first: impl Iterator<Item = (T, u32, u32)>,
     least_recent_first: impl Iterator<Item = (T, u32, bool)>,
 ) -> Option<(T, bool)>.
+T is an opaque buffer token. Return the selected token as provided by
+the iterator. The harness supports Clone + Eq on T for pointer identity.
 The C caller holds the buffer cache spin lock. First scan most_recent_first.
 Its tuple is (buffer_token, cached_dev, cached_blockno). Return the first
 exact device-and-block hit as Some((buffer_token, true)). Do not consume

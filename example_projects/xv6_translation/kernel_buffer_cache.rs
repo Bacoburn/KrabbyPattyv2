@@ -20,6 +20,8 @@ extern "C" {
     ) -> *mut c_void;
 }
 
+// These traits copy and compare the pointer. C owns the buffer reference count.
+#[derive(Clone, PartialEq, Eq)]
 struct Buffer(*mut c_void);
 
 // The caller keeps the C list locked for the lifetime of this traversal.
