@@ -1,0 +1,31 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -35,21 +35,19 @@
+   return 0;
+ }
+
++extern int xv6_rust_fdalloc(struct file *const*, uint);
++
+ // Allocate a file descriptor for the given file.
+ // Takes over file reference from caller on success.
+ static int
+ fdalloc(struct file *f)
+ {
+-  int fd;
+   struct proc *curproc = myproc();
+-
+-  for(fd = 0; fd < NOFILE; fd++){
+-    if(curproc->ofile[fd] == 0){
+-      curproc->ofile[fd] = f;
+-      return fd;
+-    }
+-  }
+-  return -1;
++  int fd = xv6_rust_fdalloc(curproc->ofile, NOFILE);
++
++  if (fd >= 0)
++    curproc->ofile[fd] = f;
++  return fd;
+ }
+
+ int

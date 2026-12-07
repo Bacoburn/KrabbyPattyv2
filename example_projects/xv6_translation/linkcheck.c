@@ -56,10 +56,15 @@ check_create_open(void)
       break;
     fds[count] = fd;
   }
-  require(count > 0 && count < NOFILE, "reach descriptor limit");
+  require(count > 1 && count < NOFILE, "reach descriptor limit");
+  require(dup(fds[0]) == -1, "reject duplication with a full descriptor table");
   require(open(created, O_CREATE | O_WRONLY) < 0, "descriptor limit after creating inode");
   for(i = 0; i < NFILE; i++)
     require(open(value, O_RDONLY) < 0, "keep descriptor limit during repeated failures");
+  fd = fds[count - 1];
+  require(close(fd) == 0 && dup(fd) == -1 && dup(-1) == -1 && dup(NOFILE) == -1,
+          "reject closed and out-of-range source descriptors");
+  require(dup(fds[0]) == fd, "reuse the freed descriptor after duplication failed");
   for(i = 0; i < count; i++)
     close(fds[i]);
 
@@ -191,6 +196,8 @@ check_file_io(void)
   printf(1, "XV6_BLOCK_MAP_OK\n");
 
   require(pipe(ends) == 0, "create pipe");
+  st.size = 123;
+  require(fstat(ends[0], &st) == -1 && st.size == 123, "reject pipe metadata without writing output");
   require(write(ends[0], "x", 1) < 0 && read(ends[1], buffer, 1) < 0,
           "reject invalid pipe access directions");
   require(write(ends[1], "xy", 2) == 2 && read(ends[0], buffer, 2) == 2

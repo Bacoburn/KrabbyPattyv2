@@ -538,6 +538,34 @@ FD_INODE (2), or Release for any other kind. All action variants belong
 to CloseAction. When the count reaches zero, C copies the file and
 marks its slot free while holding the lock. C releases the lock before
 closing any pipe or dropping any inode reference.""",
+    "filestat": """Provide pub fn filestat(kind: i32) -> bool.
+Return true exactly for FD_INODE (2). For all other values, including
+FD_NONE (0) and FD_PIPE (1), return false. C locks the inode, collects
+its metadata, unlocks it, and returns zero on true. On false, C returns
+-1 without accessing the inode or writing output metadata.""",
+    "fdalloc": """Provide pub fn fdalloc(
+    slots: usize, occupied: impl FnMut(usize) -> bool,
+) -> Option<usize>.
+Visit slot indices from zero upward in order. Return Some(index) at the
+first slot for which occupied(index) is false and stop visiting slots.
+Return None if all slots are occupied or slots is zero. C writes the
+file into the selected slot and takes over the caller's reference.""",
+    "argfd": """Provide pub fn argfd(
+    fd: i32, slots: usize, occupied: impl FnOnce(usize) -> bool,
+) -> Option<usize>.
+Return None without calling occupied if fd is negative or its index is
+at least slots. For an in-range descriptor call occupied exactly once
+with its index. Return Some(index) if the slot contains a file and None
+otherwise. C fetches the syscall argument, looks up the file, and writes
+the optional descriptor and file outputs only after a successful check.""",
+    "sys_dup": """Provide pub fn sys_dup(
+    allocate: impl FnOnce() -> i32, retain: impl FnOnce(),
+) -> i32.
+C has already validated the source descriptor. Call allocate exactly
+once. If it returns a negative number, return -1 without calling retain.
+Otherwise call retain exactly once after allocate, then return the
+descriptor returned by allocate, including descriptor zero. C assigns
+the file to the new slot and uses filedup to increment its reference.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -578,10 +606,11 @@ def c_function(path, function):
 
 
 def prompt_context(step):
-    sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open")
+    sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
+                     "fdalloc", "argfd", "sys_dup")
     if step in sysfile_steps:
         path = "sysfile.c"
-    elif step in ("fileread", "filewrite", "filealloc", "filedup", "fileclose"):
+    elif step in ("fileread", "filewrite", "filealloc", "filedup", "fileclose", "filestat"):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"

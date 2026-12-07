@@ -1,0 +1,17 @@
+--- a/file.c
++++ b/file.c
+@@ -101,11 +101,13 @@
+   }
+ }
+
++extern int xv6_rust_filestat(int);
++
+ // Get metadata about file f.
+ int
+ filestat(struct file *f, struct stat *st)
+ {
+-  if(f->type == FD_INODE){
++  if (xv6_rust_filestat(f->type)) {
+     ilock(f->ip);
+     stati(f->ip, st);
+     iunlock(f->ip);

@@ -14,6 +14,29 @@ mod generated_filedup;
 #[forbid(unsafe_code)]
 mod generated_fileclose;
 
+#[cfg(xv6_rust_filestat)]
+#[path = "filestat.rs"]
+#[forbid(unsafe_code)]
+mod generated_filestat;
+
+#[cfg(xv6_rust_fdalloc)]
+#[path = "fdalloc.rs"]
+#[forbid(unsafe_code)]
+mod generated_fdalloc;
+
+#[cfg(xv6_rust_argfd)]
+#[path = "argfd.rs"]
+#[forbid(unsafe_code)]
+mod generated_argfd;
+
+#[cfg(xv6_rust_sys_dup)]
+#[path = "sys_dup.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_dup;
+
+#[cfg(xv6_rust_fdalloc)]
+type FilePtr = *mut core::ffi::c_void;
+
 #[no_mangle]
 pub extern "C" fn xv6_rust_filealloc(slots: usize, ref_at: extern "C" fn(usize) -> i32) -> i32 {
     let slot = generated_filealloc::filealloc(slots, |index| {
@@ -56,6 +79,65 @@ pub unsafe extern "C" fn xv6_rust_fileclose(refs: *mut i32, kind: i32) -> i32 {
     };
     unsafe { *refs = remaining };
     action as i32
+}
+
+#[cfg(xv6_rust_filestat)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_filestat(kind: i32) -> i32 {
+    i32::from(generated_filestat::filestat(kind))
+}
+
+/// # Safety
+/// table points to the current process's live descriptor array of length len.
+/// No descriptor slot changes while Rust reads the array.
+#[cfg(xv6_rust_fdalloc)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_fdalloc(table: *const FilePtr, len: usize) -> i32 {
+    let table = unsafe { core::slice::from_raw_parts(table, len) };
+    let Some(index) = generated_fdalloc::fdalloc(table.len(), |index| !table[index].is_null())
+    else {
+        return -1;
+    };
+    require(
+        table.get(index).is_some_and(|file| file.is_null()),
+        c"fdalloc: returned slot must be free",
+    );
+    index as i32
+}
+
+/// # Safety
+/// table points to the current process's stable descriptor array of length len.
+#[cfg(xv6_rust_argfd)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_argfd(fd: i32, table: *const FilePtr, len: usize) -> FilePtr {
+    let table = unsafe { core::slice::from_raw_parts(table, len) };
+    let Some(index) = generated_argfd::argfd(fd, table.len(), |index| !table[index].is_null())
+    else {
+        return core::ptr::null_mut();
+    };
+    require(
+        index == fd as usize,
+        c"argfd: returned a different descriptor",
+    );
+    table[index]
+}
+
+/// # Safety
+/// C fetched a live file reference. The callbacks operate on that file,
+/// reserving a descriptor and then retaining its reference on success.
+#[cfg(xv6_rust_sys_dup)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_dup(
+    file: FilePtr,
+    allocate: unsafe extern "C" fn(FilePtr) -> i32,
+    retain: unsafe extern "C" fn(FilePtr) -> FilePtr,
+) -> i32 {
+    generated_sys_dup::sys_dup(
+        || unsafe { allocate(file) },
+        || {
+            unsafe { retain(file) };
+        },
+    )
 }
 
 #[no_mangle]
@@ -116,4 +198,100 @@ pub extern "C" fn xv6_rust_fileclose_test() {
             && fileclose(-1, 2).is_none(),
         c"fileclose check: clean up only on the last reference and select the right resource",
     );
+}
+
+#[cfg(xv6_rust_filestat)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_filestat_test() {
+    use generated_filestat::filestat;
+
+    require(
+        filestat(2) && !filestat(1) && !filestat(0) && !filestat(-1) && !filestat(3),
+        c"filestat check: only inode files support file metadata",
+    );
+}
+
+#[cfg(xv6_rust_fdalloc)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_fdalloc_test() {
+    use generated_fdalloc::fdalloc;
+
+    let mut next = 0;
+    let slot = fdalloc(4, |index| {
+        require(
+            index == next && index < 3,
+            c"fdalloc check: visit slots in order and stop at the first free descriptor",
+        );
+        next += 1;
+        index < 2
+    });
+    require(
+        slot == Some(2)
+            && next == 3
+            && fdalloc(3, |_| false) == Some(0)
+            && fdalloc(3, |_| true).is_none()
+            && fdalloc(0, |_| {
+                require(false, c"fdalloc check: empty table has no descriptors");
+                true
+            })
+            .is_none(),
+        c"fdalloc check: select the first free slot or report a full table",
+    );
+}
+
+#[cfg(xv6_rust_argfd)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_argfd_test() {
+    use generated_argfd::argfd;
+
+    for fd in [-1, 4, i32::MAX] {
+        let result = argfd(fd, 4, |_| {
+            require(
+                false,
+                c"argfd check: reject out-of-range descriptors before reading any slot",
+            );
+            false
+        });
+        require(
+            result.is_none(),
+            c"argfd check: return None for an invalid descriptor",
+        );
+    }
+    let mut checked = false;
+    let found = argfd(3, 4, |index| {
+        checked = index == 3;
+        true
+    });
+    require(
+        found == Some(3) && checked && argfd(0, 4, |_| false).is_none(),
+        c"argfd check: return only the requested descriptor when its slot is occupied",
+    );
+}
+
+#[cfg(xv6_rust_sys_dup)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_dup_test() {
+    use core::cell::Cell;
+    use generated_sys_dup::sys_dup;
+
+    for descriptor in [0, 3, -1] {
+        let calls = Cell::new(0);
+        let result = sys_dup(
+            || {
+                calls.set(1);
+                descriptor
+            },
+            || {
+                require(
+                    calls.get() == 1 && descriptor >= 0,
+                    c"sys_dup check: retain only after successfully allocating a descriptor",
+                );
+                calls.set(2);
+            },
+        );
+        require(
+            result == descriptor && calls.get() == if descriptor < 0 { 1 } else { 2 },
+            c"sys_dup check: return the allocated descriptor and retain exactly once on success",
+        );
+    }
 }

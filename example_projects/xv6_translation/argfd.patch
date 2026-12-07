@@ -1,0 +1,21 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -15,6 +15,8 @@
+ #include "sleeplock.h"
+ #include "file.h"
+ #include "fcntl.h"
++
++extern struct file *xv6_rust_argfd(int, struct file *const*, uint);
+
+ // Fetch the nth word-sized system call argument as a file descriptor
+ // and return both the descriptor and the corresponding struct file.
+@@ -28,7 +28,8 @@
+
+   if(argint(n, &fd) < 0)
+     return -1;
+-  if(fd < 0 || fd >= NOFILE || (f=myproc()->ofile[fd]) == 0)
++  f = xv6_rust_argfd(fd, myproc()->ofile, NOFILE);
++  if (f == 0)
+     return -1;
+   if(pfd)
+     *pfd = fd;

@@ -1,0 +1,28 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -53,18 +53,17 @@
+   return fd;
+ }
+
++extern int xv6_rust_sys_dup(struct file*, int (*)(struct file*),
++                            struct file *(*)(struct file*));
++
+ int
+ sys_dup(void)
+ {
+   struct file *f;
+-  int fd;
+-
+-  if(argfd(0, 0, &f) < 0)
+-    return -1;
+-  if((fd=fdalloc(f)) < 0)
+-    return -1;
+-  filedup(f);
+-  return fd;
++
++  if (argfd(0, 0, &f) < 0)
++    return -1;
++  return xv6_rust_sys_dup(f, fdalloc, filedup);
+ }
+
+ int

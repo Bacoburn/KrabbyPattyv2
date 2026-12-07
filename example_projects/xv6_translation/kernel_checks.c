@@ -184,6 +184,22 @@ extern void xv6_rust_filedup_test(void);
 extern void xv6_rust_fileclose_test(void);
 #endif
 
+#ifdef XV6_RUST_FILESTAT
+extern void xv6_rust_filestat_test(void);
+#endif
+
+#ifdef XV6_RUST_FDALLOC
+extern void xv6_rust_fdalloc_test(void);
+#endif
+
+#ifdef XV6_RUST_ARGFD
+extern void xv6_rust_argfd_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_DUP
+extern void xv6_rust_sys_dup_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -367,6 +383,22 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_FILECLOSE
   xv6_rust_fileclose_test();
+#endif
+
+#ifdef XV6_RUST_FILESTAT
+  xv6_rust_filestat_test();
+#endif
+
+#ifdef XV6_RUST_FDALLOC
+  xv6_rust_fdalloc_test();
+#endif
+
+#ifdef XV6_RUST_ARGFD
+  xv6_rust_argfd_test();
+#endif
+
+#ifdef XV6_RUST_SYS_DUP
+  xv6_rust_sys_dup_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");
