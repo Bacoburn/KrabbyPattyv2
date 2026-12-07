@@ -939,6 +939,96 @@ Return None for a number <= 0 or a number at or beyond slots, without
 calling present. Otherwise call present once with the exact index. Return
 that index only if present is true. C checks the existing dispatch table,
 invokes the selected syscall, and handles unknown calls and the trap frame.""",
+    "uartgetc": """Provide pub fn uartgetc(
+    present: bool, status: impl FnOnce() -> u8, read: impl FnOnce() -> u8,
+) -> i32.
+Return -1 without reading ports if the UART is absent. If present, read the
+line status once and return -1 without reading data unless bit 0 is set.
+When data is ready, read one byte and return it as a nonnegative i32.""",
+    "uartputc": """Provide pub fn uartputc(
+    present: bool, byte: i32, status: impl FnMut() -> u8,
+    delay: impl FnMut(), write: impl FnOnce(i32),
+).
+Return immediately if the UART is absent. Otherwise poll status bit 5 at most
+128 times. After each failed poll call delay once, even on the last failed
+poll. Stop polling immediately when bit 5 is set. Write byte once after
+polling, even if the UART was never ready. C supplies the I/O and delay.""",
+    "uartinit": """Provide pub fn uartinit(
+    write: impl FnMut(u16, u8), status: impl FnOnce() -> u8,
+) -> bool.
+Program the UART registers by passing these (offset from COM1, byte) pairs
+to write in order: (2, 0), (3, 0x80), (0, 12), (1, 0), (3, 0x03),
+(4, 0), (1, 0x01). Then read status once. Return false only for 0xff.
+C marks the UART present, acknowledges pending interrupts, enables its IRQ,
+and announces startup on success.""",
+    "kbdgetc": """Provide pub fn kbdgetc(
+    data: u8, shift: u32, shiftcode: &[u8; 256], togglecode: &[u8; 256],
+    lookup: impl FnOnce(u8, u8) -> u8,
+) -> (u32, u8).
+Return the updated shift state and the character. SHIFT=1, CTL=2,
+CAPSLOCK=8, and E0ESC=64. A data byte of 0xe0 sets E0ESC and returns zero
+without lookup. A release (high bit set) uses the original byte as the
+table index with E0ESC, or clears the high bit without E0ESC. Clear that
+shiftcode and E0ESC, return zero, and do not look up a character. On a press,
+set the high bit of the index and clear E0ESC if it was set. OR the indexed
+shiftcode into shift, then XOR the indexed togglecode. Look up the character
+with (shift & 3, index). If CAPSLOCK is set, swap ASCII letter case only.
+C retains the controller port reads and returns -1 when no data is ready.""",
+    "cgaputc": """Provide pub fn cgaputc(position: i32, character: i32) -> (i32, Option<u16>).
+A newline (10) advances to the next 80-column row even when already at its
+start, with no glyph. Backspace (0x100) moves back one cell if position is
+positive, with no glyph. Any other character advances one cell and returns
+its low byte OR 0x0700 as the glyph for the old cell. The starting position
+comes from an unsigned 16-bit cursor. C bounds-checks the resulting position,
+scrolls the display if needed, and updates cursor and video memory.""",
+    "consputc": """Provide pub fn consputc(
+    character: i32, serial: impl FnMut(i32), display: impl FnOnce(i32),
+).
+For backspace (0x100), send 8, 32, 8 to serial in that order. For all other
+characters send the original i32 once. Then send the original character
+once to display. C handles the panicked state before calling Rust.""",
+    "printint": """Provide pub fn printint(
+    value: i32, base: u32, signed: bool, emit: impl FnMut(i32),
+).
+The caller uses base 10 or 16. Use lowercase ASCII digits, print zero as
+one digit, and emit the optional minus before the digits. Print the
+magnitude for a negative signed value, including i32::MIN. For unsigned
+output interpret the original bits as u32. Emit each byte as i32 in
+display order. Use a fixed temporary array and no allocation.""",
+    "consolewrite": """Provide pub fn consolewrite(
+    count: i32, read: impl FnMut(usize) -> u8, emit: impl FnMut(i32),
+) -> i32.
+For a positive count, read indexes from zero through count - 1 in ascending
+order, emitting each unsigned byte as i32 before the next read. Return the
+original count. Call neither callback for a nonpositive count. C handles
+the inode and console locks.""",
+    "consoleread": """Provide pub fn consoleread(
+    count: i32, pop: impl FnMut() -> Option<u8>, undo_eof: impl FnOnce(),
+    store: impl FnMut(usize, u8),
+) -> i32.
+For a nonpositive count return zero without callbacks. Otherwise fetch up
+to count bytes in order. None means the reader was killed and returns -1
+even after some bytes were copied. For control-D (4), do not store the byte.
+If any bytes were already stored, call undo_eof once so the next read sees
+it. Then return the number stored. Copy each other byte to the next
+zero-based index, including a newline (10), and stop after that newline or
+when count is reached. C owns locking, blocking, and the keyboard buffer.""",
+    "consoleintr": """Provide pub fn consoleintr(
+    character: i32, read: u32, committed: u32, edit: u32,
+    peek: impl FnMut(u32) -> u8,
+) -> InputAction.
+InputAction is in scope with variants Ignore, Dump, Erase(u32), and
+Append(u8, bool). Indexes are absolute u32 counters with wrapping
+arithmetic. Control-P (16) always yields Dump. Control-U (21) erases the
+uncommitted suffix, checking backwards from edit - 1, stopping before
+a newline or when edit reaches committed. Return Erase(new_edit) when
+anything changes, otherwise Ignore. For backspace (8) or delete (127),
+return Erase(edit - 1) only when edit differs from committed, without
+calling peek. Ignore zero and other input when edit - read is at least
+128. Otherwise map carriage return (13) to newline (10) and append the
+byte. Set the append flag for newline, control-D (4), or when edit + 1
+equals read + 128, using wrapping arithmetic. C performs edits, echoing,
+waking readers, and deferring the process dump until after unlocking.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -993,7 +1083,9 @@ def prompt_context(step):
                 "allocproc", "fork", "wait", "wakeup1", "kill", "sched",
                 "scheduler", "sleep", "exit", "sys_sbrk", "sys_sleep", "sys_kill",
                 "wakeup", "yield", "myproc", "sys_uptime", "fetchint", "argint",
-                "argptr", "fetchstr", "argstr", "syscall"):
+                "argptr", "fetchstr", "argstr", "syscall", "uartgetc", "uartputc",
+                "uartinit", "kbdgetc", "cgaputc", "consputc", "printint", "consolewrite",
+                "consoleread", "consoleintr"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1110,6 +1202,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_proc.rs", rust_dir / "kernel_proc.rs")
         if "wakeup" in sources:
             shutil.copyfile(HERE / "kernel_syscall.rs", rust_dir / "kernel_syscall.rs")
+        if "uartgetc" in sources:
+            shutil.copyfile(HERE / "kernel_console.rs", rust_dir / "kernel_console.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

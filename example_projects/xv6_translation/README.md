@@ -274,6 +274,25 @@ kernel. `--jobs` controls local Make parallelism.
     argument and forwards its address unchanged.
 100. **syscall** selects a populated dispatch slot for an in-range syscall
      number. C invokes the handler and updates the trap frame.
+101. **uartgetc** reads a serial byte only if the UART reports data ready.
+102. **uartputc** polls for transmit readiness with the original retry limit
+     and writes the byte even if the limit is reached.
+103. **uartinit** programs the serial registers and detects an absent UART.
+     C acknowledges pending interrupts and enables the IRQ.
+104. **kbdgetc** decodes key presses and releases, extended keys, and
+     modifier state using the original keyboard tables.
+105. **cgaputc** calculates the new cursor position and optional glyph.
+     C writes video memory, scrolls, and sets the hardware cursor.
+106. **consputc** routes characters to serial and display, including the
+     serial erase sequence for backspace.
+107. **printint** formats signed and unsigned decimal and hexadecimal
+     values with lowercase digits and no allocation.
+108. **consolewrite** emits each byte as unsigned while C holds the
+     console lock and manages the inode lock.
+109. **consoleread** copies bytes through newline, preserves EOF after a
+     partial read, and propagates killed reads.
+110. **consoleintr** decides when to edit or commit input, wake a reader,
+     and request a process listing. C updates the buffer under its lock.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -329,21 +348,23 @@ spinlock and sleep-lock ownership, page indexes and permissions, and
 page boundary calculations, sparse page-table traversal, address-space
 copy and cleanup decisions, kernel mapping order, and process
 selection, wakeup, lock exchange, scheduler preconditions, process syscall
-argument handling, and user-argument boundaries and dispatch slots.
+argument handling, user-argument boundaries and dispatch slots, UART
+register order and polling limits, keyboard modifiers, display positioning,
+integer formatting, and console editing and EOF behavior.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through syscall
+./example_projects/translate-xv6.sh --through consoleintr
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through syscall --usertests` verifies and saves each pending
+Running `--through consoleintr --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

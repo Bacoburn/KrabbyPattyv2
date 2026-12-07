@@ -1,0 +1,32 @@
+--- a/uart.c
++++ b/uart.c
+@@ -60,14 +60,24 @@
+   outb(COM1+0, c);
+ }
+
++static uchar
++uartstatus(void)
++{
++  return inb(COM1+5);
++}
++
++static uchar
++uartreadbyte(void)
++{
++  return inb(COM1+0);
++}
++
++extern int xv6_rust_uartgetc(int, uchar (*)(void), uchar (*)(void));
++
+ static int
+ uartgetc(void)
+ {
+-  if(!uart)
+-    return -1;
+-  if(!(inb(COM1+5) & 0x01))
+-    return -1;
+-  return inb(COM1+0);
++  return xv6_rust_uartgetc(uart, uartstatus, uartreadbyte);
+ }
+
+ void

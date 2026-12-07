@@ -1,0 +1,33 @@
+--- a/console.c
++++ b/console.c
+@@ -25,27 +25,10 @@
+ } cons;
+
++extern void xv6_rust_printint(int, uint, int, void (*)(int));
++
+ static void
+ printint(int xx, int base, int sign)
+ {
+-  static char digits[] = "0123456789abcdef";
+-  char buf[16];
+-  int i;
+-  uint x;
+-
+-  if(sign && (sign = xx < 0))
+-    x = -xx;
+-  else
+-    x = xx;
+-
+-  i = 0;
+-  do{
+-    buf[i++] = digits[x % base];
+-  }while((x /= base) != 0);
+-
+-  if(sign)
+-    buf[i++] = '-';
+-
+-  while(--i >= 0)
+-    consputc(buf[i]);
++  xv6_rust_printint(xx, base, sign, consputc);
+ }
+ //PAGEBREAK: 50

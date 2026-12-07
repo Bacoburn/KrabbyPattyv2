@@ -1,0 +1,75 @@
+--- a/console.c
++++ b/console.c
+@@ -215,42 +215,45 @@
+   }
+ }
+
++static int
++console_input_pop(void)
++{
++  while(input.r == input.w){
++    if(myproc()->killed)
++      return -1;
++    sleep(&input.r, &cons.lock);
++  }
++  return (uchar)input.buf[input.r++ % INPUT_BUF];
++}
++
++static void
++console_input_undo(void)
++{
++  input.r--;
++}
++
++static void
++console_store_byte(char *dst, uint index, uchar byte)
++{
++  dst[index] = byte;
++}
++
++extern int xv6_rust_consoleread(char*, int, int (*)(void), void (*)(void),
++                                void (*)(char*, uint, uchar));
++
+ int
+ consoleread(struct inode *ip, char *dst, int n)
+ {
+-  uint target;
+-  int c;
++  int count;
+
+   iunlock(ip);
+-  target = n;
+   acquire(&cons.lock);
+-  while(n > 0){
+-    while(input.r == input.w){
+-      if(myproc()->killed){
+-        release(&cons.lock);
+-        ilock(ip);
+-        return -1;
+-      }
+-      sleep(&input.r, &cons.lock);
+-    }
+-    c = input.buf[input.r++ % INPUT_BUF];
+-    if(c == C('D')){  // EOF
+-      if(n < target){
+-        // Save ^D for next time, to make sure
+-        // caller gets a 0-byte result.
+-        input.r--;
+-      }
+-      break;
+-    }
+-    *dst++ = c;
+-    --n;
+-    if(c == '\n')
+-      break;
+-  }
++  count = xv6_rust_consoleread(dst, n, console_input_pop, console_input_undo,
++                              console_store_byte);
+   release(&cons.lock);
+   ilock(ip);
+
+-  return target - n;
++  return count;
+ }
+
+ static uchar

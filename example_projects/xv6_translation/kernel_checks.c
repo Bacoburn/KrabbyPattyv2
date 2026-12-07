@@ -420,6 +420,46 @@ extern void xv6_rust_argstr_test(void);
 extern void xv6_rust_syscall_test(void);
 #endif
 
+#ifdef XV6_RUST_UARTGETC
+extern void xv6_rust_uartgetc_test(void);
+#endif
+
+#ifdef XV6_RUST_UARTPUTC
+extern void xv6_rust_uartputc_test(void);
+#endif
+
+#ifdef XV6_RUST_UARTINIT
+extern void xv6_rust_uartinit_test(void);
+#endif
+
+#ifdef XV6_RUST_KBDGETC
+extern void xv6_rust_kbdgetc_test(void);
+#endif
+
+#ifdef XV6_RUST_CGAPUTC
+extern void xv6_rust_cgaputc_test(void);
+#endif
+
+#ifdef XV6_RUST_CONSPUTC
+extern void xv6_rust_consputc_test(void);
+#endif
+
+#ifdef XV6_RUST_PRINTINT
+extern void xv6_rust_printint_test(void);
+#endif
+
+#ifdef XV6_RUST_CONSOLEWRITE
+extern void xv6_rust_consolewrite_test(void);
+#endif
+
+#ifdef XV6_RUST_CONSOLEREAD
+extern void xv6_rust_consoleread_test(void);
+#endif
+
+#ifdef XV6_RUST_CONSOLEINTR
+extern void xv6_rust_consoleintr_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -839,6 +879,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_SYSCALL
   xv6_rust_syscall_test();
+#endif
+
+#ifdef XV6_RUST_UARTGETC
+  xv6_rust_uartgetc_test();
+#endif
+
+#ifdef XV6_RUST_UARTPUTC
+  xv6_rust_uartputc_test();
+#endif
+
+#ifdef XV6_RUST_UARTINIT
+  xv6_rust_uartinit_test();
+#endif
+
+#ifdef XV6_RUST_KBDGETC
+  xv6_rust_kbdgetc_test();
+#endif
+
+#ifdef XV6_RUST_CGAPUTC
+  xv6_rust_cgaputc_test();
+#endif
+
+#ifdef XV6_RUST_CONSPUTC
+  xv6_rust_consputc_test();
+#endif
+
+#ifdef XV6_RUST_PRINTINT
+  xv6_rust_printint_test();
+#endif
+
+#ifdef XV6_RUST_CONSOLEWRITE
+  xv6_rust_consolewrite_test();
+#endif
+
+#ifdef XV6_RUST_CONSOLEREAD
+  xv6_rust_consoleread_test();
+#endif
+
+#ifdef XV6_RUST_CONSOLEINTR
+  xv6_rust_consoleintr_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

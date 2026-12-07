@@ -1,0 +1,37 @@
+--- a/uart.c
++++ b/uart.c
+@@ -48,16 +48,27 @@
+     uartputc(*p);
+ }
+
++static uchar uartstatus(void);
++
++static void
++uartwait(void)
++{
++  microdelay(10);
++}
++
++static void
++uartwritebyte(int c)
++{
++  outb(COM1+0, c);
++}
++
++extern void xv6_rust_uartputc(int, int, uchar (*)(void), void (*)(void),
++                             void (*)(int));
++
+ void
+ uartputc(int c)
+ {
+-  int i;
+-
+-  if(!uart)
+-    return;
+-  for(i = 0; i < 128 && !(inb(COM1+5) & 0x20); i++)
+-    microdelay(10);
+-  outb(COM1+0, c);
++  xv6_rust_uartputc(uart, c, uartstatus, uartwait, uartwritebyte);
+ }
+
+ static uchar

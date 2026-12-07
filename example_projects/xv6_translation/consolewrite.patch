@@ -1,0 +1,34 @@
+--- a/console.c
++++ b/console.c
+@@ -253,19 +253,27 @@
+   return target - n;
+ }
+
++static uchar
++console_read_byte(const char *buf, uint index)
++{
++  return buf[index];
++}
++
++extern int xv6_rust_consolewrite(const char*, int, uchar (*)(const char*, uint),
++                                 void (*)(int));
++
+ int
+ consolewrite(struct inode *ip, char *buf, int n)
+ {
+-  int i;
++  int written;
+
+   iunlock(ip);
+   acquire(&cons.lock);
+-  for(i = 0; i < n; i++)
+-    consputc(buf[i] & 0xff);
++  written = xv6_rust_consolewrite(buf, n, console_read_byte, consputc);
+   release(&cons.lock);
+   ilock(ip);
+
+-  return n;
++  return written;
+ }
+
+ void
