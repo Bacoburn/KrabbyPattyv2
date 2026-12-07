@@ -16,6 +16,9 @@ mod kernel_inode_metadata;
 #[cfg(xv6_rust_bget)]
 mod kernel_buffer_cache;
 
+#[cfg(xv6_rust_read_head)]
+mod kernel_log;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

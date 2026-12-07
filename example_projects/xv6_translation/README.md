@@ -92,6 +92,10 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 27. **bread** submits an IDE transfer when the locked buffer is invalid.
 28. **bwrite** checks that the buffer is locked and sets the dirty flag before
     C submits the synchronous IDE write.
+29. **read_head** decodes the transaction count and active block numbers
+    from the on-disk log header. C also checks the filesystem's log capacity.
+30. **write_head** encodes the count and active block numbers while preserving
+    inactive bytes. C synchronously writes the header at the commit point.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -128,20 +132,22 @@ after unlink and that the inode becomes reusable after the child exits.
 The buffer cache check validates a reader's data while another process
 writes a file larger than the cache. It then reloads the committed bytes
 after reading a different file that spans more blocks than the cache holds.
+The kernel checks exercise the exact journal header bytes, empty headers,
+and count validation.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through bwrite
+./example_projects/translate-xv6.sh --through write_head
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through bwrite --usertests` verifies and saves each pending
+Running `--through write_head --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

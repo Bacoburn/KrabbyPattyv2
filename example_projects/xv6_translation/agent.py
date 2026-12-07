@@ -412,6 +412,27 @@ call submit(flags | 0x4) exactly once to set B_DIRTY, preserving every
 other bit. Do this even if B_DIRTY was already set, then return Ok(()).
 For example, a valid buffer with flags 0x2 passes 0x6 to submit. C stores
 the resulting flags and invokes IDE synchronously while holding the lock.""",
+    "read_head": """Provide pub fn read_head(
+    header: &[u8; 124], blocks: &mut [i32; 30],
+) -> Option<usize>.
+Read the signed little-endian i32 count from bytes 0..4. Return None
+without changing blocks if that count is negative or larger than 30.
+For each index from 0 up to but excluding count, decode the signed
+little-endian i32 at bytes (4 + 4*index)..(8 + 4*index) and store it in
+blocks[index]. Return Some(count as usize). Leave unused output slots
+unchanged, including all slots for an empty header. C validates the
+count against the actual log capacity, owns the locked disk buffer, and
+does the reads and releases. The generated function only decodes bytes.""",
+    "write_head": """Provide pub fn write_head(
+    header: &mut [u8; 124], blocks: &[i32; 30], count: usize,
+) -> bool.
+Return false without modifying header if count is larger than 30. For
+a valid count, write count as a little-endian i32 in bytes 0..4. Encode
+each of the first count signed i32 block numbers in order, using
+little-endian bytes beginning at offset 4 + 4*index. Return true. Leave
+all remaining bytes exactly as they were. A count of zero clears just
+the count word. C holds the log buffer, validates the physical log
+capacity, and synchronously writes the header to disk before releasing it.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -459,6 +480,8 @@ def prompt_context(step):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
+    elif step in ("read_head", "write_head"):
+        path = "log.c"
     else:
         path = "fs.c"
     source = c_function(path, step)
@@ -545,6 +568,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_inode_metadata.rs", rust_dir / "kernel_inode_metadata.rs")
         if "bget" in sources:
             shutil.copyfile(HERE / "kernel_buffer_cache.rs", rust_dir / "kernel_buffer_cache.rs")
+        if "read_head" in sources:
+            shutil.copyfile(HERE / "kernel_log.rs", rust_dir / "kernel_log.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

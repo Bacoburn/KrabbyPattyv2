@@ -1,0 +1,24 @@
+--- a/log.c
++++ b/log.c
+@@ -101,5 +101,6 @@
+
++extern int xv6_rust_write_head(uchar*, const int*, int);
++
+ // Write in-memory log header to disk.
+-// This is the true point at which the
+-// current transaction commits.
++// This is the true point at which the current transaction commits.
+ static void
+@@ -108,8 +109,6 @@
+   struct buf *buf = bread(log.dev, log.start);
+-  struct logheader *hb = (struct logheader *) (buf->data);
+-  int i;
+-  hb->n = log.lh.n;
+-  for (i = 0; i < log.lh.n; i++) {
+-    hb->block[i] = log.lh.block[i];
+-  }
++
++  if(log.lh.n < 0 || log.lh.n >= log.size ||
++     !xv6_rust_write_head(buf->data, log.lh.block, log.lh.n))
++    panic("write_head: invalid log count");
+   bwrite(buf);

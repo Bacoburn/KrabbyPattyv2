@@ -1,0 +1,26 @@
+--- a/log.c
++++ b/log.c
+@@ -83,3 +83,9 @@
+
+-// Read the log header from disk into the in-memory log header
++_Static_assert(sizeof(struct logheader) == 124 &&
++               __builtin_offsetof(struct logheader, block) == 4,
++               "Rust xv6 log header layout");
++
++extern int xv6_rust_read_head(const uchar*, int*);
++
++// Read the log header from disk into the in-memory log header.
+ static void
+@@ -88,8 +94,6 @@
+   struct buf *buf = bread(log.dev, log.start);
+-  struct logheader *lh = (struct logheader *) (buf->data);
+-  int i;
+-  log.lh.n = lh->n;
+-  for (i = 0; i < log.lh.n; i++) {
+-    log.lh.block[i] = lh->block[i];
+-  }
++
++  log.lh.n = xv6_rust_read_head(buf->data, log.lh.block);
++  if(log.lh.n < 0 || log.lh.n >= log.size)
++    panic("read_head: invalid log count");
+   brelse(buf);
