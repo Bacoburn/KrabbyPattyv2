@@ -100,6 +100,14 @@ ten Rust attempts per step with a 20-minute timeout per model request.
     slot in header order. C locks, copies, and writes the buffers.
 32. **install_trans** schedules those journal blocks back to their home
     addresses in order. C applies each copy and clears the header separately.
+33. **log_write** reuses a matching journal entry or appends a new block
+    number and sets the buffer's dirty flag. C holds the journal lock and
+    applies the update to the header and buffer.
+34. **begin_op** admits an operation if no commit is in progress and the
+    journal can reserve space for all outstanding operations. C owns the
+    lock and retries admission after waking.
+35. **end_op** decrements the outstanding count and selects when the last
+    operation must commit. C manages the commit flag, lock, and wakeups.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -137,22 +145,23 @@ The buffer cache check validates a reader's data while another process
 writes a file larger than the cache. It then reloads the committed bytes
 after reading a different file that spans more blocks than the cache holds.
 The kernel checks exercise the exact journal header bytes, empty headers,
-count validation, and source and destination order for journal writes and
-replay.
+count validation, source and destination order for journal writes and
+replay, duplicate entries and dirty flags, reservation capacity, and the
+last operation's commit decision.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through install_trans
+./example_projects/translate-xv6.sh --through end_op
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through install_trans --usertests` verifies and saves each pending
+Running `--through end_op --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

@@ -458,6 +458,38 @@ For start 10 and home blocks [40, 7, 33], the exact calls are (11, 40),
 Valid caller addresses fit i32. C reads both buffers, writes the home
 block, and releases the buffers. It clears the commit marker separately
 after all copies finish. Implement only the ordered replay loop.""",
+    "log_write": """Provide pub fn log_write(
+    blocks: &[i32], block: i32, flags: i32,
+) -> (usize, i32).
+The slice contains the active journal entries in order. Return the first
+index whose value equals block, or blocks.len() to append if absent. The
+second result is flags | 0x4 (B_DIRTY), preserving all other bits even
+if the block is already logged. A block number is compared by its exact
+32-bit representation. For [40, 7, 40] and block 40, choose slot 0.
+For an empty slice, choose slot 0. C holds the journal lock, checks the
+transaction and capacity, then stores the block number, updates the
+count when appending, and stores the resulting buffer flags.""",
+    "begin_op": """Provide pub fn begin_op(
+    committing: bool, logged: i32, outstanding: i32,
+    max_op_blocks: i32, log_capacity: i32,
+) -> Option<i32>.
+Return None if a commit is in progress or admitting another operation
+would make logged + (outstanding + 1) * max_op_blocks exceed
+log_capacity. Exact capacity is allowed. Otherwise return
+Some(outstanding + 1). Inputs come from the locked journal and all
+calculations fit i32. C puts the caller to sleep on None and reevaluates
+with fresh state after waking. Do not perform sleeping or locking in Rust.""",
+    "end_op": """Provide pub fn end_op(
+    outstanding: i32, committing: bool,
+) -> Option<(i32, bool)>.
+Return None if committing is true. C raises the original panic in that
+case. Otherwise decrement outstanding by one, and return the new count
+and a boolean that is true exactly when the new count is zero. A paired
+caller supplies a positive outstanding count. C holds the journal lock
+while applying the result and wakes waiters if other operations remain.
+If this is the last operation, C sets the committing flag before
+releasing the lock, commits without the lock, then clears the flag and
+wakes waiters under the lock.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -505,7 +537,8 @@ def prompt_context(step):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
-    elif step in ("read_head", "write_head", "write_log", "install_trans"):
+    elif step in ("read_head", "write_head", "write_log", "install_trans",
+                  "log_write", "begin_op", "end_op"):
         path = "log.c"
     else:
         path = "fs.c"

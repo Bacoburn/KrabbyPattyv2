@@ -1,0 +1,34 @@
+--- a/log.c
++++ b/log.c
+@@ -122,20 +122,22 @@
+ }
+
++extern int xv6_rust_begin_op(int, int, int, int, int);
++
+ // called at the start of each FS system call.
+ void
+ begin_op(void)
+ {
++  int outstanding;
++
+   acquire(&log.lock);
+-  while(1){
+-    if(log.committing){
+-      sleep(&log, &log.lock);
+-    } else if(log.lh.n + (log.outstanding+1)*MAXOPBLOCKS > LOGSIZE){
+-      // this op might exhaust log space; wait for commit.
+-      sleep(&log, &log.lock);
+-    } else {
+-      log.outstanding += 1;
++  for (;;) {
++    outstanding = xv6_rust_begin_op(log.committing, log.lh.n, log.outstanding,
++                                       MAXOPBLOCKS, LOGSIZE);
++    if (outstanding >= 0) {
++      log.outstanding = outstanding;
+       release(&log.lock);
+-      break;
++      return;
+     }
++    sleep(&log, &log.lock);
+   }
+ }

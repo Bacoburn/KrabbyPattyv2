@@ -1,0 +1,26 @@
+--- a/log.c
++++ b/log.c
+@@ -141,4 +141,6 @@
+ }
+
++extern int xv6_rust_end_op(int*, int);
++
+ // called at the end of each FS system call.
+ // commits if this was the last outstanding operation.
+@@ -146,12 +148,11 @@
+ end_op(void)
+ {
+-  int do_commit = 0;
++  int do_commit;
+
+   acquire(&log.lock);
+-  log.outstanding -= 1;
+-  if(log.committing)
++  do_commit = xv6_rust_end_op(&log.outstanding, log.committing);
++  if (do_commit < 0)
+     panic("log.committing");
+-  if(log.outstanding == 0){
+-    do_commit = 1;
++  if (do_commit) {
+     log.committing = 1;
+   } else {

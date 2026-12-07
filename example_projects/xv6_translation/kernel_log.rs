@@ -22,6 +22,21 @@ mod generated_write_log;
 #[forbid(unsafe_code)]
 mod generated_install_trans;
 
+#[cfg(xv6_rust_log_write)]
+#[path = "log_write.rs"]
+#[forbid(unsafe_code)]
+mod generated_log_write;
+
+#[cfg(xv6_rust_begin_op)]
+#[path = "begin_op.rs"]
+#[forbid(unsafe_code)]
+mod generated_begin_op;
+
+#[cfg(xv6_rust_end_op)]
+#[path = "end_op.rs"]
+#[forbid(unsafe_code)]
+mod generated_end_op;
+
 /// # Safety
 /// The caller holds the disk buffer and has exclusive access to the
 /// in-memory log header. The two arrays are live and disjoint.
@@ -127,9 +142,64 @@ pub unsafe extern "C" fn xv6_rust_install_trans(
 fn active_blocks(blocks: &[i32; LOG_CAPACITY], count: i32) -> &[i32] {
     require(
         count >= 0 && count as usize <= LOG_CAPACITY,
-        c"log copy: invalid active block count",
+        c"log: invalid active block count",
     );
     &blocks[..count as usize]
+}
+
+/// # Safety
+/// C holds the log lock, blocks points to the live journal array, and
+/// updated_flags points to an exclusive output separate from that array.
+#[cfg(xv6_rust_log_write)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_log_write(
+    blocks: *const [i32; LOG_CAPACITY],
+    count: i32,
+    block: u32,
+    flags: i32,
+    updated_flags: *mut i32,
+) -> i32 {
+    let blocks = active_blocks(unsafe { &*blocks }, count);
+    let (slot, flags) = generated_log_write::log_write(blocks, block as i32, flags);
+    require(
+        slot <= blocks.len() && slot < LOG_CAPACITY,
+        c"log_write: invalid block slot",
+    );
+    unsafe { *updated_flags = flags };
+    slot as i32
+}
+
+#[cfg(xv6_rust_begin_op)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_begin_op(
+    committing: i32,
+    logged: i32,
+    outstanding: i32,
+    max_op_blocks: i32,
+    log_capacity: i32,
+) -> i32 {
+    generated_begin_op::begin_op(
+        committing != 0,
+        logged,
+        outstanding,
+        max_op_blocks,
+        log_capacity,
+    )
+    .unwrap_or(-1)
+}
+
+/// # Safety
+/// C holds the log lock and outstanding points to its live, exclusive count.
+#[cfg(xv6_rust_end_op)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_end_op(outstanding: *mut i32, committing: i32) -> i32 {
+    let Some((remaining, do_commit)) =
+        generated_end_op::end_op(unsafe { *outstanding }, committing != 0)
+    else {
+        return -1;
+    };
+    unsafe { *outstanding = remaining };
+    i32::from(do_commit)
 }
 
 #[no_mangle]
@@ -231,5 +301,48 @@ pub extern "C" fn xv6_rust_install_trans_test() {
         |blocks, copy| generated_install_trans::install_trans(10, blocks, copy),
         &[(11, 40), (12, 7), (13, 33)],
         c"install_trans check: copy journal to home in order, skipping the header and empty transactions",
+    );
+}
+
+#[cfg(xv6_rust_log_write)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_log_write_test() {
+    use generated_log_write::log_write;
+
+    let blocks = [40, -2, 7, 40];
+    require(
+        log_write(&blocks, 40, 0x42) == (0, 0x46)
+            && log_write(&blocks, -2, 0x06) == (1, 0x06)
+            && log_write(&blocks, 9, 0x02) == (4, 0x06)
+            && log_write(&[], 9, 0) == (0, 0x04),
+        c"log_write check: reuse the first match or append, and set only B_DIRTY",
+    );
+}
+
+#[cfg(xv6_rust_begin_op)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_begin_op_test() {
+    use generated_begin_op::begin_op;
+
+    require(
+        begin_op(true, 0, 0, 10, 30).is_none()
+            && begin_op(false, 11, 1, 10, 30).is_none()
+            && begin_op(false, 10, 1, 10, 30) == Some(2)
+            && begin_op(false, 0, 0, 10, 30) == Some(1)
+            && begin_op(false, 3, 2, 4, 15) == Some(3),
+        c"begin_op check: wait during commit or over capacity, and admit exact capacity",
+    );
+}
+
+#[cfg(xv6_rust_end_op)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_end_op_test() {
+    use generated_end_op::end_op;
+
+    require(
+        end_op(3, false) == Some((2, false))
+            && end_op(1, false) == Some((0, true))
+            && end_op(1, true).is_none(),
+        c"end_op check: commit only after the last operation and reject an active commit",
     );
 }

@@ -1,0 +1,31 @@
+--- a/log.c
++++ b/log.c
+@@ -202,4 +202,6 @@
+ }
+
++extern int xv6_rust_log_write(const int*, int, uint, int, int*);
++
+ // Caller has modified b->data and is done with the buffer.
+ // Record the block number and pin in the cache with B_DIRTY.
+@@ -214,5 +214,5 @@
+ log_write(struct buf *b)
+ {
+-  int i;
++  int i, flags;
+
+   if (log.lh.n >= LOGSIZE || log.lh.n >= log.size - 1)
+@@ -222,12 +222,9 @@
+
+   acquire(&log.lock);
+-  for (i = 0; i < log.lh.n; i++) {
+-    if (log.lh.block[i] == b->blockno)   // log absorbtion
+-      break;
+-  }
++  i = xv6_rust_log_write(log.lh.block, log.lh.n, b->blockno, b->flags, &flags);
+   log.lh.block[i] = b->blockno;
+   if (i == log.lh.n)
+     log.lh.n++;
+-  b->flags |= B_DIRTY; // prevent eviction
++  b->flags = flags; // prevent eviction
+   release(&log.lock);
+ }
