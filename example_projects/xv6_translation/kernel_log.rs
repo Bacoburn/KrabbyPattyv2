@@ -12,6 +12,16 @@ mod generated_read_head;
 #[forbid(unsafe_code)]
 mod generated_write_head;
 
+#[cfg(xv6_rust_write_log)]
+#[path = "write_log.rs"]
+#[forbid(unsafe_code)]
+mod generated_write_log;
+
+#[cfg(xv6_rust_install_trans)]
+#[path = "install_trans.rs"]
+#[forbid(unsafe_code)]
+mod generated_install_trans;
+
 /// # Safety
 /// The caller holds the disk buffer and has exclusive access to the
 /// in-memory log header. The two arrays are live and disjoint.
@@ -44,6 +54,82 @@ pub unsafe extern "C" fn xv6_rust_write_head(
         unsafe { &*blocks },
         count as usize,
     ))
+}
+
+#[cfg(xv6_rust_write_log)]
+fn plan_log_copy(
+    start: i32,
+    blocks: &[i32],
+    slots: &mut [i32; LOG_CAPACITY],
+    replay: bool,
+    schedule: impl FnOnce(&mut dyn FnMut(i32, i32)),
+) {
+    let mut copied = 0;
+    schedule(&mut |source, destination| {
+        let (journal, home) = if replay {
+            (source, destination)
+        } else {
+            (destination, source)
+        };
+        require(
+            blocks.get(copied) == Some(&home)
+                && start.checked_add(1 + copied as i32) == Some(journal),
+            c"log copy: callback must receive source and destination in journal order",
+        );
+        slots[copied] = journal;
+        copied += 1;
+    });
+    require(
+        copied == blocks.len(),
+        c"log copy: copy every active block before returning",
+    );
+}
+
+/// # Safety
+/// C owns the active transaction. blocks and slots point to live, disjoint
+/// arrays, and slots is exclusive. start and count come from the same journal.
+#[cfg(xv6_rust_write_log)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_write_log(
+    start: i32,
+    blocks: *const [i32; LOG_CAPACITY],
+    count: i32,
+    slots: *mut [i32; LOG_CAPACITY],
+) {
+    // SAFETY: The C transaction keeps the input live and owns the output.
+    let (blocks, slots) = (unsafe { &*blocks }, unsafe { &mut *slots });
+    let blocks = active_blocks(blocks, count);
+    plan_log_copy(start, blocks, slots, false, |copy| {
+        generated_write_log::write_log(start, blocks, copy)
+    });
+}
+
+/// # Safety
+/// The C caller owns the active commit or boot recovery. blocks and slots
+/// point to live, disjoint arrays, and slots is exclusive.
+#[cfg(xv6_rust_install_trans)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_install_trans(
+    start: i32,
+    blocks: *const [i32; LOG_CAPACITY],
+    count: i32,
+    slots: *mut [i32; LOG_CAPACITY],
+) {
+    // SAFETY: The C transaction keeps the input live and owns the output.
+    let (blocks, slots) = (unsafe { &*blocks }, unsafe { &mut *slots });
+    let blocks = active_blocks(blocks, count);
+    plan_log_copy(start, blocks, slots, true, |copy| {
+        generated_install_trans::install_trans(start, blocks, copy)
+    });
+}
+
+#[cfg(xv6_rust_write_log)]
+fn active_blocks(blocks: &[i32; LOG_CAPACITY], count: i32) -> &[i32] {
+    require(
+        count >= 0 && count as usize <= LOG_CAPACITY,
+        c"log copy: invalid active block count",
+    );
+    &blocks[..count as usize]
 }
 
 #[no_mangle]
@@ -107,5 +193,43 @@ pub extern "C" fn xv6_rust_write_head_test() {
         write_head(&mut header, &blocks, LOG_CAPACITY)
             && header[HEADER_BYTES - 4..] == [0x0d, 0x0c, 0x0b, 0x0a],
         c"write_head check: encode the final slot when the record is full",
+    );
+}
+
+#[cfg(xv6_rust_write_log)]
+fn check_schedule(
+    schedule: impl Fn(&[i32], &mut dyn FnMut(i32, i32)),
+    expected: &[(i32, i32); 3],
+    failure: &core::ffi::CStr,
+) {
+    let mut copied = 0;
+    schedule(&[40, 7, 33], &mut |source, destination| {
+        require(
+            expected.get(copied) == Some(&(source, destination)),
+            failure,
+        );
+        copied += 1;
+    });
+    require(copied == expected.len(), failure);
+    schedule(&[], &mut |_, _| require(false, failure));
+}
+
+#[cfg(xv6_rust_write_log)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_write_log_test() {
+    check_schedule(
+        |blocks, copy| generated_write_log::write_log(10, blocks, copy),
+        &[(40, 11), (7, 12), (33, 13)],
+        c"write_log check: copy home to journal in order, skipping the header and empty transactions",
+    );
+}
+
+#[cfg(xv6_rust_install_trans)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_install_trans_test() {
+    check_schedule(
+        |blocks, copy| generated_install_trans::install_trans(10, blocks, copy),
+        &[(11, 40), (12, 7), (13, 33)],
+        c"install_trans check: copy journal to home in order, skipping the header and empty transactions",
     );
 }

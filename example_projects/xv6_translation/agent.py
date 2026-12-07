@@ -433,6 +433,31 @@ little-endian bytes beginning at offset 4 + 4*index. Return true. Leave
 all remaining bytes exactly as they were. A count of zero clears just
 the count word. C holds the log buffer, validates the physical log
 capacity, and synchronously writes the header to disk before releasing it.""",
+    "write_log": """Provide pub fn write_log(
+    log_start: i32, home_blocks: &[i32], copy: impl FnMut(i32, i32),
+).
+The slice contains only the active transaction block numbers in header
+order. For each index, from zero upward, compute the journal block as
+log_start + 1 + index as i32. The first block is reserved for the header.
+Call copy(home_blocks[index], journal_block) once per entry. The callback
+always takes (source_block, destination_block). For start 10 and home
+blocks [40, 7, 33], the exact calls are (40, 11), (7, 12), (33, 13).
+Do not call copy for an empty slice. Valid caller addresses fit i32.
+C reads the journal buffer before the home buffer, copies the full block
+to the journal, writes it, and releases both buffers. This function only
+schedules the copies. C owns the transaction and commit marker.""",
+    "install_trans": """Provide pub fn install_trans(
+    log_start: i32, home_blocks: &[i32], copy: impl FnMut(i32, i32),
+).
+The slice contains only the committed block numbers in header order.
+For each index, from zero upward, compute the journal block as
+log_start + 1 + index as i32. Call copy(journal_block, home_blocks[index])
+once per entry. The callback always takes (source_block, destination_block).
+For start 10 and home blocks [40, 7, 33], the exact calls are (11, 40),
+(12, 7), (13, 33). Skip the header and do not call copy for an empty slice.
+Valid caller addresses fit i32. C reads both buffers, writes the home
+block, and releases the buffers. It clears the commit marker separately
+after all copies finish. Implement only the ordered replay loop.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -480,7 +505,7 @@ def prompt_context(step):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
-    elif step in ("read_head", "write_head"):
+    elif step in ("read_head", "write_head", "write_log", "install_trans"):
         path = "log.c"
     else:
         path = "fs.c"

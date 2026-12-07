@@ -140,6 +140,14 @@ extern void xv6_rust_read_head_test(void);
 extern void xv6_rust_write_head_test(void);
 #endif
 
+#ifdef XV6_RUST_WRITE_LOG
+extern void xv6_rust_write_log_test(void);
+#endif
+
+#ifdef XV6_RUST_INSTALL_TRANS
+extern void xv6_rust_install_trans_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -279,6 +287,14 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_WRITE_HEAD
   xv6_rust_write_head_test();
+#endif
+
+#ifdef XV6_RUST_WRITE_LOG
+  xv6_rust_write_log_test();
+#endif
+
+#ifdef XV6_RUST_INSTALL_TRANS
+  xv6_rust_install_trans_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

@@ -1,0 +1,18 @@
+--- a/log.c
++++ b/log.c
+@@ -67,2 +67,4 @@
+
++extern void xv6_rust_install_trans(int, const int*, int, int*);
++
+ // Copy committed blocks from log to their home location
+@@ -71,6 +73,8 @@
+ {
+-  int tail;
++  int tail, slots[LOGSIZE] = {0};
++
++  xv6_rust_install_trans(log.start, log.lh.block, log.lh.n, slots);
+
+   for (tail = 0; tail < log.lh.n; tail++) {
+-    struct buf *lbuf = bread(log.dev, log.start+tail+1); // read log block
++    struct buf *lbuf = bread(log.dev, slots[tail]); // read log block
+     struct buf *dbuf = bread(log.dev, log.lh.block[tail]); // read dst
