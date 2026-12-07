@@ -377,7 +377,10 @@ pub extern "C" fn xv6_rust_uartinit_test() {
 #[cfg(xv6_rust_kbdgetc)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_kbdgetc_test() {
-    let failure = c"kbdgetc check: handle extended releases, modifiers, and ASCII caps lock";
+    extern "C" {
+        fn cprintf(format: *const core::ffi::c_char, ...);
+    }
+
     let mut shifts = [0; 256];
     shifts[0x2a] = 1;
     shifts[0x9d] = 2;
@@ -396,20 +399,40 @@ pub extern "C" fn xv6_rust_kbdgetc_test() {
         (0x1e, 9, 9, b'a', Some((1, 0x1e, b'A'))),
         (0x02, 8, 8, b'1', Some((0, 0x02, b'1'))),
     ] {
-        let called = Cell::new(false);
+        let actual_lookup = Cell::new(None);
         let actual = generated_kbdgetc::kbdgetc(data, shift, &shifts, &toggles, |map, index| {
-            let (expected_map, expected_index, byte) = lookup.unwrap_or((0xff, 0xff, 0));
-            require(
-                lookup.is_some() && map == expected_map && index == expected_index,
-                failure,
-            );
-            called.set(true);
-            byte
+            actual_lookup.set(Some((map, index)));
+            lookup.map_or(0, |(_, _, byte)| byte)
         });
-        require(
-            actual == (next, character) && called.get() == lookup.is_some(),
-            failure,
-        );
+        let expected_lookup = lookup.map(|(map, index, _)| (map, index));
+        if actual != (next, character) || actual_lookup.get() != expected_lookup {
+            let encode_lookup = |call: Option<(u8, u8)>| {
+                call.map_or(-1, |(map, index)| (i32::from(map) << 8) | i32::from(index))
+            };
+            // SAFETY: The format is NUL-terminated and all arguments are 32 bits.
+            unsafe {
+                cprintf(
+                    c"kbdgetc data=0x%x state=0x%x: expected (0x%x, 0x%x), got (0x%x, 0x%x)\n"
+                        .as_ptr(),
+                    u32::from(data),
+                    shift,
+                    next,
+                    u32::from(character),
+                    actual.0,
+                    u32::from(actual.1),
+                );
+                cprintf(
+                    c"kbdgetc lookup (map * 256 + index, -1 means no call): expected %d, got %d\n"
+                        .as_ptr(),
+                    encode_lookup(expected_lookup),
+                    encode_lookup(actual_lookup.get()),
+                );
+            }
+            require(
+                false,
+                c"kbdgetc check: returned state, character, or lookup differs",
+            );
+        }
     }
 }
 

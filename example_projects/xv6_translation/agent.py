@@ -965,15 +965,23 @@ and announces startup on success.""",
     data: u8, shift: u32, shiftcode: &[u8; 256], togglecode: &[u8; 256],
     lookup: impl FnOnce(u8, u8) -> u8,
 ) -> (u32, u8).
-Return the updated shift state and the character. SHIFT=1, CTL=2,
-CAPSLOCK=8, and E0ESC=64. A data byte of 0xe0 sets E0ESC and returns zero
-without lookup. A release (high bit set) uses the original byte as the
-table index with E0ESC, or clears the high bit without E0ESC. Clear that
-shiftcode and E0ESC, return zero, and do not look up a character. On a press,
-set the high bit of the index and clear E0ESC if it was set. OR the indexed
-shiftcode into shift, then XOR the indexed togglecode. Look up the character
-with (shift & 3, index). If CAPSLOCK is set, swap ASCII letter case only.
-C retains the controller port reads and returns -1 when no data is ready.""",
+Return (updated_shift, character). SHIFT=0x01, CTL=0x02, CAPSLOCK=0x08,
+and E0ESC=0x40. Evaluate these cases in order:
+1. For data == 0xe0, return (shift | 0x40, 0) without calling lookup.
+2. Otherwise if data & 0x80 != 0, this is a release. Use index = data when
+   the incoming state has E0ESC and index = data & 0x7f otherwise. Return
+   (shift & !(u32::from(shiftcode[index]) | 0x40), 0) without calling lookup.
+3. Otherwise this is a press. Use index = data | 0x80 only when the incoming
+   state has E0ESC. Use index = data for an ordinary press. Clear E0ESC in
+   the state, OR in shiftcode[index], then XOR in togglecode[index]. Pass
+   (updated_shift & 3, index) to lookup. If updated_shift has CAPSLOCK,
+   flip the returned ASCII letter's case in either direction. Leave all
+   other bytes unchanged. Return the updated state and resulting byte.
+For example, with an incoming state of 0x40 and data 0x48, lookup receives
+(0, 0xc8) if the two tables have zero at 0xc8. With an incoming state of
+0x09 and data 0x1e, lookup receives (1, 0x1e) if the tables have zero at
+0x1e, and an uppercase 'A' from lookup becomes lowercase 'a'.
+C retains the controller reads and handles the no-data result.""",
     "cgaputc": """Provide pub fn cgaputc(position: i32, character: i32) -> (i32, Option<u16>).
 A newline (10) advances to the next 80-column row even when already at its
 start, with no glyph. Backspace (0x100) moves back one cell if position is

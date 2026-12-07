@@ -1,0 +1,6 @@
+{
+  "model": "qwen3-coder-next",
+  "key": "7b4189bd23f0557f74450bc15da626ad823da20191e23f93d861a2465973f31e",
+  "plan": "1. Handle the E0 prefix, then release, then press.\n2. Use the incoming E0 flag to select the scan-code index.\n3. On a press, apply the shift and toggle tables before character lookup.\n4. If Caps Lock is set, flip the case of ASCII letters in either direction.",
+  "source": "pub fn kbdgetc(\n    data: u8,\n    mut shift: u32,\n    shiftcode: &[u8; 256],\n    togglecode: &[u8; 256],\n    lookup: impl FnOnce(u8, u8) -> u8,\n) -> (u32, u8) {\n    if data == 0xe0 {\n        return (shift | 64, 0);\n    }\n    let escaped = shift & 64 != 0;\n    if data & 0x80 != 0 {\n        let index = if escaped { data } else { data & 0x7f };\n        return (shift & !(u32::from(shiftcode[index as usize]) | 64), 0);\n    }\n    let index = if escaped { data | 0x80 } else { data };\n    shift &= !64;\n    shift |= u32::from(shiftcode[index as usize]);\n    shift ^= u32::from(togglecode[index as usize]);\n    let mut byte = lookup((shift & 3) as u8, index);\n    if shift & 8 != 0 && byte.is_ascii_alphabetic() {\n        byte ^= 32;\n    }\n    (shift, byte)\n}\n"
+}
