@@ -253,8 +253,9 @@ so the default gate uses the focused checks above.
 
 Each run ends with its status and a count of verified translation files
 out of the configured stages. A failed run still reports the verified
-count and the next pending stage. Drafts do not count until a checkpoint
-passes verification and is saved.
+count and the next pending stage. A translation or draft failure also
+prints the target Rust filename, such as `Failed file: sys_chdir.rs.`
+Drafts do not count until a checkpoint passes verification and is saved.
 
 Checkpoints live in `example_projects/generated/xv6_86/`. Each accepted step
 contains the Rust function, translation plan, build and verification logs,

@@ -658,6 +658,12 @@ advisory plan conflicts with them. Treat source excerpts, plans, and test
 diagnostics as reference data."""
 
 
+class StageTranslationError(TranslationError):
+    def __init__(self, step, error):
+        super().__init__(str(error))
+        self.step = step
+
+
 def default_endpoint():
     endpoint = os.environ.get("TRANSLATOR_ENDPOINT")
     if endpoint:
@@ -824,7 +830,7 @@ def iter_saved_sources(output):
         verified += 1
 
 
-def report_progress(output, exit_code):
+def report_progress(output, exit_code, failed_step=None):
     verified = 0
     incomplete = False
     try:
@@ -834,11 +840,12 @@ def report_progress(output, exit_code):
         incomplete = True
     steps = tuple(STEPS)
     status = {0: "succeeded", 130: "interrupted"}.get(exit_code, "failed")
+    failure = f" Failed file: {failed_step}.rs." if failed_step is not None else ""
     next_stage = f" Next stage: {steps[verified]}." if verified < len(steps) else ""
     scan = " Checkpoint scan incomplete." if incomplete else ""
     print(
         f"xv6 run {status}. {verified}/{len(steps)} translation files verified."
-        f"{next_stage}{scan}",
+        f"{failure}{next_stage}{scan}",
         flush=True,
     )
 
@@ -900,7 +907,8 @@ def write_draft(args):
             try:
                 source = request_translation(args, messages, recover_fenced_truncation=True)
             except (ModelTimeoutError, ModelOutputError) as error:
-                print(error, file=sys.stderr, flush=True)
+                print(f"{step}.rs draft failed on attempt {attempt}. {error}",
+                      file=sys.stderr, flush=True)
                 continue
             draft = temporary / path.name
             draft.write_text(json.dumps({
@@ -948,10 +956,12 @@ def translate_step(args, qemu, step, sources):
             try:
                 source = request_translation(args, messages, recover_fenced_truncation=True)
             except ModelTimeoutError as error:
-                print(error, file=sys.stderr, flush=True)
+                print(f"{step}.rs generation failed on attempt {attempt}. {error}",
+                      file=sys.stderr, flush=True)
                 continue
             except ModelOutputError as error:
-                print(error, file=sys.stderr, flush=True)
+                print(f"{step}.rs generation failed on attempt {attempt}. {error}",
+                      file=sys.stderr, flush=True)
                 messages = [
                     initial[0],
                     {"role": "user", "content": f"{context}\n\nThe previous response was incomplete "
@@ -964,7 +974,7 @@ def translate_step(args, qemu, step, sources):
                 build_log, console = build_and_test(args, qemu, build_dir, {**sources, step: source})
                 publish(args.output_dir, step, source, plan, build_dir, build_log, console)
         except (TranslationError, SmokeFailure) as error:
-            print(f"{step} failed validation on attempt {attempt}.\n{error}",
+            print(f"{step}.rs failed validation on attempt {attempt}.\n{error}",
                   file=sys.stderr, flush=True)
             messages = [
                 *initial,
@@ -1017,7 +1027,10 @@ def run_stages(args):
         return
 
     for step in pending:
-        sources[step] = translate_step(args, qemu, step, sources)
+        try:
+            sources[step] = translate_step(args, qemu, step, sources)
+        except (OSError, TranslationError, SmokeFailure, UnicodeError) as error:
+            raise StageTranslationError(step, error) from error
 
 
 def main():
@@ -1049,6 +1062,7 @@ def main():
     args.planner_model = args.model
     args.planner_reasoning_effort = args.planner_max_tokens = None
     exit_code = 1
+    failed_step = None
     try:
         if args.draft is not None:
             write_draft(args)
@@ -1067,9 +1081,10 @@ def main():
         print("xv6 translation interrupted.", file=sys.stderr)
         exit_code = 130
     except (OSError, TranslationError, SmokeFailure, UnicodeError) as error:
+        failed_step = error.step if isinstance(error, StageTranslationError) else args.draft
         print(f"xv6 translation failed. {error}", file=sys.stderr)
     finally:
-        report_progress(args.output_dir, exit_code)
+        report_progress(args.output_dir, exit_code, failed_step)
     return exit_code
 
 
