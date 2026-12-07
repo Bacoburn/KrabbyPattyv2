@@ -11,6 +11,16 @@ mod generated_bget;
 #[forbid(unsafe_code)]
 mod generated_brelse;
 
+#[cfg(xv6_rust_bread)]
+#[path = "bread.rs"]
+#[forbid(unsafe_code)]
+mod generated_bread;
+
+#[cfg(xv6_rust_bwrite)]
+#[path = "bwrite.rs"]
+#[forbid(unsafe_code)]
+mod generated_bwrite;
+
 extern "C" {
     fn xv6_bcache_step(
         buffer: *mut c_void,
@@ -18,6 +28,12 @@ extern "C" {
         first: *mut u32,
         second: *mut u32,
     ) -> *mut c_void;
+
+    #[cfg(xv6_rust_bread)]
+    fn iderw(buffer: *mut c_void);
+
+    #[cfg(xv6_rust_bwrite)]
+    fn xv6_bwrite_submit(buffer: *mut c_void, flags: i32);
 }
 
 // These traits copy and compare the pointer. C owns the buffer reference count.
@@ -83,6 +99,51 @@ pub unsafe extern "C" fn xv6_rust_brelse(ref_count: u32, move_to_mru: *mut i32) 
     next
 }
 
+/// # Safety
+/// buffer is live and sleep locked, and flags was read under that lock.
+#[cfg(xv6_rust_bread)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_bread(buffer: *mut c_void, flags: i32) {
+    let mut submitted = false;
+    generated_bread::bread(flags, || {
+        require(
+            flags & 0x2 == 0,
+            c"bread: submit only when B_VALID is clear",
+        );
+        // SAFETY: The C caller holds the live buffer's sleep lock.
+        unsafe { iderw(buffer) }
+        submitted = true;
+    });
+    require(
+        flags & 0x2 != 0 || submitted,
+        c"bread: invalid buffers must reach IDE before return",
+    );
+}
+
+/// # Safety
+/// buffer is live. locked reflects whether the caller holds its sleep lock.
+/// When locked is true, flags was read under that lock.
+#[cfg(xv6_rust_bwrite)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_bwrite(buffer: *mut c_void, locked: i32, flags: i32) {
+    use super::panic;
+
+    let mut submitted = false;
+    let result = generated_bwrite::bwrite(locked != 0, flags, |updated| {
+        require(
+            locked != 0 && updated == (flags | 0x4),
+            c"bwrite: hold the sleep lock and set only the dirty bit",
+        );
+        // SAFETY: The live buffer stays sleep locked through the synchronous transfer.
+        unsafe { xv6_bwrite_submit(buffer, updated) }
+        submitted = true;
+    });
+    if result.is_err() || locked == 0 {
+        unsafe { panic(c"bwrite".as_ptr()) }
+    }
+    require(submitted, c"bwrite: a successful write must submit to IDE");
+}
+
 #[no_mangle]
 pub extern "C" fn xv6_rust_bget_test() {
     use super::panic;
@@ -136,4 +197,48 @@ pub extern "C" fn xv6_rust_brelse_test() {
         brelse(2) == (1, false) && brelse(0) == (u32::MAX, false),
         c"brelse check: decrement with unsigned arithmetic and promote only on zero",
     );
+}
+
+#[cfg(xv6_rust_bread)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_bread_test() {
+    use generated_bread::bread;
+
+    for (flags, expected) in [
+        (0, true),
+        (0x4, true),
+        (0x2, false),
+        (0x6, false),
+        (i32::MIN | 0x2, false),
+    ] {
+        let mut called = false;
+        bread(flags, || called = true);
+        require(
+            called == expected,
+            c"bread check: issue a transfer exactly when B_VALID is clear",
+        );
+    }
+}
+
+#[cfg(xv6_rust_bwrite)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_bwrite_test() {
+    use super::panic;
+    use generated_bwrite::bwrite;
+
+    let refused = bwrite(false, 0x2, |_| unsafe {
+        panic(c"bwrite check: submitted an unlocked buffer".as_ptr())
+    });
+    require(
+        refused.is_err(),
+        c"bwrite check: reject submission without the sleep lock",
+    );
+    for (flags, expected) in [(0, 0x4), (0x2, 0x6), (0x6, 0x6), (i32::MIN, i32::MIN | 0x4)] {
+        let mut submitted = None;
+        let result = bwrite(true, flags, |updated| submitted = Some(updated));
+        require(
+            result.is_ok() && submitted == Some(expected),
+            c"bwrite check: submit once with B_DIRTY set and preserve the other flags",
+        );
+    }
 }

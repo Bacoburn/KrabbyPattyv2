@@ -1,0 +1,18 @@
+--- a/bio.c
++++ b/bio.c
+@@ -105,2 +105,4 @@
+
++extern void xv6_rust_bread(struct buf*, int);
++
+ // Return a locked buf with the contents of the indicated block.
+@@ -109,8 +111,5 @@
+ {
+-  struct buf *b;
++  struct buf *b = bget(dev, blockno);
+
+-  b = bget(dev, blockno);
+-  if((b->flags & B_VALID) == 0) {
+-    iderw(b);
+-  }
++  xv6_rust_bread(b, b->flags);
+   return b;

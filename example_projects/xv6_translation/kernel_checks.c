@@ -124,6 +124,14 @@ extern void xv6_rust_bget_test(void);
 extern void xv6_rust_brelse_test(void);
 #endif
 
+#ifdef XV6_RUST_BREAD
+extern void xv6_rust_bread_test(void);
+#endif
+
+#ifdef XV6_RUST_BWRITE
+extern void xv6_rust_bwrite_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -247,6 +255,14 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_BRELSE
   xv6_rust_brelse_test();
+#endif
+
+#ifdef XV6_RUST_BREAD
+  xv6_rust_bread_test();
+#endif
+
+#ifdef XV6_RUST_BWRITE
+  xv6_rust_bwrite_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

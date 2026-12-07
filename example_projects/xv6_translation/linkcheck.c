@@ -117,8 +117,23 @@ check_buffer_pressure(const char *name, const char *data, int length)
   require(read(status[0], &byte, 1) == 1 && byte == 'y' && wait() == pid,
           "complete concurrent cache reads and writes");
   close(status[0]);
-  require(unlink("cache-pressure") == 0, "remove cache pressure test file");
   printf(1, "XV6_BUFFER_CACHE_OK\n");
+
+  fd = open(name, O_RDONLY);
+  require(fd >= 0, "open a distinct file to displace the cached writes");
+  read_prefix(fd, buffer, sizeof(buffer), length + 1);
+  require(close(fd) == 0, "finish reading the eviction file");
+
+  fd = open("cache-pressure", O_RDONLY);
+  require(fd >= 0, "reopen the cache-pressure file after eviction");
+  for(offset = 0; offset < sizeof(dirty); offset += sizeof(buffer)){
+    require(read(fd, buffer, sizeof(buffer)) == sizeof(buffer), "reload a committed block from disk");
+    for(i = 0; i < sizeof(buffer); i++)
+      require(buffer[i] == 'w', "retain committed bytes after eviction");
+  }
+  require(read(fd, &byte, 1) == 0 && close(fd) == 0, "finish verifying reloaded bytes");
+  require(unlink("cache-pressure") == 0, "remove cache pressure test file");
+  printf(1, "XV6_BUFFER_DISK_OK\n");
 }
 
 static void

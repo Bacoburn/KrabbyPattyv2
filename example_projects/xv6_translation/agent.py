@@ -396,6 +396,22 @@ unsigned arithmetic. The second result is true exactly when the new
 count is zero. C has already released the buffer sleep lock and taken
 the cache spin lock. C stores the returned count and performs the linked
 list move while holding the spin lock when the boolean is true.""",
+    "bread": """Provide pub fn bread(flags: i32, transfer: impl FnOnce()).
+C has already obtained a buffer and acquired its sleep lock. Use
+B_VALID=0x2. If (flags & 0x2) == 0, call transfer exactly once. If that
+bit is set, return without calling transfer, regardless of other flags.
+C and the IDE driver own the buffer, flags, and actual disk transfer.
+The driver chooses the operation from the buffer flags. Do not change
+those flags in this function.""",
+    "bwrite": """Provide pub fn bwrite(
+    locked: bool, flags: i32, submit: impl FnOnce(i32),
+) -> Result<(), ()>.
+Return Err(()) without calling submit if locked is false. The C adapter
+maps that result to the original bwrite panic. With the sleep lock held,
+call submit(flags | 0x4) exactly once to set B_DIRTY, preserving every
+other bit. Do this even if B_DIRTY was already set, then return Ok(()).
+For example, a valid buffer with flags 0x2 passes 0x6 to submit. C stores
+the resulting flags and invokes IDE synchronously while holding the lock.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -441,7 +457,7 @@ def prompt_context(step):
         path = "sysfile.c"
     elif step in ("fileread", "filewrite"):
         path = "file.c"
-    elif step in ("bget", "brelse"):
+    elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
     else:
         path = "fs.c"

@@ -1,0 +1,24 @@
+--- a/bio.c
++++ b/bio.c
+@@ -117,2 +117,11 @@
+
++extern void xv6_rust_bwrite(struct buf*, int, int);
++
++void
++xv6_bwrite_submit(struct buf *b, int flags)
++{
++  b->flags = flags;
++  iderw(b);
++}
++
+ // Write b's contents to disk.  Must be locked.
+@@ -121,6 +130,5 @@
+ {
+-  if(!holdingsleep(&b->lock))
+-    panic("bwrite");
+-  b->flags |= B_DIRTY;
+-  iderw(b);
++  int locked = holdingsleep(&b->lock);
++
++  xv6_rust_bwrite(b, locked, locked ? b->flags : 0);
+ }
