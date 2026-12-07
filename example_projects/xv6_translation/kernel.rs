@@ -10,6 +10,9 @@ mod kernel_inode_io;
 #[cfg(xv6_rust_itrunc)]
 mod kernel_block_alloc;
 
+#[cfg(xv6_rust_ialloc)]
+mod kernel_inode_metadata;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

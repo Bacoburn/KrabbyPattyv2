@@ -213,6 +213,7 @@ main(void)
   const char *source = "link-case/.value";
   const char *alias = "link-case/alias";
   struct stat parent, entry;
+  uint original_inode;
   int fd;
   char byte;
 
@@ -242,6 +243,12 @@ main(void)
   require(stat(alias, &parent) == 0 && parent.ino == entry.ino, "alias refers to source inode");
   require(link(source, alias) < 0, "reject duplicate hard link");
   require(fstat(fd, &entry) == 0 && entry.nlink == 2, "rollback after duplicate hard link");
+  original_inode = entry.ino;
+  require(close(fd) == 0, "drop the last open inode reference");
+  fd = open(source, O_RDONLY);
+  require(fd >= 0 && fstat(fd, &entry) == 0 && entry.ino == original_inode
+          && entry.type == T_FILE && entry.nlink == 2 && entry.size == 1,
+          "reload inode type, link count, and size after reopening");
 
   require(unlink(source) == 0 && unlink(source) < 0, "remove only the existing name");
   require(stat(alias, &entry) == 0 && entry.nlink == 1, "remaining name after unlink");
@@ -250,7 +257,14 @@ main(void)
   require(fstat(fd, &entry) == 0 && entry.nlink == 0, "count after removing last name");
   require(read(fd, &byte, 1) == 1 && byte == 'x', "open file survives unlink");
   close(fd);
+
+  fd = open(source, O_CREATE | O_RDWR);
+  require(fd >= 0 && fstat(fd, &entry) == 0 && entry.ino == original_inode
+          && entry.nlink == 1 && entry.size == 0, "reuse the freed inode with fresh metadata");
+  require(read(fd, &byte, 1) == 0 && close(fd) == 0, "read EOF from the reused inode");
+  require(unlink(source) == 0, "remove the reused inode");
   require(unlink(directory) == 0, "remove empty parent");
+  printf(1, "XV6_INODE_METADATA_OK\n");
 
   check_create_open();
   check_file_io();

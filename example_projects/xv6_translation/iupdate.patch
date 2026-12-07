@@ -1,0 +1,19 @@
+--- a/fs.c
++++ b/fs.c
+@@ -231,2 +231,5 @@
+
++extern void xv6_rust_iupdate(struct dinode*, short, short, short, short,
++                             uint, const uint*);
++
+ // Copy a modified in-memory inode to disk.
+@@ -243,8 +246,4 @@
+   dip = (struct dinode*)bp->data + ip->inum%IPB;
+-  dip->type = ip->type;
+-  dip->major = ip->major;
+-  dip->minor = ip->minor;
+-  dip->nlink = ip->nlink;
+-  dip->size = ip->size;
+-  memmove(dip->addrs, ip->addrs, sizeof(ip->addrs));
++  xv6_rust_iupdate(dip, ip->type, ip->major, ip->minor, ip->nlink,
++                   ip->size, ip->addrs);
+   log_write(bp);

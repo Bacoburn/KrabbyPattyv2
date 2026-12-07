@@ -71,6 +71,10 @@ ten Rust attempts per step with a 20-minute timeout per model request.
     block. C holds the bitmap buffer lock and logs the updated byte.
 18. **balloc** walks bitmap blocks and selects the first available bit. C
     marks the bit while locked, logs the bitmap, and zeros the allocated block.
+19. **ialloc** selects the first free nonzero inode and initializes its
+    disk record. C manages the locked buffer, log update, and inode reference.
+20. **iupdate** encodes inode metadata and all 13 block addresses in the
+    xv6 disk format. C owns the locks and logs the record update.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -98,20 +102,22 @@ An overwrite across the direct-to-indirect boundary checks block reuse,
 preservation of neighboring bytes, and the unchanged file size.
 The reclamation test repeatedly allocates and closes unlinked maximum-size
 files, writing more data in total than the filesystem can hold at one time.
+The inode checks verify metadata after reopening and the fresh link count
+and size of a reused inode.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through balloc
+./example_projects/translate-xv6.sh --through iupdate
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through balloc --usertests` verifies and saves each pending
+Running `--through iupdate --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

@@ -295,6 +295,32 @@ exceeds the slice's capacity, return None. Ignore padding past valid_bits.
 C holds the bitmap buffer lock while finding and marking the bit, logs the
 update, releases that buffer, and zeros the allocated block before return.
 The adapter maps allocator exhaustion to the original panic.""",
+    "ialloc": """Provide both public functions:
+pub fn ialloc<T>(ninodes: u32, try_inode: impl FnMut(u32) -> Option<T>) -> Option<T>;
+pub fn initialize_inode(current_type: i16, kind: i16) -> Option<[u8; 64]>;
+In ialloc, visit the inode numbers 1 through ninodes-1 in increasing
+order. Inode zero is reserved. Call try_inode once per number and return
+its opaque token immediately on Some. Return None on exhaustion, including
+ninodes zero or one. C translates None to the original panic.
+In initialize_inode, return None for a nonzero current_type. For
+current_type zero, return a fresh 64-byte record initialized to zero,
+with kind stored in bytes 0 and 1 as a little-endian i16. The other 62
+bytes remain zero, regardless of data previously in the free record.
+C holds the disk buffer lock while checking the type and writing the
+record, logs the reservation, releases the buffer, and calls iget.
+The result represents an unlocked but referenced inode.""",
+    "iupdate": """Provide pub fn iupdate(
+    kind: i16, major: i16, minor: i16, nlink: i16, size: u32,
+    addresses: &[u32; 13],
+) -> [u8; 64].
+Encode the exact xv6 x86 on-disk inode layout in little-endian order.
+The four signed 16-bit fields kind, major, minor, and nlink begin at
+byte offsets 0, 2, 4, and 6 respectively. Preserve their bit patterns.
+The unsigned 32-bit size begins at offset 8. Then encode all 13
+unsigned 32-bit addresses in order, starting at offset 12. This includes
+the indirect table pointer at index 12, offset 60. Do not pad, omit, or
+reinterpret any fields. C holds the inode and buffer locks, copies the
+result to the correct disk inode, logs the buffer, and releases it.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -422,6 +448,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_inode_io.rs", rust_dir / "kernel_inode_io.rs")
         if "itrunc" in sources:
             shutil.copyfile(HERE / "kernel_block_alloc.rs", rust_dir / "kernel_block_alloc.rs")
+        if "ialloc" in sources:
+            shutil.copyfile(HERE / "kernel_inode_metadata.rs", rust_dir / "kernel_inode_metadata.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]
