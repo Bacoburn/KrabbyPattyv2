@@ -1,0 +1,20 @@
+--- a/vm.c
++++ b/vm.c
+@@ -302,6 +302,8 @@
+   kfree((char*)pgdir);
+ }
+
++extern uint xv6_rust_clearpteu(uint);
++
+ // Clear PTE_U on a page. Used to create an inaccessible
+ // page beneath the user stack.
+ void
+@@ -312,7 +314,7 @@
+   pte = walkpgdir(pgdir, uva, 0);
+   if(pte == 0)
+     panic("clearpteu");
+-  *pte &= ~PTE_U;
++  *pte = xv6_rust_clearpteu(*pte);
+ }
+
+ // Given a parent process's page table, create a copy

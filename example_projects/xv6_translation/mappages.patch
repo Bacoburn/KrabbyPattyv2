@@ -1,0 +1,29 @@
+--- a/vm.c
++++ b/vm.c
+@@ -58,19 +58,20 @@
+   return &pgtab[table];
+ }
+
++extern uint xv6_rust_mappages(uint, uint, uint*);
++
+ // Create PTEs for virtual addresses starting at va that refer to
+ // physical addresses starting at pa. va and size might not
+ // be page-aligned.
+ static int
+ mappages(pde_t *pgdir, void *va, uint size, uint pa, int perm)
+ {
+-  char *a, *last;
+-  pte_t *pte;
+-
+-  a = (char*)PGROUNDDOWN((uint)va);
+-  last = (char*)PGROUNDDOWN(((uint)va) + size - 1);
++  uint a, last;
++  pte_t *pte;
++
++  a = xv6_rust_mappages((uint)va, size, &last);
+   for(;;){
+-    if((pte = walkpgdir(pgdir, a, 1)) == 0)
++    if((pte = walkpgdir(pgdir, (void*)a, 1)) == 0)
+       return -1;
+     if(*pte & PTE_P)
+       panic("remap");

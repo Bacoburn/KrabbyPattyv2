@@ -28,6 +28,9 @@ mod kernel_pages;
 #[cfg(xv6_rust_holding)]
 mod kernel_locks;
 
+#[cfg(xv6_rust_walkpgdir)]
+mod kernel_vm;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

@@ -207,6 +207,18 @@ kernel. `--jobs` controls local Make parallelism.
     the owning PID. C handles sleeping and retrying.
 66. **releasesleep** clears the lock and PID. C wakes the waiters before
     releasing the internal spinlock.
+67. **walkpgdir** extracts the page directory and table indexes from a
+    virtual address. C looks up and allocates page tables.
+68. **mappages** calculates the first and inclusive last page of a
+    mapping with 32-bit address arithmetic. C installs the entries.
+69. **clearpteu** clears the user-access bit and preserves the rest of
+    the page-table entry.
+70. **uva2ka** checks presence and user access before returning a physical
+    page base. C treats a missing table as unmapped.
+71. **copyout** calculates a copy chunk within the current page. C looks
+    up the destination mapping and copies the bytes.
+72. **loaduvm** checks segment alignment and splits the size into
+    full pages and trailing bytes. C reads file data into those pages.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -258,21 +270,22 @@ counts, descriptor lookup and allocation, duplication order, the
 short-circuit order and exact buffer sizes for syscall argument checks,
 device number conversion, pipe lifecycle and counter wraparound, and
 free-list and physical page boundary decisions, interrupt nesting, and
-spinlock and sleep-lock ownership.
+spinlock and sleep-lock ownership, page indexes and permissions, and
+page boundary calculations for mapping, copying, and program loading.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through releasesleep
+./example_projects/translate-xv6.sh --through loaduvm
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through releasesleep --usertests` verifies and saves each pending
+Running `--through loaduvm --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

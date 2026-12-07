@@ -1,0 +1,33 @@
+--- a/vm.c
++++ b/vm.c
+@@ -367,6 +367,8 @@
+   return (char*)P2V(physical);
+ }
+
++extern uint xv6_rust_copyout(uint, uint, uint*, uint*);
++
+ // Copy len bytes from p to user address va in page table pgdir.
+ // Most useful when pgdir is not the current page table.
+ // uva2ka ensures this only works for PTE_U pages.
+@@ -374,18 +376,15 @@
+ copyout(pde_t *pgdir, uint va, void *p, uint len)
+ {
+   char *buf, *pa0;
+-  uint n, va0;
++  uint n, va0, offset;
+
+   buf = (char*)p;
+   while(len > 0){
+-    va0 = (uint)PGROUNDDOWN(va);
++    n = xv6_rust_copyout(va, len, &va0, &offset);
+     pa0 = uva2ka(pgdir, (char*)va0);
+     if(pa0 == 0)
+       return -1;
+-    n = PGSIZE - (va - va0);
+-    if(n > len)
+-      n = len;
+-    memmove(pa0 + (va - va0), buf, n);
++    memmove(pa0 + offset, buf, n);
+     len -= n;
+     buf += n;
+     va = va0 + PGSIZE;

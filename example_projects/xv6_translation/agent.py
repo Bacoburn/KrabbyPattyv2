@@ -718,6 +718,34 @@ the resulting PID and marks the sleep lock locked.""",
 Return the new locked flag and the new owner PID, which are false and
 zero. C stores both fields while holding the internal spinlock, then
 wakes the waiters before releasing the spinlock.""",
+    "walkpgdir": """Provide pub fn walkpgdir(va: u32) -> (u32, u32).
+Return the x86 directory index first (bits 31..22) and table index
+second (bits 21..12). The bottom 12 bits are the page offset and affect
+neither index. C walks the selected entries and allocates a table if needed.""",
+    "mappages": """Provide pub fn mappages(va: u32, size: u32) -> (u32, u32).
+Return the first and last page bases, both inclusive. Round va down to
+a 4096-byte page for the first. Compute va.wrapping_add(size).wrapping_sub(1)
+and round it down for the last. Use 32-bit wrapping arithmetic, including
+a range ending just below address zero. C writes the page-table entries.""",
+    "clearpteu": """Provide pub fn clearpteu(entry: u32) -> u32.
+Return entry with only the user-access bit (0x004) cleared. Preserve the
+page address and all other flags. C looks up the entry before calling Rust.""",
+    "uva2ka": """Provide pub fn uva2ka(entry: u32) -> Option<u32>.
+Return None unless both the present bit (0x001) and user-access bit
+(0x004) are set. Otherwise return Some with the physical page base
+from the high 20 bits. The writable flag is independent. C checks that
+the page table exists and converts accepted physical addresses.""",
+    "copyout": """Provide pub fn copyout(va: u32, remaining: u32) -> (u32, u32, u32).
+Return the destination page base rounded down to 4096 bytes, the offset
+of va within the page, and the smaller of remaining and the room left in
+that page. For zero remaining the length is zero. C obtains the mapping
+and copies bytes after receiving the result.""",
+    "loaduvm": """Provide pub fn loaduvm(address: u32, size: u32) -> Option<(u32, u32)>.
+Return None if address is not 4096-byte aligned, including for size zero.
+Otherwise return Some((whole_page_bytes, trailing_bytes)), with the first
+value equal to size rounded down to a multiple of 4096 and the second
+equal to size modulo 4096. C loads each mapped page, using the shorter
+read only for the final partial page.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -766,7 +794,8 @@ def c_function(path, function):
 def prompt_context(step):
     instructions = f"Required behavior for {step}\n\n{STEPS[step]}"
     if step in ("sys_chdir", "piperead", "pipewrite", "kalloc", "kfree", "freerange",
-                "holding", "pushcli", "popcli", "holdingsleep", "acquiresleep", "releasesleep"):
+                "holding", "pushcli", "popcli", "holdingsleep", "acquiresleep", "releasesleep",
+                "walkpgdir", "mappages", "clearpteu", "uva2ka", "copyout", "loaduvm"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -877,6 +906,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_pages.rs", rust_dir / "kernel_pages.rs")
         if "holding" in sources:
             shutil.copyfile(HERE / "kernel_locks.rs", rust_dir / "kernel_locks.rs")
+        if "walkpgdir" in sources:
+            shutil.copyfile(HERE / "kernel_vm.rs", rust_dir / "kernel_vm.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

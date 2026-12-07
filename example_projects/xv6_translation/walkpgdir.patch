@@ -1,0 +1,33 @@
+--- a/vm.c
++++ b/vm.c
+@@ -29,6 +29,8 @@
+   lgdt(c->gdt, sizeof(c->gdt));
+ }
+
++extern uint xv6_rust_walkpgdir(uint, uint*);
++
+ // Return the address of the PTE in page table pgdir
+ // that corresponds to virtual address va.  If alloc!=0,
+ // create any required page table pages.
+@@ -37,8 +39,10 @@
+ {
+   pde_t *pde;
+   pte_t *pgtab;
+-
+-  pde = &pgdir[PDX(va)];
++  uint directory, table;
++
++  directory = xv6_rust_walkpgdir((uint)va, &table);
++  pde = &pgdir[directory];
+   if(*pde & PTE_P){
+     pgtab = (pte_t*)P2V(PTE_ADDR(*pde));
+   } else {
+@@ -51,7 +55,7 @@
+     // entries, if necessary.
+     *pde = V2P(pgtab) | PTE_P | PTE_W | PTE_U;
+   }
+-  return &pgtab[PTX(va)];
++  return &pgtab[table];
+ }
+
+ // Create PTEs for virtual addresses starting at va that refer to

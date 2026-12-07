@@ -284,6 +284,30 @@ extern void xv6_rust_acquiresleep_test(void);
 extern void xv6_rust_releasesleep_test(void);
 #endif
 
+#ifdef XV6_RUST_WALKPGDIR
+extern void xv6_rust_walkpgdir_test(void);
+#endif
+
+#ifdef XV6_RUST_MAPPAGES
+extern void xv6_rust_mappages_test(void);
+#endif
+
+#ifdef XV6_RUST_CLEARPTEU
+extern void xv6_rust_clearpteu_test(void);
+#endif
+
+#ifdef XV6_RUST_UVA2KA
+extern void xv6_rust_uva2ka_test(void);
+#endif
+
+#ifdef XV6_RUST_COPYOUT
+extern void xv6_rust_copyout_test(void);
+#endif
+
+#ifdef XV6_RUST_LOADUVM
+extern void xv6_rust_loaduvm_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -567,6 +591,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_RELEASESLEEP
   xv6_rust_releasesleep_test();
+#endif
+
+#ifdef XV6_RUST_WALKPGDIR
+  xv6_rust_walkpgdir_test();
+#endif
+
+#ifdef XV6_RUST_MAPPAGES
+  xv6_rust_mappages_test();
+#endif
+
+#ifdef XV6_RUST_CLEARPTEU
+  xv6_rust_clearpteu_test();
+#endif
+
+#ifdef XV6_RUST_UVA2KA
+  xv6_rust_uva2ka_test();
+#endif
+
+#ifdef XV6_RUST_COPYOUT
+  xv6_rust_copyout_test();
+#endif
+
+#ifdef XV6_RUST_LOADUVM
+  xv6_rust_loaduvm_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

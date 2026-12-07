@@ -1,0 +1,26 @@
+--- a/vm.c
++++ b/vm.c
+@@ -352,18 +352,19 @@
+ }
+
+ //PAGEBREAK!
++extern int xv6_rust_uva2ka(uint, uint*);
++
+ // Map user virtual address to kernel address.
+ char*
+ uva2ka(pde_t *pgdir, char *uva)
+ {
+   pte_t *pte;
++  uint physical;
+
+   pte = walkpgdir(pgdir, uva, 0);
+-  if((*pte & PTE_P) == 0)
++  if (pte == 0 || !xv6_rust_uva2ka(*pte, &physical))
+     return 0;
+-  if((*pte & PTE_U) == 0)
+-    return 0;
+-  return (char*)P2V(PTE_ADDR(*pte));
++  return (char*)P2V(physical);
+ }
+
+ // Copy len bytes from p to user address va in page table pgdir.
