@@ -32,6 +32,36 @@ mod generated_kill;
 #[forbid(unsafe_code)]
 mod generated_sched;
 
+#[cfg(xv6_rust_scheduler)]
+#[path = "scheduler.rs"]
+#[forbid(unsafe_code)]
+mod generated_scheduler;
+
+#[cfg(xv6_rust_sleep)]
+#[path = "sleep.rs"]
+#[forbid(unsafe_code)]
+mod generated_sleep;
+
+#[cfg(xv6_rust_exit)]
+#[path = "exit.rs"]
+#[forbid(unsafe_code)]
+mod generated_exit;
+
+#[cfg(xv6_rust_sys_sbrk)]
+#[path = "sys_sbrk.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_sbrk;
+
+#[cfg(xv6_rust_sys_sleep)]
+#[path = "sys_sleep.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_sleep;
+
+#[cfg(xv6_rust_sys_kill)]
+#[path = "sys_kill.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_kill;
+
 /// # Safety
 /// C holds the process-table lock and unused reads slots below slots.
 #[no_mangle]
@@ -174,6 +204,140 @@ pub unsafe extern "C" fn xv6_rust_sched(
         || unsafe { depth() },
         || unsafe { running(process) != 0 },
         || unsafe { interrupts() != 0 },
+    )
+}
+
+/// # Safety
+/// C holds the process-table lock and state reads slots below slots.
+#[cfg(xv6_rust_scheduler)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_scheduler(
+    start: usize,
+    slots: usize,
+    state: unsafe extern "C" fn(usize) -> i32,
+) -> i32 {
+    let selected = generated_scheduler::scheduler(start, slots, |index| {
+        require(
+            index >= start && index < slots,
+            c"scheduler: index outside scan",
+        );
+        unsafe { state(index) }
+    });
+    match selected {
+        Some(index) => {
+            require(
+                index >= start && index < slots,
+                c"scheduler: selected index outside scan",
+            );
+            index as i32
+        }
+        None => -1,
+    }
+}
+
+#[cfg(xv6_rust_sleep)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sleep(has_process: i32, has_lock: i32, same_lock: i32) -> i32 {
+    let expected = if has_process == 0 {
+        Err(1)
+    } else if has_lock == 0 {
+        Err(2)
+    } else {
+        Ok(same_lock == 0)
+    };
+    let result = generated_sleep::sleep(has_process != 0, has_lock != 0, same_lock != 0);
+    require(result == expected, c"sleep: invalid lock exchange decision");
+    match result {
+        Ok(exchange) => i32::from(exchange),
+        Err(error) => -error,
+    }
+}
+
+#[cfg(xv6_rust_exit)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_exit(is_child: i32, zombie: i32) -> i32 {
+    let is_child = is_child != 0;
+    let zombie = zombie != 0;
+    let (reparent, wake) = generated_exit::exit(is_child, zombie);
+    require(
+        reparent == is_child && wake == (is_child && zombie),
+        c"exit: pass only children to init and wake it for a zombie",
+    );
+    i32::from(reparent) + i32::from(wake)
+}
+
+#[cfg(xv6_rust_sys_sbrk)]
+extern "C" {
+    fn argint(n: i32, value: *mut i32) -> i32;
+}
+
+#[cfg(xv6_rust_sys_sbrk)]
+fn first_int_arg() -> Option<i32> {
+    let mut value = 0;
+    // SAFETY: C reads the current syscall argument and writes this local.
+    (unsafe { argint(0, &mut value) } >= 0).then_some(value)
+}
+
+/// # Safety
+/// The callbacks read and resize the current syscall's process.
+#[cfg(xv6_rust_sys_sbrk)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_sbrk(
+    current: unsafe extern "C" fn() -> u32,
+    resize: unsafe extern "C" fn(i32) -> i32,
+) -> i32 {
+    let delta = Cell::new(None);
+    let old = Cell::new(None);
+    generated_sys_sbrk::sys_sbrk(
+        || {
+            let value = first_int_arg();
+            delta.set(value);
+            value
+        },
+        || {
+            require(
+                delta.get().is_some(),
+                c"sys_sbrk: read the break after fetching the delta",
+            );
+            let value = unsafe { current() };
+            old.set(Some(value));
+            value
+        },
+        |value| {
+            require(
+                delta.get() == Some(value) && old.get().is_some(),
+                c"sys_sbrk: resize the requested delta after reading the old break",
+            );
+            unsafe { resize(value) >= 0 }
+        },
+    )
+}
+
+#[cfg(xv6_rust_sys_sleep)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_sleep(start: u32, now: u32, requested: i32) -> i32 {
+    i32::from(generated_sys_sleep::sys_sleep(start, now, requested))
+}
+
+/// # Safety
+/// C's kill callback operates on the signed PID obtained from the syscall.
+#[cfg(xv6_rust_sys_kill)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_kill(kill: unsafe extern "C" fn(i32) -> i32) -> i32 {
+    let requested = Cell::new(None);
+    generated_sys_kill::sys_kill(
+        || {
+            let pid = first_int_arg();
+            requested.set(pid);
+            pid
+        },
+        |pid| {
+            require(
+                requested.get() == Some(pid),
+                c"sys_kill: use only the fetched PID",
+            );
+            unsafe { kill(pid) }
+        },
     )
 }
 
@@ -336,5 +500,136 @@ pub extern "C" fn xv6_rust_sched_test() {
             },
         );
         require(result == expected && phase.get() == calls, failure);
+    }
+}
+
+#[cfg(xv6_rust_scheduler)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_scheduler_test() {
+    use generated_scheduler::scheduler;
+
+    let failure = c"scheduler check: resume at start and return the first runnable slot";
+    let states = [3, 4, 2, 3, 3];
+    let mut next = 1;
+    let selected = scheduler(1, states.len(), |index| {
+        require(index == next && index <= 3, failure);
+        next += 1;
+        states[index]
+    });
+    require(
+        selected == Some(3) && next == 4 && scheduler(1, 3, |_| 2).is_none(),
+        failure,
+    );
+    require(
+        scheduler(5, 5, |_| {
+            require(false, failure);
+            3
+        })
+        .is_none(),
+        failure,
+    );
+}
+
+#[cfg(xv6_rust_sleep)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sleep_test() {
+    use generated_sleep::sleep;
+
+    require(
+        sleep(false, false, false) == Err(1)
+            && sleep(false, true, true) == Err(1)
+            && sleep(true, false, false) == Err(2)
+            && sleep(true, true, true) == Ok(false)
+            && sleep(true, true, false) == Ok(true),
+        c"sleep check: reject missing process before lock and exchange only a different lock",
+    );
+}
+
+#[cfg(xv6_rust_exit)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_exit_test() {
+    use generated_exit::exit;
+
+    require(
+        exit(false, false) == (false, false)
+            && exit(false, true) == (false, false)
+            && exit(true, false) == (true, false)
+            && exit(true, true) == (true, true),
+        c"exit check: reparent only children and wake init only for an exited child",
+    );
+}
+
+#[cfg(xv6_rust_sys_sbrk)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_sbrk_test() {
+    use generated_sys_sbrk::sys_sbrk;
+
+    let failure =
+        c"sys_sbrk check: fetch delta, read the old break, resize, and return the previous break";
+    for (delta, old, success, expected, calls) in [
+        (None, 4096, true, -1, 1),
+        (Some(-1), 4096, true, 4096, 3),
+        (Some(0), u32::MAX, true, -1, 3),
+        (Some(0), 23, true, 23, 3),
+        (Some(1), 4096, false, -1, 3),
+    ] {
+        let phase = Cell::new(0);
+        let result = sys_sbrk(
+            || {
+                require(phase.replace(1) == 0, failure);
+                delta
+            },
+            || {
+                require(phase.replace(2) == 1 && delta.is_some(), failure);
+                old
+            },
+            |value| {
+                require(phase.replace(3) == 2 && delta == Some(value), failure);
+                success
+            },
+        );
+        require(result == expected && phase.get() == calls, failure);
+    }
+}
+
+#[cfg(xv6_rust_sys_sleep)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_sleep_test() {
+    use generated_sys_sleep::sys_sleep;
+
+    require(
+        !sys_sleep(10, 10, 0)
+            && sys_sleep(10, 10, 1)
+            && !sys_sleep(10, 11, 1)
+            && sys_sleep(u32::MAX - 1, 1, 4)
+            && !sys_sleep(u32::MAX - 1, 1, 3)
+            && sys_sleep(0, 1, -1)
+            && !sys_sleep(0, u32::MAX, -1),
+        c"sys_sleep check: use wrapping elapsed ticks and the unsigned requested count",
+    );
+}
+
+#[cfg(xv6_rust_sys_kill)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_kill_test() {
+    use generated_sys_kill::sys_kill;
+
+    let failure = c"sys_kill check: forward the exact PID and return the kill result";
+    for (arg, returned, expected) in [(None, 0, -1), (Some(0), -1, -1), (Some(-7), 4, 4)] {
+        let phase = Cell::new(0);
+        let result = sys_kill(
+            || {
+                require(phase.replace(1) == 0, failure);
+                arg
+            },
+            |pid| {
+                require(phase.replace(2) == 1 && arg == Some(pid), failure);
+                returned
+            },
+        );
+        require(
+            result == expected && phase.get() == if arg.is_some() { 2 } else { 1 },
+            failure,
+        );
     }
 }

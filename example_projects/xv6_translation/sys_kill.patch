@@ -1,0 +1,20 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -26,14 +26,12 @@
+   return wait();
+ }
+
++extern int xv6_rust_sys_kill(int (*)(int));
++
+ int
+ sys_kill(void)
+ {
+-  int pid;
+-
+-  if(argint(0, &pid) < 0)
+-    return -1;
+-  return kill(pid);
++  return xv6_rust_sys_kill(kill);
+ }
+
+ int

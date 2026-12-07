@@ -1,0 +1,32 @@
+--- a/proc.c
++++ b/proc.c
+@@ -358,2 +358,10 @@
+ //PAGEBREAK: 42
++static int
++scheduler_state_at(uint index)
++{
++  return ptable.proc[index].state;
++}
++
++extern int xv6_rust_scheduler(uint, uint, int (*)(uint));
++
+ // Per-CPU process scheduler.
+@@ -369,2 +377,4 @@
+   struct proc *p;
++  uint next;
++  int slot;
+   struct cpu *c = mycpu();
+@@ -378,6 +388,10 @@
+     acquire(&ptable.lock);
+-    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+-      if(p->state != RUNNABLE)
+-        continue;
++    for (next = 0; next < NPROC; next = slot + 1) {
++      slot = xv6_rust_scheduler(next, NPROC, scheduler_state_at);
++      if (slot < 0)
++        break;
++      p = &ptable.proc[slot];
++      if (p->state != RUNNABLE)
++        panic("scheduler: selected a non-runnable process");
+
+       // Switch to chosen process.  It is the process's job

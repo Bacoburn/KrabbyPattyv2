@@ -835,6 +835,49 @@ Otherwise call depth and return 2 if its result is not exactly one.
 Then call running and return 3 if it is true. Then call interrupts
 and return 4 if it is true. Return zero when every check passes.
 Stop after the first failure. C reports the panic or switches context.""",
+    "scheduler": """Provide pub fn scheduler(
+    start: usize, slots: usize, state: impl FnMut(usize) -> i32,
+) -> Option<usize>.
+Check slot indexes from start upward, stopping before slots. Return
+the first slot with state RUNNABLE (3), and stop reading at that slot.
+If there is no match, including when start >= slots, return None.
+C owns the process-table lock, switches context after this function
+returns, and resumes scanning at the chosen index plus one.""",
+    "sleep": """Provide pub fn sleep(
+    has_process: bool, has_lock: bool, same_lock: bool,
+) -> Result<bool, i32>.
+Return Err(1) if has_process is false, even if has_lock is also false.
+Otherwise return Err(2) if has_lock is false. On success return
+Ok(!same_lock). The boolean requests exchanging the original lock
+with the process-table lock. C performs the lock operations, puts
+the process to sleep, and restores its original lock on return.""",
+    "exit": """Provide pub fn exit(is_child: bool, zombie: bool) -> (bool, bool).
+Return (reparent, wake_init) for one process-table entry. Reparent
+exactly when is_child is true. Wake init exactly when is_child and
+zombie are both true. C holds the process-table lock and applies
+these actions in order, then marks the exiting process a zombie.""",
+    "sys_sbrk": """Provide pub fn sys_sbrk(
+    delta: impl FnOnce() -> Option<i32>, current: impl FnOnce() -> u32,
+    resize: impl FnOnce(i32) -> bool,
+) -> i32.
+Call delta first. Return -1 on None without calling anything else.
+Otherwise call current before resize, then call resize once with the
+unchanged delta. On resize failure return -1. On success return the old
+break captured from current as i32, preserving its 32 bits. Zero and
+negative deltas are passed through. C checks arguments and resizes memory.""",
+    "sys_sleep": """Provide pub fn sys_sleep(start: u32, now: u32, requested: i32) -> bool.
+Return true while the sleep should continue. The exact expression is
+now.wrapping_sub(start) < requested as u32. This preserves xv6's
+unsigned tick comparison, including a wrapping clock and a negative
+argument. C holds the clock lock, checks for a killed process only if
+still waiting, and sleeps and retries.""",
+    "sys_kill": """Provide pub fn sys_kill(
+    pid: impl FnOnce() -> Option<i32>, kill: impl FnOnce(i32) -> i32,
+) -> i32.
+Fetch pid once. Return -1 for None without calling kill. For Some(pid),
+call kill once with that exact signed PID and return its result.
+Forward zero and negative values to C too. C validates the syscall
+argument and handles process state.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -886,7 +929,8 @@ def prompt_context(step):
                 "holding", "pushcli", "popcli", "holdingsleep", "acquiresleep", "releasesleep",
                 "walkpgdir", "mappages", "clearpteu", "uva2ka", "copyout", "loaduvm",
                 "allocuvm", "deallocuvm", "freevm", "copyuvm", "setupkvm", "growproc",
-                "allocproc", "fork", "wait", "wakeup1", "kill", "sched"):
+                "allocproc", "fork", "wait", "wakeup1", "kill", "sched",
+                "scheduler", "sleep", "exit", "sys_sbrk", "sys_sleep", "sys_kill"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",

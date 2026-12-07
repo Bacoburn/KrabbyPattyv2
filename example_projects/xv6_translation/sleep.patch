@@ -1,0 +1,21 @@
+--- a/proc.c
++++ b/proc.c
+@@ -500,0 +501,2 @@
++extern int xv6_rust_sleep(int, int, int);
++
+@@ -505,0 +508 @@
++  int exchange;
+@@ -508 +511,2 @@
+-  if(p == 0)
++  exchange = xv6_rust_sleep(p != 0, lk != 0, lk == &ptable.lock);
++  if (exchange == -1)
+@@ -510,2 +514 @@
+-
+-  if(lk == 0)
++  if (exchange == -2)
+@@ -520 +523 @@
+-  if(lk != &ptable.lock){  //DOC: sleeplock0
++  if (exchange) {  //DOC: sleeplock0
+@@ -534 +537 @@
+-  if(lk != &ptable.lock){  //DOC: sleeplock2
++  if (exchange) {  //DOC: sleeplock2

@@ -243,6 +243,18 @@ kernel. `--jobs` controls local Make parallelism.
     process needs to be woken.
 84. **sched** checks lock ownership, lock depth, process state, and the
     interrupt flag in order. C handles panics and the context switch.
+85. **scheduler** finds the first runnable slot at or after the current
+    scan position. C switches context and resumes at the next slot.
+86. **sleep** checks that a process and lock exist and determines when
+    to exchange locks. C puts the process to sleep and restores its lock.
+87. **exit** identifies children that must be passed to init and decides
+    when init needs a wakeup.
+88. **sys_sbrk** fetches the delta and captures the old break before
+    resizing. It returns the old break on success.
+89. **sys_sleep** decides whether to keep waiting using unsigned tick
+    arithmetic, including when the clock counter wraps.
+90. **sys_kill** validates the PID argument and forwards it unchanged
+    to the kernel kill operation.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -297,21 +309,22 @@ free-list and physical page boundary decisions, interrupt nesting, and
 spinlock and sleep-lock ownership, page indexes and permissions, and
 page boundary calculations, sparse page-table traversal, address-space
 copy and cleanup decisions, kernel mapping order, and process
-selection, wakeup, and scheduler preconditions.
+selection, wakeup, lock exchange, scheduler preconditions, and
+process syscall argument handling.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through sched
+./example_projects/translate-xv6.sh --through sys_kill
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through sched --usertests` verifies and saves each pending
+Running `--through sys_kill --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

@@ -1,0 +1,28 @@
+--- a/proc.c
++++ b/proc.c
+@@ -256,6 +256,8 @@
+   return pid;
+ }
+
++extern int xv6_rust_exit(int, int);
++
+ // Exit the current process.  Does not return.
+ // An exited process remains in the zombie state
+ // until its parent calls wait() to find out it exited.
+@@ -289,11 +291,12 @@
+
+   // Pass abandoned children to init.
+   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+-    if(p->parent == curproc){
++    int action = xv6_rust_exit(p->parent == curproc, p->state == ZOMBIE);
++
++    if (action != 0)
+       p->parent = initproc;
+-      if(p->state == ZOMBIE)
+-        wakeup1(initproc);
+-    }
++    if (action == 2)
++      wakeup1(initproc);
+   }
+
+   // Jump into the scheduler, never to return.

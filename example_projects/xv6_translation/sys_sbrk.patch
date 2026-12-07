@@ -1,0 +1,30 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -42,18 +42,18 @@
+   return myproc()->pid;
+ }
+
++static uint
++sbrk_current(void)
++{
++  return myproc()->sz;
++}
++
++extern int xv6_rust_sys_sbrk(uint (*)(void), int (*)(int));
++
+ int
+ sys_sbrk(void)
+ {
+-  int addr;
+-  int n;
+-
+-  if(argint(0, &n) < 0)
+-    return -1;
+-  addr = myproc()->sz;
+-  if(growproc(n) < 0)
+-    return -1;
+-  return addr;
++  return xv6_rust_sys_sbrk(sbrk_current, growproc);
+ }
+
+ int

@@ -1,0 +1,20 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -56,6 +56,8 @@
+   return xv6_rust_sys_sbrk(sbrk_current, growproc);
+ }
+
++extern int xv6_rust_sys_sleep(uint, uint, int);
++
+ int
+ sys_sleep(void)
+ {
+@@ -66,7 +68,7 @@
+     return -1;
+   acquire(&tickslock);
+   ticks0 = ticks;
+-  while(ticks - ticks0 < n){
++  while (xv6_rust_sys_sleep(ticks0, ticks, n)) {
+     if(myproc()->killed){
+       release(&tickslock);
+       return -1;

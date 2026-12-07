@@ -356,6 +356,30 @@ extern void xv6_rust_kill_test(void);
 extern void xv6_rust_sched_test(void);
 #endif
 
+#ifdef XV6_RUST_SCHEDULER
+extern void xv6_rust_scheduler_test(void);
+#endif
+
+#ifdef XV6_RUST_SLEEP
+extern void xv6_rust_sleep_test(void);
+#endif
+
+#ifdef XV6_RUST_EXIT
+extern void xv6_rust_exit_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_SBRK
+extern void xv6_rust_sys_sbrk_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_SLEEP
+extern void xv6_rust_sys_sleep_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_KILL
+extern void xv6_rust_sys_kill_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -711,6 +735,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_SCHED
   xv6_rust_sched_test();
+#endif
+
+#ifdef XV6_RUST_SCHEDULER
+  xv6_rust_scheduler_test();
+#endif
+
+#ifdef XV6_RUST_SLEEP
+  xv6_rust_sleep_test();
+#endif
+
+#ifdef XV6_RUST_EXIT
+  xv6_rust_exit_test();
+#endif
+
+#ifdef XV6_RUST_SYS_SBRK
+  xv6_rust_sys_sbrk_test();
+#endif
+
+#ifdef XV6_RUST_SYS_SLEEP
+  xv6_rust_sys_sleep_test();
+#endif
+
+#ifdef XV6_RUST_SYS_KILL
+  xv6_rust_sys_kill_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");
