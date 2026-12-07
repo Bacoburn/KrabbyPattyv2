@@ -172,6 +172,18 @@ extern void xv6_rust_recover_from_log_test(void);
 extern void xv6_rust_initlog_test(void);
 #endif
 
+#ifdef XV6_RUST_FILEALLOC
+extern void xv6_rust_filealloc_test(void);
+#endif
+
+#ifdef XV6_RUST_FILEDUP
+extern void xv6_rust_filedup_test(void);
+#endif
+
+#ifdef XV6_RUST_FILECLOSE
+extern void xv6_rust_fileclose_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -343,6 +355,18 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_INITLOG
   xv6_rust_initlog_test();
+#endif
+
+#ifdef XV6_RUST_FILEALLOC
+  xv6_rust_filealloc_test();
+#endif
+
+#ifdef XV6_RUST_FILEDUP
+  xv6_rust_filedup_test();
+#endif
+
+#ifdef XV6_RUST_FILECLOSE
+  xv6_rust_fileclose_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

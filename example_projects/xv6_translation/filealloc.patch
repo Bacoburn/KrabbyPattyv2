@@ -1,0 +1,40 @@
+--- a/file.c
++++ b/file.c
+@@ -22,22 +22,29 @@
+   initlock(&ftable.lock, "ftable");
+ }
+
++extern int xv6_rust_filealloc(uint, int (*)(uint));
++
++static int
++file_ref_at(uint slot)
++{
++  return ftable.file[slot].ref;
++}
++
+ // Allocate a file structure.
+ struct file*
+ filealloc(void)
+ {
+-  struct file *f;
++  struct file *f = 0;
++  int slot;
+
+   acquire(&ftable.lock);
+-  for(f = ftable.file; f < ftable.file + NFILE; f++){
+-    if(f->ref == 0){
+-      f->ref = 1;
+-      release(&ftable.lock);
+-      return f;
+-    }
++  slot = xv6_rust_filealloc(NFILE, file_ref_at);
++  if (slot >= 0) {
++    f = &ftable.file[slot];
++    f->ref = 1;
+   }
+   release(&ftable.lock);
+-  return 0;
++  return f;
+ }
+
+ // Increment ref count for file f.

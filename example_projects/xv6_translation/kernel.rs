@@ -19,6 +19,9 @@ mod kernel_buffer_cache;
 #[cfg(xv6_rust_read_head)]
 mod kernel_log;
 
+#[cfg(xv6_rust_filealloc)]
+mod kernel_file;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

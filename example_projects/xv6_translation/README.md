@@ -27,6 +27,43 @@ explicit override available as `--endpoint http://127.0.0.1:11434/v1`.
 Use `--model` to set both stages to a different local tag. The default is
 ten Rust attempts per step with a 20-minute timeout per model request.
 
+## Use multiple GPU workers
+
+Use the same checkout revision and model tag on each worker. Run Ollama
+on each GPU node and give each extra worker a different pending stage.
+From the shared repository checkout, run one command per extra worker.
+
+```bash
+# Worker 1
+./example_projects/translate-xv6.sh --draft filedup \
+  --draft-dir "$PWD/example_projects/generated/xv6-drafts"
+
+# Worker 2
+./example_projects/translate-xv6.sh --draft fileclose \
+  --draft-dir "$PWD/example_projects/generated/xv6-drafts"
+```
+
+A draft contains a plan and an unverified Rust candidate. Draft workers
+use their own model endpoints and need no QEMU or Rust installation.
+They publish drafts atomically to the shared directory. The main worker
+can translate earlier stages while the draft workers are running.
+
+```bash
+./example_projects/translate-xv6.sh --qemu "$qemu" \
+  --draft-dir "$PWD/example_projects/generated/xv6-drafts" \
+  --through fileclose --usertests
+```
+
+The main worker uses ready drafts as first attempts and validates each
+with the preceding accepted stages. It generates locally when a draft
+is missing or stale and requests a repair if validation fails. Run one
+coordinator per output directory.
+
+For faster iteration, omit `--usertests` during generation to keep the
+focused kernel and QEMU checks for each candidate. Then run
+`--check-only --usertests` to require the full suite on the combined
+kernel. `--jobs` controls local Make parallelism.
+
 ## Steps and verification
 
 1. **namecmp** compares xv6's 14-byte names.
@@ -114,8 +151,15 @@ ten Rust attempts per step with a 20-minute timeout per model request.
     and clears the on-disk header in order.
 38. **initlog** checks that the journal header fits within a disk block and
     orders lock initialization, superblock setup, and recovery.
+39. **filealloc** selects the first free entry in the system file table.
+    C holds the table lock and claims the slot.
+40. **filedup** increments a live file reference. C holds the table lock
+    and keeps the same file handle.
+41. **fileclose** decrements the reference count and selects last-close
+    cleanup. C releases the table lock before closing the pipe or
+    dropping the inode reference.
 
-For the final three stages, Rust returns the action sequence and C
+For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
 
 The first run builds and boots the original C kernel. In the temporary build,
@@ -156,21 +200,22 @@ after reading a different file that spans more blocks than the cache holds.
 The kernel checks exercise the exact journal header bytes, empty headers,
 count validation, source and destination order for journal writes and
 replay, duplicate entries and dirty flags, reservation capacity,
-and the ordering of commit, recovery, and initialization.
+the ordering of commit, recovery, and initialization, and file table
+allocation and reference counts.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through initlog
+./example_projects/translate-xv6.sh --through fileclose
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through initlog --usertests` verifies and saves each pending
+Running `--through fileclose --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

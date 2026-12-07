@@ -2,6 +2,8 @@
 
 import argparse
 import fcntl
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -516,6 +518,26 @@ lock. LoadGeometry reads the selected device's superblock and records
 its journal start, its journal size, and the device. Recover performs
 boot recovery only after the lock and geometry have been set. C owns and
 executes these operations, and Stop ends the plan.""",
+    "filealloc": """Provide pub fn filealloc(
+    slots: usize, ref_at: impl FnMut(usize) -> i32,
+) -> Option<usize>.
+Visit the slots from 0 to slots - 1 in order. Return Some(index) at the
+first slot with a reference count of zero, and stop calling ref_at after
+that match. Return None when no slot is free, including an empty table.
+C holds the file-table lock and sets the selected slot's count to one.""",
+    "filedup": """Provide pub fn filedup(refs: i32) -> Option<i32>.
+Return None when refs is less than one. Otherwise return Some(refs + 1).
+Valid reference counts fit i32 after incrementing. C owns the lock,
+panics on None, and returns the same file handle after storing the count.""",
+    "fileclose": """Import super::CloseAction and provide
+pub fn fileclose(refs: i32, kind: i32) -> Option<(i32, CloseAction)>.
+Return None when refs is less than one. Otherwise decrement refs by one.
+If the new count is positive, return it with CloseAction::Retain for
+any kind. At zero, pair 0 with ClosePipe for FD_PIPE (1), PutInode for
+FD_INODE (2), or Release for any other kind. All action variants belong
+to CloseAction. When the count reaches zero, C copies the file and
+marks its slot free while holding the lock. C releases the lock before
+closing any pipe or dropping any inode reference.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -548,7 +570,7 @@ def default_endpoint():
 
 def c_function(path, function):
     source = (SOURCE / path).read_text(encoding="utf-8")
-    pattern = rf"^(?:static )?(?:void|int|uint|char\*|struct (?:inode|buf)\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
+    pattern = rf"^(?:static )?(?:void|int|uint|char\*|struct (?:inode|buf|file)\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
     match = re.search(pattern, source, re.MULTILINE | re.DOTALL)
     if match is None:
         raise TranslationError(f"could not find {function} in the vendored {path}")
@@ -559,7 +581,7 @@ def prompt_context(step):
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open")
     if step in sysfile_steps:
         path = "sysfile.c"
-    elif step in ("fileread", "filewrite"):
+    elif step in ("fileread", "filewrite", "filealloc", "filedup", "fileclose"):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
@@ -654,6 +676,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_buffer_cache.rs", rust_dir / "kernel_buffer_cache.rs")
         if "read_head" in sources:
             shutil.copyfile(HERE / "kernel_log.rs", rust_dir / "kernel_log.rs")
+        if "filealloc" in sources:
+            shutil.copyfile(HERE / "kernel_file.rs", rust_dir / "kernel_file.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]
@@ -714,35 +738,99 @@ def publish(output, step, source, plan, build_dir, build_log, console):
         checkpoint.rename(output / step)
 
 
-def translate_step(args, qemu, step, sources):
-    context = prompt_context(step)
-    plan_cache = args.output_dir / ".plans"
+def stage_plan(args, step, context, plan_cache):
     plan_cache.mkdir(exist_ok=True)
-    plan = translation_plan(
+    return translation_plan(
         args, plan_cache / f"{step}.md", prompt=PLANNER_PROMPT, context=context,
         announce=lambda: print(f"{step} is requesting a plan from {args.model}.", flush=True),
     )
-    initial = [
+
+
+def coding_messages(context, plan):
+    return [
         {"role": "system", "content": CODER_PROMPT},
         {"role": "user", "content": f"{context}\n\nAdvisory translation plan\n\n{plan}"},
     ]
+
+
+def draft_key(context):
+    return hashlib.sha256("\0".join((context, PLANNER_PROMPT, CODER_PROMPT)).encode()).hexdigest()
+
+
+def write_draft(args):
+    step = args.draft
+    context = prompt_context(step)
+    args.draft_dir.mkdir(parents=True, exist_ok=True)
+    path = args.draft_dir / f"{step}.json"
+    # Each worker owns its temporary files. The coordinator sees only complete drafts.
+    with tempfile.TemporaryDirectory(prefix=f".{step}-", dir=args.draft_dir) as directory:
+        temporary = Path(directory)
+        plan = stage_plan(args, step, context, temporary)
+        messages = coding_messages(context, plan)
+        for attempt in range(1, args.attempts + 1):
+            print(f"{step} is requesting a draft from {args.model} ({attempt}/{args.attempts}).",
+                  flush=True)
+            try:
+                source = request_translation(args, messages, recover_fenced_truncation=True)
+            except (ModelTimeoutError, ModelOutputError) as error:
+                print(error, file=sys.stderr, flush=True)
+                continue
+            draft = temporary / path.name
+            draft.write_text(json.dumps({
+                "model": args.model, "key": draft_key(context), "plan": plan, "source": source,
+            }), encoding="utf-8")
+            draft.replace(path)
+            print(f"Saved draft {path}. Kernel verification is pending.", flush=True)
+            return
+    raise TranslationError(f"{step} exhausted {args.attempts} draft attempts")
+
+
+def read_draft(args, step, context):
+    if args.draft_dir is None:
+        return None
+    path = args.draft_dir / f"{step}.json"
+    try:
+        draft = json.loads(path.read_text(encoding="utf-8"))
+        if (isinstance(draft, dict) and draft.get("model") == args.model
+                and draft.get("key") == draft_key(context)
+                and all(isinstance(draft.get(key), str) and draft[key].strip()
+                        for key in ("plan", "source"))):
+            return draft
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        print(f"Ignoring unreadable draft {path}: {error}", file=sys.stderr, flush=True)
+        return None
+    print(f"Ignoring stale or invalid draft {path}.", file=sys.stderr, flush=True)
+    return None
+
+
+def translate_step(args, qemu, step, sources):
+    context = prompt_context(step)
+    draft = read_draft(args, step, context)
+    plan = draft["plan"] if draft else stage_plan(args, step, context, args.output_dir / ".plans")
+    initial = coding_messages(context, plan)
     messages = initial
     for attempt in range(1, args.attempts + 1):
-        print(f"{step} is requesting Rust from {args.model} ({attempt}/{args.attempts}).",
-              flush=True)
-        try:
-            source = request_translation(args, messages, recover_fenced_truncation=True)
-        except ModelTimeoutError as error:
-            print(error, file=sys.stderr, flush=True)
-            continue
-        except ModelOutputError as error:
-            print(error, file=sys.stderr, flush=True)
-            messages = [
-                initial[0],
-                {"role": "user", "content": f"{context}\n\nThe previous response was incomplete "
-                 f"({error}). Return only the complete Rust source."},
-            ]
-            continue
+        if attempt == 1 and draft:
+            print(f"{step} is validating its worker draft.", flush=True)
+            source = draft["source"]
+        else:
+            print(f"{step} is requesting Rust from {args.model} ({attempt}/{args.attempts}).",
+                  flush=True)
+            try:
+                source = request_translation(args, messages, recover_fenced_truncation=True)
+            except ModelTimeoutError as error:
+                print(error, file=sys.stderr, flush=True)
+                continue
+            except ModelOutputError as error:
+                print(error, file=sys.stderr, flush=True)
+                messages = [
+                    initial[0],
+                    {"role": "user", "content": f"{context}\n\nThe previous response was incomplete "
+                     f"({error}). Return only the complete Rust source."},
+                ]
+                continue
         try:
             with tempfile.TemporaryDirectory(prefix=f"xv6-{step}-") as directory:
                 build_dir = Path(directory) / "build"
@@ -812,9 +900,11 @@ def main():
     mode.add_argument("--baseline", action="store_true", help="boot and test the original C kernel")
     mode.add_argument("--check-only", action="store_true", help="rebuild and retest accepted slices")
     mode.add_argument("--through", choices=tuple(STEPS), help="translate all pending slices up to this step")
+    mode.add_argument("--draft", choices=tuple(STEPS), help="generate an unverified draft for one stage")
     parser.add_argument("--model", default="qwen3-coder-next", help="model for both planning and code")
     parser.add_argument("--endpoint", default=default_endpoint(), help="OpenAI-compatible Ollama base URL")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT)
+    parser.add_argument("--draft-dir", type=Path, help="shared directory for writing or reading worker drafts")
     parser.add_argument("--attempts", type=positive, default=10)
     parser.add_argument("--model-timeout", type=positive, default=1200)
     parser.add_argument("--build-timeout", type=positive, default=180)
@@ -824,11 +914,17 @@ def main():
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--qemu", help="path to qemu-system-i386 or qemu-system-x86_64")
     args = parser.parse_args()
+    if args.draft is not None and args.draft_dir is None:
+        parser.error("--draft requires --draft-dir")
     args.output_dir = args.output_dir.resolve()
+    if args.draft_dir is not None:
+        args.draft_dir = args.draft_dir.resolve()
     args.planner_model = args.model
     args.planner_reasoning_effort = args.planner_max_tokens = None
     try:
-        if args.list_steps:
+        if args.draft is not None:
+            write_draft(args)
+        elif args.list_steps:
             run_stages(args)
         else:
             args.output_dir.mkdir(parents=True, exist_ok=True)

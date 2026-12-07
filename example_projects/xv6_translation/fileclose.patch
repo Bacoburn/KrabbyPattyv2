@@ -1,0 +1,45 @@
+--- a/file.c
++++ b/file.c
+@@ -64,27 +64,37 @@
+   return f;
+ }
+
++extern int xv6_rust_fileclose(int*, int);
++
++enum file_close_action {
++  FILE_RETAIN = 0,
++  FILE_RELEASE = 1,
++  FILE_CLOSE_PIPE = 2,
++  FILE_PUT_INODE = 3,
++};
++
+ // Close file f.  (Decrement ref count, close when reaches 0.)
+ void
+ fileclose(struct file *f)
+ {
+   struct file ff;
++  int action;
+
+   acquire(&ftable.lock);
+-  if(f->ref < 1)
++  action = xv6_rust_fileclose(&f->ref, f->type);
++  if (action < 0)
+     panic("fileclose");
+-  if(--f->ref > 0){
++  if (action == FILE_RETAIN) {
+     release(&ftable.lock);
+     return;
+   }
+   ff = *f;
+-  f->ref = 0;
+   f->type = FD_NONE;
+   release(&ftable.lock);
+
+-  if(ff.type == FD_PIPE)
++  if (action == FILE_CLOSE_PIPE)
+     pipeclose(ff.pipe, ff.writable);
+-  else if(ff.type == FD_INODE){
++  else if (action == FILE_PUT_INODE) {
+     begin_op();
+     iput(ff.ip);
+     end_op();

@@ -1,0 +1,24 @@
+--- a/file.c
++++ b/file.c
+@@ -47,14 +47,19 @@
+   return f;
+ }
+
++extern int xv6_rust_filedup(int);
++
+ // Increment ref count for file f.
+ struct file*
+ filedup(struct file *f)
+ {
++  int refs;
++
+   acquire(&ftable.lock);
+-  if(f->ref < 1)
++  refs = xv6_rust_filedup(f->ref);
++  if (refs < 0)
+     panic("filedup");
+-  f->ref++;
++  f->ref = refs;
+   release(&ftable.lock);
+   return f;
+ }
