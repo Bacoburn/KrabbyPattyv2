@@ -1,0 +1,33 @@
+--- a/pipe.c
++++ b/pipe.c
+@@ -104,14 +104,17 @@
+ }
+
+ //PAGEBREAK: 40
++extern uint xv6_rust_pipewrite(uint, uint, uint, uint);
++
+ int
+ pipewrite(struct pipe *p, char *addr, int n)
+ {
+-  int i;
++  int i, end;
++  uint count;
+
+   acquire(&p->lock);
+-  for(i = 0; i < n; i++){
+-    while(p->nwrite == p->nread + PIPESIZE){  //DOC: pipewrite-full
++  for (i = 0; i < n;) {
++    while ((count = xv6_rust_pipewrite(p->nread, p->nwrite, n - i, PIPESIZE)) == 0) {
+       if(p->readopen == 0 || myproc()->killed){
+         release(&p->lock);
+         return -1;
+@@ -119,7 +122,8 @@
+       wakeup(&p->nread);
+       sleep(&p->nwrite, &p->lock);  //DOC: pipewrite-sleep
+     }
+-    p->data[p->nwrite++ % PIPESIZE] = addr[i];
++    for (end = i + count; i < end; i++)
++      p->data[p->nwrite++ % PIPESIZE] = addr[i];
+   }
+   wakeup(&p->nread);  //DOC: pipewrite-wakeup1
+   release(&p->lock);

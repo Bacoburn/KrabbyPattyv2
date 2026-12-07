@@ -638,6 +638,54 @@ end. Otherwise set the read end to closed and preserve the write end.
 Return the updated read flag, updated write flag, and a flag that is
 true exactly when both ends are closed. C holds the pipe lock, wakes
 the appropriate waiters, and frees the pipe after unlocking.""",
+    "pipealloc": """Provide pub fn pipealloc(
+    allocate_read: impl FnOnce() -> bool, allocate_write: impl FnOnce() -> bool,
+    allocate_buffer: impl FnOnce() -> bool,
+) -> bool.
+Call the read file allocator, the write file allocator, and the page
+allocator in that order. Stop at the first false result and return
+false. Return true only when all three succeed. C stores the allocations,
+initializes both endpoints and the pipe, and frees resources on failure.""",
+    "piperead": """Provide pub fn piperead(
+    nread: u32, nwrite: u32, write_open: bool, requested: i32,
+) -> Option<u32>.
+Return None when the counters are equal and the write end is open.
+This requests a wait even when requested is zero or negative. Otherwise
+return Some(min(requested.max(0) as u32, nwrite.wrapping_sub(nread))).
+A closed and empty pipe returns Some(0). C holds the lock, sleeps and
+retries the decision when needed, and copies the chosen bytes.""",
+    "pipewrite": """Provide pub fn pipewrite(
+    nread: u32, nwrite: u32, remaining: u32, capacity: u32,
+) -> u32.
+Compute occupancy using nwrite.wrapping_sub(nread). The occupancy is
+at most capacity. Return the smaller of remaining and capacity minus
+occupancy. Zero is returned when the pipe is full or remaining is zero.
+C owns the lock, waits and retries a full pipe, and copies the bytes.""",
+    "kalloc": """Provide pub fn kalloc<T: Copy>(
+    head: Option<T>, next: impl FnOnce(T) -> Option<T>,
+) -> Option<(T, Option<T>)>.
+Return None for an empty free list without calling next. For Some(page),
+call next(page) exactly once and return Some((page, successor)), including
+when successor is None. Handles are opaque. C owns the allocator lock
+and the adapter reads and updates the list's raw pointers.""",
+    "kfree": """Provide pub fn kfree(
+    address: u32, kernel_end: u32, kernel_base: u32,
+    physical_top: u32, page_size: u32,
+) -> bool.
+The page size is positive. Accept exactly when address is aligned to
+page_size, address is at least kernel_end, and
+address.wrapping_sub(kernel_base) is strictly below physical_top.
+All addresses are 32-bit unsigned values. C fills and links the valid
+page while retaining the original locking behavior.""",
+    "freerange": """Provide pub fn freerange(
+    start: u32, end: u32, page_size: u32,
+) -> Option<(u32, u32)>.
+The page size is a positive power of two. Round start upward to the
+first aligned address, preserving it when already aligned. If rounding
+overflows, or the range contains no full page, return None.
+Otherwise return Some((first_aligned_address, (end - first_aligned_address) / page_size)).
+The end is exclusive and a partial page at the end is excluded.
+C frees the planned pages in increasing order.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -685,8 +733,8 @@ def c_function(path, function):
 
 def prompt_context(step):
     instructions = f"Required behavior for {step}\n\n{STEPS[step]}"
-    if step == "sys_chdir":
-        # The full syscall includes operations owned by the fixed C adapter.
+    if step in ("sys_chdir", "piperead", "pipewrite", "kalloc", "kfree", "freerange"):
+        # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
                      "fdalloc", "argfd", "sys_dup", "sys_read", "sys_write", "sys_fstat",
@@ -697,7 +745,7 @@ def prompt_context(step):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
-    elif step == "pipeclose":
+    elif step in ("pipeclose", "pipealloc"):
         path = "pipe.c"
     elif step in ("read_head", "write_head", "write_log", "install_trans",
                   "log_write", "begin_op", "end_op", "commit", "recover_from_log", "initlog"):
@@ -792,6 +840,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_log.rs", rust_dir / "kernel_log.rs")
         if "filealloc" in sources:
             shutil.copyfile(HERE / "kernel_file.rs", rust_dir / "kernel_file.rs")
+        if "kalloc" in sources:
+            shutil.copyfile(HERE / "kernel_pages.rs", rust_dir / "kernel_pages.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

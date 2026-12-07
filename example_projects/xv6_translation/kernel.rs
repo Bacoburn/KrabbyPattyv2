@@ -22,6 +22,9 @@ mod kernel_log;
 #[cfg(xv6_rust_filealloc)]
 mod kernel_file;
 
+#[cfg(xv6_rust_kalloc)]
+mod kernel_pages;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

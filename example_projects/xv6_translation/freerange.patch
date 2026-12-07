@@ -1,0 +1,23 @@
+--- a/kalloc.c
++++ b/kalloc.c
+@@ -43,13 +43,16 @@
+   kmem.use_lock = 1;
+ }
+
++extern uint xv6_rust_freerange(uint, uint, uint, uint*);
++
+ void
+ freerange(void *vstart, void *vend)
+ {
+-  char *p;
+-  p = (char*)PGROUNDUP((uint)vstart);
+-  for(; p + PGSIZE <= (char*)vend; p += PGSIZE)
+-    kfree(p);
++  uint first, count;
++
++  count = xv6_rust_freerange((uint)vstart, (uint)vend, PGSIZE, &first);
++  for (; count != 0; count--, first += PGSIZE)
++    kfree((char*)first);
+ }
+ //PAGEBREAK: 21
+ extern int xv6_rust_kfree(uint, uint, uint, uint, uint);

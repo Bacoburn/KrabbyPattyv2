@@ -79,6 +79,21 @@ mod generated_sys_pipe;
 #[forbid(unsafe_code)]
 mod generated_pipeclose;
 
+#[cfg(xv6_rust_pipealloc)]
+#[path = "pipealloc.rs"]
+#[forbid(unsafe_code)]
+mod generated_pipealloc;
+
+#[cfg(xv6_rust_piperead)]
+#[path = "piperead.rs"]
+#[forbid(unsafe_code)]
+mod generated_piperead;
+
+#[cfg(xv6_rust_pipewrite)]
+#[path = "pipewrite.rs"]
+#[forbid(unsafe_code)]
+mod generated_pipewrite;
+
 #[cfg(xv6_rust_fdalloc)]
 type FilePtr = *mut core::ffi::c_void;
 
@@ -376,6 +391,63 @@ pub unsafe extern "C" fn xv6_rust_pipeclose(
         *write_open = i32::from(write);
     }
     i32::from(free)
+}
+
+#[cfg(xv6_rust_pipealloc)]
+extern "C" {
+    fn xv6_pipe_alloc_read(args: SyscallArgsPtr) -> i32;
+    fn xv6_pipe_alloc_write(args: SyscallArgsPtr) -> i32;
+    fn xv6_pipe_alloc_buffer(args: SyscallArgsPtr) -> i32;
+}
+
+/// # Safety
+/// args points to the C caller's exclusive state for allocating a pipe.
+#[cfg(xv6_rust_pipealloc)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_pipealloc(args: SyscallArgsPtr) -> i32 {
+    i32::from(generated_pipealloc::pipealloc(
+        || unsafe { xv6_pipe_alloc_read(args) != 0 },
+        || unsafe { xv6_pipe_alloc_write(args) != 0 },
+        || unsafe { xv6_pipe_alloc_buffer(args) != 0 },
+    ))
+}
+
+#[cfg(xv6_rust_piperead)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_piperead(
+    nread: u32,
+    nwrite: u32,
+    write_open: i32,
+    requested: i32,
+) -> i32 {
+    let Some(count) = generated_piperead::piperead(nread, nwrite, write_open != 0, requested)
+    else {
+        return -1;
+    };
+    require(
+        count <= requested.max(0) as u32 && count <= nwrite.wrapping_sub(nread),
+        c"piperead: count exceeds the request or unread bytes",
+    );
+    count as i32
+}
+
+#[cfg(xv6_rust_pipewrite)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_pipewrite(
+    nread: u32,
+    nwrite: u32,
+    remaining: u32,
+    capacity: u32,
+) -> u32 {
+    let count = generated_pipewrite::pipewrite(nread, nwrite, remaining, capacity);
+    require(
+        count <= remaining
+            && capacity
+                .checked_sub(nwrite.wrapping_sub(nread))
+                .is_some_and(|space| count <= space),
+        c"pipewrite: count exceeds the request or pipe space",
+    );
+    count
 }
 
 #[no_mangle]
@@ -737,5 +809,70 @@ pub extern "C" fn xv6_rust_pipeclose_test() {
             && pipeclose(true, false, true) == (true, false, false)
             && pipeclose(false, true, false) == (false, true, false),
         c"pipeclose check: close only the selected end and free only after both ends close",
+    );
+}
+
+#[cfg(xv6_rust_pipealloc)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_pipealloc_test() {
+    use core::cell::Cell;
+    use generated_pipealloc::pipealloc;
+
+    for successful in 0..=3 {
+        let calls = Cell::new(0);
+        let failure =
+            c"pipealloc check: allocate read file, write file, then buffer and stop on failure";
+        let result = pipealloc(
+            || {
+                require(calls.replace(1) == 0, failure);
+                successful >= 1
+            },
+            || {
+                require(calls.replace(2) == 1 && successful >= 1, failure);
+                successful >= 2
+            },
+            || {
+                require(calls.replace(3) == 2 && successful >= 2, failure);
+                successful == 3
+            },
+        );
+        require(
+            result == (successful == 3) && calls.get() == (successful + 1).min(3),
+            failure,
+        );
+    }
+}
+
+#[cfg(xv6_rust_piperead)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_piperead_test() {
+    use generated_piperead::piperead;
+
+    require(
+        piperead(4, 4, true, 0).is_none()
+            && piperead(4, 4, true, -1).is_none()
+            && piperead(4, 4, false, 8) == Some(0)
+            && piperead(4, 8, true, -1) == Some(0)
+            && piperead(4, 8, false, 8) == Some(4)
+            && piperead(u32::MAX - 2, 2, true, 8) == Some(5)
+            && piperead(u32::MAX - 2, 2, true, 3) == Some(3),
+        c"piperead check: wait only on an open empty pipe, then bound reads across counter wrap",
+    );
+}
+
+#[cfg(xv6_rust_pipewrite)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_pipewrite_test() {
+    use generated_pipewrite::pipewrite;
+
+    require(
+        pipewrite(7, 7, 2, 512) == 2
+            && pipewrite(7, 7, 0, 512) == 0
+            && pipewrite(7, 517, 8, 512) == 2
+            && pipewrite(7, 519, 8, 512) == 0
+            && pipewrite(u32::MAX - 2, 2, 512, 512) == 507
+            && pipewrite(u32::MAX - 1, 510, 1, 512) == 0
+            && pipewrite(20, 26, 9, 8) == 2,
+        c"pipewrite check: fit the request into free ring space, including wrapped counters",
     );
 }

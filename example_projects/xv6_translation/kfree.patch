@@ -1,0 +1,20 @@
+--- a/kalloc.c
++++ b/kalloc.c
+@@ -52,6 +52,8 @@
+     kfree(p);
+ }
+ //PAGEBREAK: 21
++extern int xv6_rust_kfree(uint, uint, uint, uint, uint);
++
+ // Free the page of physical memory pointed at by v,
+ // which normally should have been returned by a
+ // call to kalloc().  (The exception is when
+@@ -61,7 +63,7 @@
+ {
+   struct run *r;
+
+-  if((uint)v % PGSIZE || v < end || V2P(v) >= PHYSTOP)
++  if (!xv6_rust_kfree((uint)v, (uint)end, KERNBASE, PHYSTOP, PGSIZE))
+     panic("kfree");
+
+   // Fill with junk to catch dangling refs.

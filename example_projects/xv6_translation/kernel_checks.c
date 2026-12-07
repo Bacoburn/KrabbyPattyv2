@@ -236,6 +236,30 @@ extern void xv6_rust_sys_pipe_test(void);
 extern void xv6_rust_pipeclose_test(void);
 #endif
 
+#ifdef XV6_RUST_PIPEALLOC
+extern void xv6_rust_pipealloc_test(void);
+#endif
+
+#ifdef XV6_RUST_PIPEREAD
+extern void xv6_rust_piperead_test(void);
+#endif
+
+#ifdef XV6_RUST_PIPEWRITE
+extern void xv6_rust_pipewrite_test(void);
+#endif
+
+#ifdef XV6_RUST_KALLOC
+extern void xv6_rust_kalloc_test(void);
+#endif
+
+#ifdef XV6_RUST_KFREE
+extern void xv6_rust_kfree_test(void);
+#endif
+
+#ifdef XV6_RUST_FREERANGE
+extern void xv6_rust_freerange_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -471,6 +495,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_PIPECLOSE
   xv6_rust_pipeclose_test();
+#endif
+
+#ifdef XV6_RUST_PIPEALLOC
+  xv6_rust_pipealloc_test();
+#endif
+
+#ifdef XV6_RUST_PIPEREAD
+  xv6_rust_piperead_test();
+#endif
+
+#ifdef XV6_RUST_PIPEWRITE
+  xv6_rust_pipewrite_test();
+#endif
+
+#ifdef XV6_RUST_KALLOC
+  xv6_rust_kalloc_test();
+#endif
+
+#ifdef XV6_RUST_KFREE
+  xv6_rust_kfree_test();
+#endif
+
+#ifdef XV6_RUST_FREERANGE
+  xv6_rust_freerange_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

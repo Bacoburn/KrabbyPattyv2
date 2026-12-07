@@ -1,0 +1,32 @@
+--- a/pipe.c
++++ b/pipe.c
+@@ -126,24 +126,23 @@
+   return n;
+ }
+
++extern int xv6_rust_piperead(uint, uint, int, int);
++
+ int
+ piperead(struct pipe *p, char *addr, int n)
+ {
+-  int i;
++  int i, count;
+
+   acquire(&p->lock);
+-  while(p->nread == p->nwrite && p->writeopen){  //DOC: pipe-empty
++  while ((count = xv6_rust_piperead(p->nread, p->nwrite, p->writeopen, n)) < 0) {
+     if(myproc()->killed){
+       release(&p->lock);
+       return -1;
+     }
+     sleep(&p->nread, &p->lock); //DOC: piperead-sleep
+   }
+-  for(i = 0; i < n; i++){  //DOC: piperead-copy
+-    if(p->nread == p->nwrite)
+-      break;
++  for(i = 0; i < count; i++)  //DOC: piperead-copy
+     addr[i] = p->data[p->nread++ % PIPESIZE];
+-  }
+   wakeup(&p->nwrite);  //DOC: piperead-wakeup
+   release(&p->lock);
+   return i;

@@ -183,6 +183,18 @@ kernel. `--jobs` controls local Make parallelism.
     descriptor and file allocations on failure.
 54. **pipeclose** closes the selected end and decides when both ends are
     closed. C wakes the opposite end and frees the pipe after unlocking.
+55. **pipealloc** orders the two file allocations and the pipe buffer
+    allocation. C initializes the pipe and releases partial allocations.
+56. **piperead** decides when to wait and limits reads to available bytes,
+    including when the ring counters wrap. C copies bytes and wakes writers.
+57. **pipewrite** limits each batch to free ring space. C copies bytes,
+    waits for space, and wakes readers.
+58. **kalloc** selects the free-list head and its successor. C handles
+    locking and the Rust adapter updates the intrusive list.
+59. **kfree** validates page alignment and the kernel and physical memory
+    bounds before C fills the page and puts it back on the free list.
+60. **freerange** finds the aligned whole pages in an exclusive range.
+    C frees those pages in address order during allocator initialization.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -232,21 +244,22 @@ replay, duplicate entries and dirty flags, reservation capacity,
 the ordering of commit, recovery, and initialization, file table reference
 counts, descriptor lookup and allocation, duplication order, the
 short-circuit order and exact buffer sizes for syscall argument checks,
-device number conversion, and pipe descriptor and close decisions.
+device number conversion, pipe lifecycle and counter wraparound, and
+free-list and physical page boundary decisions.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through pipeclose
+./example_projects/translate-xv6.sh --through freerange
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through pipeclose --usertests` verifies and saves each pending
+Running `--through freerange --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

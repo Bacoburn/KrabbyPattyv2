@@ -1,0 +1,50 @@
+--- a/pipe.c
++++ b/pipe.c
+@@ -19,16 +19,43 @@
+   int writeopen;  // write fd is still open
+ };
+
++struct xv6_pipe_alloc {
++  struct file **read_file;
++  struct file **write_file;
++  struct pipe *buffer;
++};
++
++int
++xv6_pipe_alloc_read(struct xv6_pipe_alloc *args)
++{
++  return (*args->read_file = filealloc()) != 0;
++}
++
++int
++xv6_pipe_alloc_write(struct xv6_pipe_alloc *args)
++{
++  return (*args->write_file = filealloc()) != 0;
++}
++
++int
++xv6_pipe_alloc_buffer(struct xv6_pipe_alloc *args)
++{
++  return (args->buffer = (struct pipe*)kalloc()) != 0;
++}
++
++extern int xv6_rust_pipealloc(struct xv6_pipe_alloc*);
++
+ int
+ pipealloc(struct file **f0, struct file **f1)
+ {
++  struct xv6_pipe_alloc args = { .read_file = f0, .write_file = f1 };
+   struct pipe *p;
++  int allocated;
+
+-  p = 0;
+   *f0 = *f1 = 0;
+-  if((*f0 = filealloc()) == 0 || (*f1 = filealloc()) == 0)
+-    goto bad;
+-  if((p = (struct pipe*)kalloc()) == 0)
++  allocated = xv6_rust_pipealloc(&args);
++  p = args.buffer;
++  if (!allocated || *f0 == 0 || *f1 == 0 || p == 0)
+     goto bad;
+   p->readopen = 1;
+   p->writeopen = 1;

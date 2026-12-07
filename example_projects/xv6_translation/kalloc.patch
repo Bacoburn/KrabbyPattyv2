@@ -1,0 +1,29 @@
+--- a/kalloc.c
++++ b/kalloc.c
+@@ -76,21 +76,20 @@
+     release(&kmem.lock);
+ }
+
++extern char *xv6_rust_kalloc(struct run**);
++
+ // Allocate one 4096-byte page of physical memory.
+ // Returns a pointer that the kernel can use.
+ // Returns 0 if the memory cannot be allocated.
+ char*
+ kalloc(void)
+ {
+-  struct run *r;
++  char *page;
+
+   if(kmem.use_lock)
+     acquire(&kmem.lock);
+-  r = kmem.freelist;
+-  if(r)
+-    kmem.freelist = r->next;
++  page = xv6_rust_kalloc(&kmem.freelist);
+   if(kmem.use_lock)
+     release(&kmem.lock);
+-  return (char*)r;
++  return page;
+ }
+-
