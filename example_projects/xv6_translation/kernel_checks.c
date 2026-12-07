@@ -260,6 +260,30 @@ extern void xv6_rust_kfree_test(void);
 extern void xv6_rust_freerange_test(void);
 #endif
 
+#ifdef XV6_RUST_HOLDING
+extern void xv6_rust_holding_test(void);
+#endif
+
+#ifdef XV6_RUST_PUSHCLI
+extern void xv6_rust_pushcli_test(void);
+#endif
+
+#ifdef XV6_RUST_POPCLI
+extern void xv6_rust_popcli_test(void);
+#endif
+
+#ifdef XV6_RUST_HOLDINGSLEEP
+extern void xv6_rust_holdingsleep_test(void);
+#endif
+
+#ifdef XV6_RUST_ACQUIRESLEEP
+extern void xv6_rust_acquiresleep_test(void);
+#endif
+
+#ifdef XV6_RUST_RELEASESLEEP
+extern void xv6_rust_releasesleep_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -519,6 +543,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_FREERANGE
   xv6_rust_freerange_test();
+#endif
+
+#ifdef XV6_RUST_HOLDING
+  xv6_rust_holding_test();
+#endif
+
+#ifdef XV6_RUST_PUSHCLI
+  xv6_rust_pushcli_test();
+#endif
+
+#ifdef XV6_RUST_POPCLI
+  xv6_rust_popcli_test();
+#endif
+
+#ifdef XV6_RUST_HOLDINGSLEEP
+  xv6_rust_holdingsleep_test();
+#endif
+
+#ifdef XV6_RUST_ACQUIRESLEEP
+  xv6_rust_acquiresleep_test();
+#endif
+
+#ifdef XV6_RUST_RELEASESLEEP
+  xv6_rust_releasesleep_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

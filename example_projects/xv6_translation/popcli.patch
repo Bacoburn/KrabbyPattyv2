@@ -1,0 +1,26 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -124,14 +124,20 @@
+   xv6_rust_pushcli(&cpu->ncli, &cpu->intena, eflags & FL_IF);
+ }
+
++extern int xv6_rust_popcli(int*, int);
++
+ void
+ popcli(void)
+ {
++  struct cpu *cpu;
++  int enable;
++
+   if(readeflags()&FL_IF)
+     panic("popcli - interruptible");
+-  if(--mycpu()->ncli < 0)
++  cpu = mycpu();
++  enable = xv6_rust_popcli(&cpu->ncli, cpu->intena);
++  if (enable < 0)
+     panic("popcli");
+-  if(mycpu()->ncli == 0 && mycpu()->intena)
++  if (enable)
+     sti();
+ }
+-

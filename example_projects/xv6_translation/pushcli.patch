@@ -1,0 +1,24 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -110,16 +110,18 @@
+ // it takes two popcli to undo two pushcli.  Also, if interrupts
+ // are off, then pushcli, popcli leaves them off.
+
++extern void xv6_rust_pushcli(int*, int*, int);
++
+ void
+ pushcli(void)
+ {
+   int eflags;
++  struct cpu *cpu;
+
+   eflags = readeflags();
+   cli();
+-  if(mycpu()->ncli == 0)
+-    mycpu()->intena = eflags & FL_IF;
+-  mycpu()->ncli += 1;
++  cpu = mycpu();
++  xv6_rust_pushcli(&cpu->ncli, &cpu->intena, eflags & FL_IF);
+ }
+
+ void

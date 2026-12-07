@@ -1,0 +1,25 @@
+--- a/sleeplock.c
++++ b/sleeplock.c
+@@ -19,16 +19,19 @@
+   lk->pid = 0;
+ }
+
++extern int xv6_rust_acquiresleep(uint);
++
+ void
+ acquiresleep(struct sleeplock *lk)
+ {
++  int pid;
++
+   acquire(&lk->lk);
+-  while (lk->locked) {
++  while ((pid = xv6_rust_acquiresleep(lk->locked)) < 0)
+     sleep(lk, &lk->lk);
+-  }
+   lk->locked = 1;
+-  lk->pid = myproc()->pid;
++  lk->pid = pid;
+   release(&lk->lk);
+ }
+
+ void

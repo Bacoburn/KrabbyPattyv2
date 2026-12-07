@@ -1,0 +1,26 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -85,13 +85,22 @@
+     pcs[i] = 0;
+ }
+
++int
++xv6_spin_current_owner(const struct spinlock *lock)
++{
++  return lock->cpu == mycpu();
++}
++
++extern int xv6_rust_holding(const struct spinlock*, uint);
++
+ // Check whether this cpu is holding the lock.
+ int
+ holding(struct spinlock *lock)
+ {
+   int r;
++
+   pushcli();
+-  r = lock->locked && lock->cpu == mycpu();
++  r = xv6_rust_holding(lock, lock->locked);
+   popcli();
+   return r;
+ }

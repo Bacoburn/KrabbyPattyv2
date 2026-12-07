@@ -686,6 +686,38 @@ overflows, or the range contains no full page, return None.
 Otherwise return Some((first_aligned_address, (end - first_aligned_address) / page_size)).
 The end is exclusive and a partial page at the end is excluded.
 C frees the planned pages in increasing order.""",
+    "holding": """Provide pub fn holding(locked: bool, current_owner: impl FnOnce() -> bool) -> bool.
+Return false when locked is false without calling current_owner. If locked,
+call current_owner once and return that result. C has disabled interrupts
+before checking the lock and restores them afterward. The callback alone
+compares the recorded CPU owner with the current CPU.""",
+    "pushcli": """Provide pub fn pushcli(depth: i32, saved: i32, previous: i32) -> (i32, i32).
+Return the incremented depth first and the saved interrupt flag second.
+At depth zero save the supplied previous flag. At a positive depth preserve
+saved. The flag values are raw integer masks, including 0x200. Preserve
+the integer bits. C reads and disables the hardware flags before calling Rust.""",
+    "popcli": """Provide pub fn popcli(depth: i32, saved: i32) -> Option<(i32, bool)>.
+Return None when depth is zero or negative. For positive depth return
+Some((depth - 1, enable)), where enable is true only when the new depth is
+zero and saved is nonzero. C checks the hardware flags before calling Rust,
+panics on None, stores the new depth, and reenables interrupts when asked.""",
+    "holdingsleep": """Provide pub fn holdingsleep(
+    locked: bool, owner: i32, current_pid: impl FnOnce() -> i32,
+) -> bool.
+Return false for an unlocked sleep lock without fetching the current PID.
+For a locked one, fetch the PID once and return whether it equals owner.
+C holds the internal spinlock during this check.""",
+    "acquiresleep": """Provide pub fn acquiresleep(
+    locked: bool, current_pid: impl FnOnce() -> i32,
+) -> Option<i32>.
+For a locked sleep lock return None without calling current_pid. For an
+unlocked sleep lock fetch the current PID once and return Some(pid).
+C holds the internal spinlock, sleeps and retries on None, then stores
+the resulting PID and marks the sleep lock locked.""",
+    "releasesleep": """Provide pub fn releasesleep() -> (bool, i32).
+Return the new locked flag and the new owner PID, which are false and
+zero. C stores both fields while holding the internal spinlock, then
+wakes the waiters before releasing the spinlock.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -733,7 +765,8 @@ def c_function(path, function):
 
 def prompt_context(step):
     instructions = f"Required behavior for {step}\n\n{STEPS[step]}"
-    if step in ("sys_chdir", "piperead", "pipewrite", "kalloc", "kfree", "freerange"):
+    if step in ("sys_chdir", "piperead", "pipewrite", "kalloc", "kfree", "freerange",
+                "holding", "pushcli", "popcli", "holdingsleep", "acquiresleep", "releasesleep"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -842,6 +875,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_file.rs", rust_dir / "kernel_file.rs")
         if "kalloc" in sources:
             shutil.copyfile(HERE / "kernel_pages.rs", rust_dir / "kernel_pages.rs")
+        if "holding" in sources:
+            shutil.copyfile(HERE / "kernel_locks.rs", rust_dir / "kernel_locks.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

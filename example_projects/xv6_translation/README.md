@@ -195,6 +195,18 @@ kernel. `--jobs` controls local Make parallelism.
     bounds before C fills the page and puts it back on the free list.
 60. **freerange** finds the aligned whole pages in an exclusive range.
     C frees those pages in address order during allocator initialization.
+61. **holding** checks spinlock ownership without looking up the CPU
+    when the lock is clear. C brackets the check with interrupt masking.
+62. **pushcli** increments the interrupt-disable depth and saves the
+    previous interrupt mask at the outermost disable.
+63. **popcli** checks for underflow and restores interrupts only at the
+    final pop when they were previously enabled. C issues the CPU instructions.
+64. **holdingsleep** checks the process owner only when the sleep lock
+    is held.
+65. **acquiresleep** decides when a waiter can claim the lock and supplies
+    the owning PID. C handles sleeping and retrying.
+66. **releasesleep** clears the lock and PID. C wakes the waiters before
+    releasing the internal spinlock.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -245,21 +257,22 @@ the ordering of commit, recovery, and initialization, file table reference
 counts, descriptor lookup and allocation, duplication order, the
 short-circuit order and exact buffer sizes for syscall argument checks,
 device number conversion, pipe lifecycle and counter wraparound, and
-free-list and physical page boundary decisions.
+free-list and physical page boundary decisions, interrupt nesting, and
+spinlock and sleep-lock ownership.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through freerange
+./example_projects/translate-xv6.sh --through releasesleep
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through freerange --usertests` verifies and saves each pending
+Running `--through releasesleep --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.
