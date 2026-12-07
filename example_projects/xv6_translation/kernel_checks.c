@@ -332,6 +332,30 @@ extern void xv6_rust_setupkvm_test(void);
 extern void xv6_rust_growproc_test(void);
 #endif
 
+#ifdef XV6_RUST_ALLOCPROC
+extern void xv6_rust_allocproc_test(void);
+#endif
+
+#ifdef XV6_RUST_FORK
+extern void xv6_rust_fork_test(void);
+#endif
+
+#ifdef XV6_RUST_WAIT
+extern void xv6_rust_wait_test(void);
+#endif
+
+#ifdef XV6_RUST_WAKEUP1
+extern void xv6_rust_wakeup1_test(void);
+#endif
+
+#ifdef XV6_RUST_KILL
+extern void xv6_rust_kill_test(void);
+#endif
+
+#ifdef XV6_RUST_SCHED
+extern void xv6_rust_sched_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -663,6 +687,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_GROWPROC
   xv6_rust_growproc_test();
+#endif
+
+#ifdef XV6_RUST_ALLOCPROC
+  xv6_rust_allocproc_test();
+#endif
+
+#ifdef XV6_RUST_FORK
+  xv6_rust_fork_test();
+#endif
+
+#ifdef XV6_RUST_WAIT
+  xv6_rust_wait_test();
+#endif
+
+#ifdef XV6_RUST_WAKEUP1
+  xv6_rust_wakeup1_test();
+#endif
+
+#ifdef XV6_RUST_KILL
+  xv6_rust_kill_test();
+#endif
+
+#ifdef XV6_RUST_SCHED
+  xv6_rust_sched_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

@@ -1,0 +1,62 @@
+--- a/proc.c
++++ b/proc.c
+@@ -187,6 +187,29 @@
+   return 0;
+ }
+
++struct xv6_fork_args {
++  struct proc *parent;
++  struct proc *child;
++};
++
++static int
++fork_allocate(struct xv6_fork_args *args)
++{
++  args->child = allocproc();
++  return args->child != 0;
++}
++
++static int
++fork_copy_memory(struct xv6_fork_args *args)
++{
++  args->child->pgdir = copyuvm(args->parent->pgdir, args->parent->sz);
++  return args->child->pgdir != 0;
++}
++
++extern int xv6_rust_fork(struct xv6_fork_args*,
++                         int (*)(struct xv6_fork_args*),
++                         int (*)(struct xv6_fork_args*));
++
+ // Create a new process copying p as the parent.
+ // Sets up stack to return as if from system call.
+ // Caller must set state of returned proc to RUNNABLE.
+@@ -196,19 +219,18 @@
+   int i, pid;
+   struct proc *np;
+   struct proc *curproc = myproc();
+-
+-  // Allocate process.
+-  if((np = allocproc()) == 0){
++  struct xv6_fork_args args = { .parent = curproc };
++
++  if (!xv6_rust_fork(&args, fork_allocate, fork_copy_memory)) {
++    np = args.child;
++    if (np != 0) {
++      kfree(np->kstack);
++      np->kstack = 0;
++      np->state = UNUSED;
++    }
+     return -1;
+   }
+-
+-  // Copy process state from proc.
+-  if((np->pgdir = copyuvm(curproc->pgdir, curproc->sz)) == 0){
+-    kfree(np->kstack);
+-    np->kstack = 0;
+-    np->state = UNUSED;
+-    return -1;
+-  }
++  np = args.child;
+   np->sz = curproc->sz;
+   np->parent = curproc;
+   *np->tf = *curproc->tf;

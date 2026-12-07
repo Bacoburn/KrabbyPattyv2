@@ -231,6 +231,18 @@ kernel. `--jobs` controls local Make parallelism.
     failed mapping. C owns the directory and cleans it up on failure.
 78. **growproc** chooses the resize direction and computes the new size.
     C applies that resize and switches to the updated page table.
+79. **allocproc** selects the first unused process-table slot. C reserves
+    the slot and initializes the process and kernel stack.
+80. **fork** orders child allocation and copying the address space.
+    C copies the remaining state, publishes the child, and handles cleanup.
+81. **wait** chooses the first exited child to reap, or decides whether
+    to wait for a live child or return an error.
+82. **wakeup1** visits the process table and schedules matching sleepers
+    to become runnable under the process-table lock.
+83. **kill** selects the first matching PID and determines whether that
+    process needs to be woken.
+84. **sched** checks lock ownership, lock depth, process state, and the
+    interrupt flag in order. C handles panics and the context switch.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -284,21 +296,22 @@ device number conversion, pipe lifecycle and counter wraparound, and
 free-list and physical page boundary decisions, interrupt nesting, and
 spinlock and sleep-lock ownership, page indexes and permissions, and
 page boundary calculations, sparse page-table traversal, address-space
-copy and cleanup decisions, and the order of kernel mappings.
+copy and cleanup decisions, kernel mapping order, and process
+selection, wakeup, and scheduler preconditions.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through growproc
+./example_projects/translate-xv6.sh --through sched
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through growproc --usertests` verifies and saves each pending
+Running `--through sched --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

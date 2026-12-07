@@ -1,0 +1,39 @@
+--- a/proc.c
++++ b/proc.c
+@@ -496,16 +496,31 @@
+ }
+
+ //PAGEBREAK!
++static int
++proc_sleeping_here(void *chan, uint index)
++{
++  struct proc *p = &ptable.proc[index];
++
++  return p->state == SLEEPING && p->chan == chan;
++}
++
++static void
++proc_wake_slot(void *chan, uint index)
++{
++  if (!proc_sleeping_here(chan, index))
++    panic("wakeup1: wrong channel or state");
++  ptable.proc[index].state = RUNNABLE;
++}
++
++extern void xv6_rust_wakeup1(void*, uint, int (*)(void*, uint),
++                             void (*)(void*, uint));
++
+ // Wake up all processes sleeping on chan.
+ // The ptable lock must be held.
+ static void
+ wakeup1(void *chan)
+ {
+-  struct proc *p;
+-
+-  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
+-    if(p->state == SLEEPING && p->chan == chan)
+-      p->state = RUNNABLE;
++  xv6_rust_wakeup1(chan, NPROC, proc_sleeping_here, proc_wake_slot);
+ }
+
+ // Wake up all processes sleeping on chan.

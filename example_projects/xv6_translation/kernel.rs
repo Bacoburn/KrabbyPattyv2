@@ -31,6 +31,9 @@ mod kernel_locks;
 #[cfg(xv6_rust_walkpgdir)]
 mod kernel_vm;
 
+#[cfg(xv6_rust_allocproc)]
+mod kernel_proc;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

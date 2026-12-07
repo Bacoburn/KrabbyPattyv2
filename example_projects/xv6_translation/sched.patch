@@ -1,0 +1,56 @@
+--- a/proc.c
++++ b/proc.c
+@@ -399,6 +399,27 @@
+   }
+ }
+
++static int
++sched_lock_depth(void)
++{
++  return mycpu()->ncli;
++}
++
++static int
++sched_process_running(const struct proc *p)
++{
++  return p->state == RUNNING;
++}
++
++static int
++sched_interruptible(void)
++{
++  return (readeflags() & FL_IF) != 0;
++}
++
++extern int xv6_rust_sched(int, const struct proc*, int (*)(void),
++                           int (*)(const struct proc*), int (*)(void));
++
+ // Enter scheduler.  Must hold only ptable.lock
+ // and have changed proc->state. Saves and restores
+ // intena because intena is a property of this
+@@ -412,14 +433,21 @@
+   int intena;
+   struct proc *p = myproc();
+
+-  if(!holding(&ptable.lock))
++  switch (xv6_rust_sched(holding(&ptable.lock), p, sched_lock_depth,
++                         sched_process_running, sched_interruptible)) {
++  case 0:
++    break;
++  case 1:
+     panic("sched ptable.lock");
+-  if(mycpu()->ncli != 1)
++  case 2:
+     panic("sched locks");
+-  if(p->state == RUNNING)
++  case 3:
+     panic("sched running");
+-  if(readeflags()&FL_IF)
++  case 4:
+     panic("sched interruptible");
++  default:
++    panic("sched: invalid check result");
++  }
+   intena = mycpu()->intena;
+   swtch(&p->context, mycpu()->scheduler);
+   mycpu()->intena = intena;

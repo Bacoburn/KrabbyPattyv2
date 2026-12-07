@@ -1,0 +1,48 @@
+--- a/proc.c
++++ b/proc.c
+@@ -66,6 +66,14 @@
+ }
+
+ //PAGEBREAK: 32
++static int
++proc_unused(uint index)
++{
++  return ptable.proc[index].state == UNUSED;
++}
++
++extern int xv6_rust_allocproc(uint, int (*)(uint));
++
+ // Look in the process table for an UNUSED proc.
+ // If found, change state to EMBRYO and initialize
+ // state required to run in the kernel.
+@@ -75,18 +83,19 @@
+ {
+   struct proc *p;
+   char *sp;
+-
+-  acquire(&ptable.lock);
+-
+-  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
+-    if(p->state == UNUSED)
+-      goto found;
+-
+-  release(&ptable.lock);
+-  return 0;
+-
+-found:
++  int slot;
++
++  acquire(&ptable.lock);
++
++  slot = xv6_rust_allocproc(NPROC, proc_unused);
++  if (slot < 0) {
++    release(&ptable.lock);
++    return 0;
++  }
++  p = &ptable.proc[slot];
++  if (p->state != UNUSED)
++    panic("allocproc: selected a used slot");
+   p->state = EMBRYO;
+   p->pid = nextpid++;
+
+   release(&ptable.lock);

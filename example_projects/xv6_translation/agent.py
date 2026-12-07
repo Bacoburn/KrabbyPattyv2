@@ -793,6 +793,48 @@ Use unsigned 32-bit wrapping even when shrinking below zero. C keeps
 xv6's original handling of the resize result and switches the page table.
 Examples: growproc(4096, -1) -> (-1, 4095);
 growproc(0, -1) -> (-1, 0xffff_ffff); growproc(4096, 0) -> (0, 4096).""",
+    "allocproc": """Provide pub fn allocproc(slots: usize, unused: impl FnMut(usize) -> bool) -> Option<usize>.
+Check indexes from zero in ascending order and return Some(index) for
+the first unused slot. Stop checking at that slot. Return None when
+all slots are in use or there are zero slots. C holds the process-table
+lock and initializes the selected slot and its kernel stack.""",
+    "fork": """Provide pub fn fork(allocate: impl FnOnce() -> bool, copy_memory: impl FnOnce() -> bool) -> bool.
+Call allocate first. If it fails, return false without calling copy_memory.
+Otherwise call copy_memory once and return its result. C owns the
+child process, copies its remaining state, and cleans up on failure.""",
+    "wait": """Provide pub fn wait(
+    slots: usize, killed: bool, child: impl FnMut(usize) -> Option<bool>,
+) -> i32.
+Scan indexes from zero in ascending order. The callback returns None for
+a slot that is not a child, Some(false) for a live child, and Some(true)
+for an exited child. Return the index of the first exited child immediately,
+even if killed is true. If no exited child exists, return -1 to sleep
+only when at least one live child exists and killed is false. Return -2
+otherwise. C holds the process-table lock and does the sleep or cleanup.""",
+    "wakeup1": """Provide pub fn wakeup1(
+    slots: usize, sleeping_here: impl FnMut(usize) -> bool, wake: impl FnMut(usize),
+).
+Visit every index from zero in ascending order. Call sleeping_here
+exactly once at each index. If it returns true, immediately call wake
+once with that index. A table with zero slots calls neither callback.
+C holds the process-table lock and checks the state and channel.""",
+    "kill": """Provide pub fn kill(
+    slots: usize, target: i32, process: impl FnMut(usize) -> (i32, bool),
+) -> Option<(usize, bool)>.
+Scan indexes from zero in ascending order. Each callback returns the PID
+and whether the process is sleeping. Stop at the first PID equal to target
+and return its index and sleeping flag. Return None for no match. Match
+the integer exactly, including PID zero. C sets the killed flag and
+makes a sleeping match runnable under the process-table lock.""",
+    "sched": """Provide pub fn sched(
+    holds_table: bool, depth: impl FnOnce() -> i32,
+    running: impl FnOnce() -> bool, interrupts: impl FnOnce() -> bool,
+) -> i32.
+Return 1 if holds_table is false, without calling any callbacks.
+Otherwise call depth and return 2 if its result is not exactly one.
+Then call running and return 3 if it is true. Then call interrupts
+and return 4 if it is true. Return zero when every check passes.
+Stop after the first failure. C reports the panic or switches context.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -843,7 +885,8 @@ def prompt_context(step):
     if step in ("sys_chdir", "piperead", "pipewrite", "kalloc", "kfree", "freerange",
                 "holding", "pushcli", "popcli", "holdingsleep", "acquiresleep", "releasesleep",
                 "walkpgdir", "mappages", "clearpteu", "uva2ka", "copyout", "loaduvm",
-                "allocuvm", "deallocuvm", "freevm", "copyuvm", "setupkvm", "growproc"):
+                "allocuvm", "deallocuvm", "freevm", "copyuvm", "setupkvm", "growproc",
+                "allocproc", "fork", "wait", "wakeup1", "kill", "sched"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -956,6 +999,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_locks.rs", rust_dir / "kernel_locks.rs")
         if "walkpgdir" in sources:
             shutil.copyfile(HERE / "kernel_vm.rs", rust_dir / "kernel_vm.rs")
+        if "allocproc" in sources:
+            shutil.copyfile(HERE / "kernel_proc.rs", rust_dir / "kernel_proc.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]
