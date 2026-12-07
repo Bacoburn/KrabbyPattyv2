@@ -69,6 +69,7 @@ def check_shell(process, timeout, *, boot_marker=None, usertests=False):
         (re.compile(rb"(?:^|\n)XV6_INODE_LIMITS_OK\r?\n"), "inode size limits and EOF checks", None),
         (re.compile(rb"(?:^|\n)XV6_BLOCK_RECLAIM_OK\r?\n"), "block reclamation and reallocation checks", None),
         (re.compile(rb"(?:^|\n)XV6_INODE_CACHE_OK\r?\n"), "inode cache reload and reference checks", None),
+        (re.compile(rb"(?:^|\n)XV6_INODE_REFS_OK\r?\n"), "inherited directory and last-reference checks", None),
         (re.compile(rb"(?:^|\n)XV6_LINK_CHECKS_OK\r?\n"), "link count and rollback checks", None),
         (PROMPT, "returning shell prompt", b"usertests\n" if usertests else None),
     ])

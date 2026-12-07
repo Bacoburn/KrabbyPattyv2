@@ -1,0 +1,58 @@
+--- a/fs.c
++++ b/fs.c
+@@ -354,9 +354,28 @@
+
++extern void xv6_rust_iput(struct inode*, int, short);
++extern int xv6_rust_release_inode_ref(int);
++
++int
++xv6_iput_references(struct inode *ip)
++{
++  int refs;
++
++  acquire(&icache.lock);
++  refs = ip->ref;
++  release(&icache.lock);
++  return refs;
++}
++
++void
++xv6_iput_reclaim(struct inode *ip)
++{
++  itrunc(ip);
++  ip->type = 0;
++  iupdate(ip);
++  ip->valid = 0;
++}
++
+ // Drop a reference to an in-memory inode.
+-// If that was the last reference, the inode cache entry can
+-// be recycled.
+-// If that was the last reference and the inode has no links
+-// to it, free the inode (and its content) on disk.
+-// All calls to iput() must be inside a transaction in
+-// case it has to free the inode.
++// If it was the last reference and has no links, reclaim it on disk.
++// All calls to iput must be inside a transaction.
+ void
+@@ -365,14 +384,3 @@
+   acquiresleep(&ip->lock);
+-  if(ip->valid && ip->nlink == 0){
+-    acquire(&icache.lock);
+-    int r = ip->ref;
+-    release(&icache.lock);
+-    if(r == 1){
+-      // inode has no links and no other references: truncate and free.
+-      itrunc(ip);
+-      ip->type = 0;
+-      iupdate(ip);
+-      ip->valid = 0;
+-    }
+-  }
++  xv6_rust_iput(ip, ip->valid, ip->valid ? ip->nlink : 0);
+   releasesleep(&ip->lock);
+@@ -380,3 +388,3 @@
+   acquire(&icache.lock);
+-  ip->ref--;
++  ip->ref = xv6_rust_release_inode_ref(ip->ref);
+   release(&icache.lock);

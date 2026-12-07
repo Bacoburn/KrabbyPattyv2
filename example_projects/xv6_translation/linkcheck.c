@@ -242,6 +242,49 @@ check_inode_cache(void)
   printf(1, "XV6_INODE_CACHE_OK\n");
 }
 
+static void
+check_inherited_directory(void)
+{
+  struct stat original, observed;
+  int start[2], reply[2], child;
+  char byte;
+
+  require(mkdir("cwd-ref") == 0 && chdir("cwd-ref") == 0,
+          "enter directory before forking");
+  require(stat(".", &original) == 0, "record inherited directory inode");
+  require(pipe(start) == 0 && pipe(reply) == 0, "synchronize inherited directory check");
+  child = fork();
+  require(child >= 0, "fork with an inherited directory reference");
+  if(child == 0){
+    close(start[1]);
+    close(reply[0]);
+    require(read(start[0], &byte, 1) == 1, "wait for the parent to unlink the directory");
+    require(stat(".", &observed) == 0 && observed.ino == original.ino
+            && observed.type == T_DIR && observed.nlink == 0,
+            "retain the unlinked working directory in the child");
+    require(write(reply[1], "y", 1) == 1, "acknowledge the inherited directory");
+    close(reply[1]);
+    close(start[0]);
+    exit();
+  }
+
+  close(start[0]);
+  close(reply[1]);
+  require(chdir("/") == 0 && unlink("cwd-ref") == 0, "unlink the child's working directory");
+  require(mkdir("cwd-other") == 0 && stat("cwd-other", &observed) == 0
+          && observed.ino != original.ino, "keep the inherited inode allocated while the child is alive");
+  require(write(start[1], "x", 1) == 1 && read(reply[0], &byte, 1) == 1 && byte == 'y',
+          "verify the child's remaining inode reference");
+  close(start[1]);
+  close(reply[0]);
+  require(wait() == child, "wait for the child's final reference to drop");
+  require(mkdir("cwd-reuse") == 0 && stat("cwd-reuse", &observed) == 0
+          && observed.ino == original.ino, "reuse the inode after the child exits");
+  require(unlink("cwd-reuse") == 0 && unlink("cwd-other") == 0,
+          "remove inherited directory test fixtures");
+  printf(1, "XV6_INODE_REFS_OK\n");
+}
+
 int
 main(void)
 {
@@ -307,6 +350,7 @@ main(void)
   check_inode_limits();
   check_block_reclamation();
   check_inode_cache();
+  check_inherited_directory();
   printf(1, "XV6_LINK_CHECKS_OK\n");
   exit();
 }

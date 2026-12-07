@@ -1,0 +1,12 @@
+--- a/fs.c
++++ b/fs.c
+@@ -294,2 +294,4 @@
+
++extern int xv6_rust_idup(int);
++
+ // Increment reference count for ip.
+@@ -300,3 +302,3 @@
+   acquire(&icache.lock);
+-  ip->ref++;
++  ip->ref = xv6_rust_idup(ip->ref);
+   release(&icache.lock);

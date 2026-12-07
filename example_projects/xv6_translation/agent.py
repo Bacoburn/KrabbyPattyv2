@@ -350,6 +350,28 @@ available, otherwise None. Zero capacity makes no inspect calls.
 C increments a hit's reference count, or initializes the recycled slot
 with the new identifiers, one reference, and validity cleared. C handles
 locking, exhaustion panic, and returning the referenced unlocked inode.""",
+    "idup": """Provide pub fn idup(ref_count: i32) -> i32.
+Return ref_count + 1. The input is the positive count of a live inode
+and the increment fits i32. C holds the inode cache spin lock when it
+reads and updates the count, and returns the original inode reference.
+This stage does not allocate, reload, or otherwise modify the inode.""",
+    "iput": """Provide both public functions:
+pub fn iput(
+    valid: bool, nlink: i16, references: impl FnOnce() -> i32,
+    reclaim: impl FnOnce(),
+);
+pub fn release_inode_ref(ref_count: i32) -> i32;
+C holds the inode sleep lock when it calls iput. If valid is false or
+nlink is nonzero, return immediately without calling either callback.
+Otherwise call references exactly once to take a snapshot of the live
+reference count under the cache spin lock. Call reclaim exactly once
+only if that snapshot is 1. C reclaims blocks and invalidates the disk
+and cached inode in that callback, inside the original transaction.
+After iput returns, C releases the sleep lock and takes the cache spin
+lock again before calling release_inode_ref with the current count.
+Return ref_count - 1, allowing a last reference to become zero. Use the
+count supplied to that function, which can differ from the earlier
+snapshot. C applies the decrement even when no reclamation took place.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a

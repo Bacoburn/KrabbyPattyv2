@@ -21,6 +21,16 @@ mod generated_ilock;
 #[forbid(unsafe_code)]
 mod generated_iget;
 
+#[cfg(xv6_rust_idup)]
+#[path = "idup.rs"]
+#[forbid(unsafe_code)]
+mod generated_idup;
+
+#[cfg(xv6_rust_iput)]
+#[path = "iput.rs"]
+#[forbid(unsafe_code)]
+mod generated_iput;
+
 extern "C" {
     fn xv6_ialloc_try(dev: u32, inum: u32, kind: i16) -> *mut c_void;
 
@@ -29,6 +39,12 @@ extern "C" {
 
     #[cfg(xv6_rust_iget)]
     fn xv6_iget_inspect(index: u32, refs: *mut i32, dev: *mut u32, inum: *mut u32);
+
+    #[cfg(xv6_rust_iput)]
+    fn xv6_iput_references(inode: *mut c_void) -> i32;
+
+    #[cfg(xv6_rust_iput)]
+    fn xv6_iput_reclaim(inode: *mut c_void);
 }
 
 /// # Safety
@@ -174,6 +190,62 @@ pub unsafe extern "C" fn xv6_rust_iget(dev: u32, inum: u32, capacity: u32, hit: 
         }
         None => -1,
     }
+}
+
+#[cfg(xv6_rust_idup)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_idup(ref_count: i32) -> i32 {
+    let next = generated_idup::idup(ref_count);
+    require(
+        ref_count.checked_add(1) == Some(next),
+        c"idup: increment the live reference count by exactly one",
+    );
+    next
+}
+
+/// # Safety
+/// The caller holds a live inode reference, the inode sleep lock, and the
+/// filesystem transaction. The supplied values are read under the inode lock.
+#[cfg(xv6_rust_iput)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_iput(inode: *mut c_void, valid: i32, nlink: i16) {
+    use core::cell::Cell;
+
+    let snapshot = Cell::new(None);
+    generated_iput::iput(
+        valid != 0,
+        nlink,
+        || {
+            require(
+                valid != 0 && nlink == 0,
+                c"iput: inspect references only for a valid unlinked inode",
+            );
+            // SAFETY: The inode stays live and C takes the cache spin lock.
+            let count = unsafe { xv6_iput_references(inode) };
+            snapshot.set(Some(count));
+            count
+        },
+        || {
+            require(
+                snapshot.get() == Some(1),
+                c"iput: reclaim only after observing the last reference",
+            );
+            // SAFETY: The caller holds the inode lock and transaction, and the
+            // unlinked inode has no reference beyond the caller's.
+            unsafe { xv6_iput_reclaim(inode) }
+        },
+    );
+}
+
+#[cfg(xv6_rust_iput)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_release_inode_ref(ref_count: i32) -> i32 {
+    let next = generated_iput::release_inode_ref(ref_count);
+    require(
+        ref_count.checked_sub(1) == Some(next),
+        c"iput: decrement the current reference count by exactly one",
+    );
+    next
 }
 
 #[no_mangle]
@@ -329,5 +401,75 @@ pub extern "C" fn xv6_rust_iget_test() {
     require(
         absent.is_none(),
         c"iget check: zero capacity is an empty search",
+    );
+}
+
+#[cfg(xv6_rust_idup)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_idup_test() {
+    use generated_idup::idup;
+
+    require(
+        idup(1) == 2 && idup(11) == 12 && idup(i32::MAX - 1) == i32::MAX,
+        c"idup check: increment the reference count by exactly one",
+    );
+}
+
+#[cfg(xv6_rust_iput)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_iput_test() {
+    use core::cell::Cell;
+    use generated_iput::{iput, release_inode_ref};
+
+    let no_refs = || -> i32 {
+        unsafe {
+            panic(c"iput check: skip the reference snapshot for invalid or linked inodes".as_ptr())
+        }
+    };
+    let no_reclaim = || unsafe {
+        panic(c"iput check: reclaimed an inode with links or another reference".as_ptr())
+    };
+    iput(false, 0, no_refs, no_reclaim);
+    iput(true, 1, no_refs, no_reclaim);
+    iput(true, -1, no_refs, no_reclaim);
+
+    let mut inspected = false;
+    iput(
+        true,
+        0,
+        || {
+            inspected = true;
+            2
+        },
+        no_reclaim,
+    );
+    require(
+        inspected,
+        c"iput check: inspect the current references of a valid unlinked inode",
+    );
+
+    let trace = Cell::new(0);
+    iput(
+        true,
+        0,
+        || {
+            trace.set(1);
+            1
+        },
+        || {
+            require(
+                trace.get() == 1,
+                c"iput check: read the reference count before reclaiming",
+            );
+            trace.set(2);
+        },
+    );
+    require(
+        trace.get() == 2,
+        c"iput check: reclaim an unlinked inode on the last reference",
+    );
+    require(
+        release_inode_ref(1) == 0 && release_inode_ref(3) == 2,
+        c"iput check: decrement the separately supplied current count",
     );
 }
