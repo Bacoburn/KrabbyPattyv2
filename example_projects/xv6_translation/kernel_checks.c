@@ -308,6 +308,30 @@ extern void xv6_rust_copyout_test(void);
 extern void xv6_rust_loaduvm_test(void);
 #endif
 
+#ifdef XV6_RUST_ALLOCUVM
+extern void xv6_rust_allocuvm_test(void);
+#endif
+
+#ifdef XV6_RUST_DEALLOCUVM
+extern void xv6_rust_deallocuvm_test(void);
+#endif
+
+#ifdef XV6_RUST_FREEVM
+extern void xv6_rust_freevm_test(void);
+#endif
+
+#ifdef XV6_RUST_COPYUVM
+extern void xv6_rust_copyuvm_test(void);
+#endif
+
+#ifdef XV6_RUST_SETUPKVM
+extern void xv6_rust_setupkvm_test(void);
+#endif
+
+#ifdef XV6_RUST_GROWPROC
+extern void xv6_rust_growproc_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -615,6 +639,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_LOADUVM
   xv6_rust_loaduvm_test();
+#endif
+
+#ifdef XV6_RUST_ALLOCUVM
+  xv6_rust_allocuvm_test();
+#endif
+
+#ifdef XV6_RUST_DEALLOCUVM
+  xv6_rust_deallocuvm_test();
+#endif
+
+#ifdef XV6_RUST_FREEVM
+  xv6_rust_freevm_test();
+#endif
+
+#ifdef XV6_RUST_COPYUVM
+  xv6_rust_copyuvm_test();
+#endif
+
+#ifdef XV6_RUST_SETUPKVM
+  xv6_rust_setupkvm_test();
+#endif
+
+#ifdef XV6_RUST_GROWPROC
+  xv6_rust_growproc_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

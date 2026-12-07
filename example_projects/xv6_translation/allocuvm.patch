@@ -1,0 +1,39 @@
+--- a/vm.c
++++ b/vm.c
+@@ -220,21 +220,19 @@
+   return 0;
+ }
+
++extern int xv6_rust_allocuvm(uint, uint, uint, uint*, uint*);
++
+ // Allocate page tables and physical memory to grow process from oldsz to
+ // newsz, which need not be page aligned.  Returns new size or 0 on error.
+ int
+ allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
+ {
+   char *mem;
+-  uint a;
+-
+-  if(newsz >= KERNBASE)
++  uint a, size;
++
++  if (!xv6_rust_allocuvm(oldsz, newsz, KERNBASE, &a, &size))
+     return 0;
+-  if(newsz < oldsz)
+-    return oldsz;
+-
+-  a = PGROUNDUP(oldsz);
+-  for(; a < newsz; a += PGSIZE){
++  for (; a < size; a += PGSIZE) {
+     mem = kalloc();
+     if(mem == 0){
+       cprintf("allocuvm out of memory\n");
+@@ -249,7 +247,7 @@
+       return 0;
+     }
+   }
+-  return newsz;
++  return size;
+ }
+
+ // Deallocate user pages to bring the process size from oldsz to

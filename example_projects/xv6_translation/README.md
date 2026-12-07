@@ -219,6 +219,18 @@ kernel. `--jobs` controls local Make parallelism.
     up the destination mapping and copies the bytes.
 72. **loaduvm** checks segment alignment and splits the size into
     full pages and trailing bytes. C reads file data into those pages.
+73. **allocuvm** checks the user address limit and selects the aligned
+    growth range. C allocates and maps pages and rolls back on failure.
+74. **deallocuvm** advances one page at a time or skips an absent 4 MiB
+    page table. C clears and frees present pages in the requested range.
+75. **freevm** selects the physical address of each present page table.
+    C releases the user pages, page tables, and page directory.
+76. **copyuvm** extracts the physical address and flags of a present
+    source page. C allocates and copies each page for the child.
+77. **setupkvm** schedules kernel mappings in order and stops after a
+    failed mapping. C owns the directory and cleans it up on failure.
+78. **growproc** chooses the resize direction and computes the new size.
+    C applies that resize and switches to the updated page table.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -271,21 +283,22 @@ short-circuit order and exact buffer sizes for syscall argument checks,
 device number conversion, pipe lifecycle and counter wraparound, and
 free-list and physical page boundary decisions, interrupt nesting, and
 spinlock and sleep-lock ownership, page indexes and permissions, and
-page boundary calculations for mapping, copying, and program loading.
+page boundary calculations, sparse page-table traversal, address-space
+copy and cleanup decisions, and the order of kernel mappings.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through loaduvm
+./example_projects/translate-xv6.sh --through growproc
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through loaduvm --usertests` verifies and saves each pending
+Running `--through growproc --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

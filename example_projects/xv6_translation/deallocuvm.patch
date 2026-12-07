@@ -1,0 +1,25 @@
+--- a/vm.c
++++ b/vm.c
+@@ -250,6 +250,8 @@
+   return size;
+ }
+
++extern uint xv6_rust_deallocuvm(uint, int);
++
+ // Deallocate user pages to bring the process size from oldsz to
+ // newsz.  oldsz and newsz need not be page-aligned, nor does newsz
+ // need to be less than oldsz.  oldsz can be larger than the actual
+@@ -264,11 +266,9 @@
+     return oldsz;
+
+   a = PGROUNDUP(newsz);
+-  for(; a  < oldsz; a += PGSIZE){
++  for (; a < oldsz; a = xv6_rust_deallocuvm(a, pte != 0)) {
+     pte = walkpgdir(pgdir, (char*)a, 0);
+-    if(!pte)
+-      a = PGADDR(PDX(a) + 1, 0, 0) - PGSIZE;
+-    else if((*pte & PTE_P) != 0){
++    if (pte != 0 && (*pte & PTE_P) != 0) {
+       pa = PTE_ADDR(*pte);
+       if(pa == 0)
+         panic("kfree");

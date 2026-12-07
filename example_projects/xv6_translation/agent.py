@@ -753,6 +753,46 @@ Examples:
   loaduvm(0x4000, 0xffff_ffff) -> Some((0xffff_f000, 0xfff))
 C performs the actual page reads. The Rust module needs no imports,
 pointer operations, loops, or calls into C.""",
+    "allocuvm": """Provide pub fn allocuvm(old: u32, new: u32, limit: u32) -> Option<(u32, u32)>.
+First reject new >= limit with None. For new < old, return Some((old, old)),
+which describes an empty allocation and preserves the old size. Otherwise
+return Some((old.wrapping_add(0xfff) & !0xfff_u32, new)), the first aligned
+address and exclusive limit. Valid growth starts below the user limit,
+so the rounding fits. C allocates the pages and rolls back on failure.
+Examples: allocuvm(4097, 8193, 0x80000000) -> Some((8192, 8193));
+allocuvm(4097, 4096, 0x80000000) -> Some((4097, 4097)).""",
+    "deallocuvm": """Provide pub fn deallocuvm(address: u32, has_table: bool) -> u32.
+Return the next address for a page-aligned current address. If has_table
+is true, return address.wrapping_add(4096). Otherwise skip the missing
+4 MiB table: return (address & !0x003f_ffff_u32).wrapping_add(0x0040_0000).
+C checks the range, looks up and frees any present page, and iterates
+using the returned address. The result is the next address, with no
+subtracted compensation for a C loop increment.""",
+    "freevm": """Provide pub fn freevm(entry: u32) -> Option<u32>.
+Return None if the present bit (0x001) is clear. Otherwise return Some
+of the physical table address from entry & !0xfff_u32, even if the
+address is zero. The user-access bit is independent of presence.
+C frees user pages, then each returned page-table page, then the directory.""",
+    "copyuvm": """Provide pub fn copyuvm(entry: u32) -> Option<(u32, u32)>.
+Return None when the present bit (0x001) is clear. For a present page,
+return Some((entry & !0xfff_u32, entry & 0xfff)), the physical page
+base and all twelve low flag bits. A protected page remains protected.
+C checks that the source table exists, allocates and copies a page, and
+installs it in the child with the returned flags.""",
+    "setupkvm": """Provide pub fn setupkvm(
+    mappings: usize, map: impl FnMut(usize) -> bool,
+) -> bool.
+Call map once per index in increasing order from 0 up to mappings - 1.
+If any callback returns false, return false immediately. Otherwise
+return true, including for zero mappings without making any callback.
+C owns the mapping descriptors, the directory, and cleanup on failure.""",
+    "growproc": """Provide pub fn growproc(current: u32, delta: i32) -> (i32, u32).
+Return (direction, target). Direction is 1 for positive delta, -1 for
+negative delta, and 0 for zero. Target is current.wrapping_add(delta as u32).
+Use unsigned 32-bit wrapping even when shrinking below zero. C keeps
+xv6's original handling of the resize result and switches the page table.
+Examples: growproc(4096, -1) -> (-1, 4095);
+growproc(0, -1) -> (-1, 0xffff_ffff); growproc(4096, 0) -> (0, 4096).""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -802,7 +842,8 @@ def prompt_context(step):
     instructions = f"Required behavior for {step}\n\n{STEPS[step]}"
     if step in ("sys_chdir", "piperead", "pipewrite", "kalloc", "kfree", "freerange",
                 "holding", "pushcli", "popcli", "holdingsleep", "acquiresleep", "releasesleep",
-                "walkpgdir", "mappages", "clearpteu", "uva2ka", "copyout", "loaduvm"):
+                "walkpgdir", "mappages", "clearpteu", "uva2ka", "copyout", "loaduvm",
+                "allocuvm", "deallocuvm", "freevm", "copyuvm", "setupkvm", "growproc"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",

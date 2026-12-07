@@ -36,6 +36,36 @@ mod generated_copyout;
 #[forbid(unsafe_code)]
 mod generated_loaduvm;
 
+#[cfg(xv6_rust_allocuvm)]
+#[path = "allocuvm.rs"]
+#[forbid(unsafe_code)]
+mod generated_allocuvm;
+
+#[cfg(xv6_rust_deallocuvm)]
+#[path = "deallocuvm.rs"]
+#[forbid(unsafe_code)]
+mod generated_deallocuvm;
+
+#[cfg(xv6_rust_freevm)]
+#[path = "freevm.rs"]
+#[forbid(unsafe_code)]
+mod generated_freevm;
+
+#[cfg(xv6_rust_copyuvm)]
+#[path = "copyuvm.rs"]
+#[forbid(unsafe_code)]
+mod generated_copyuvm;
+
+#[cfg(xv6_rust_setupkvm)]
+#[path = "setupkvm.rs"]
+#[forbid(unsafe_code)]
+mod generated_setupkvm;
+
+#[cfg(xv6_rust_growproc)]
+#[path = "growproc.rs"]
+#[forbid(unsafe_code)]
+mod generated_growproc;
+
 /// # Safety
 /// table_out points to writable storage owned by the C caller.
 #[no_mangle]
@@ -143,6 +173,141 @@ pub unsafe extern "C" fn xv6_rust_loaduvm(
         *tail_out = tail;
     }
     1
+}
+
+/// # Safety
+/// The outputs point to disjoint writable storage owned by C.
+#[cfg(xv6_rust_allocuvm)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_allocuvm(
+    old: u32,
+    new: u32,
+    limit: u32,
+    first_out: *mut u32,
+    size_out: *mut u32,
+) -> i32 {
+    let Some((first, size)) = generated_allocuvm::allocuvm(old, new, limit) else {
+        return 0;
+    };
+    let valid_range = if new < old {
+        first == old && size == old
+    } else {
+        size == new && first & PAGE_MASK == 0 && first.wrapping_sub(old) < PAGE_SIZE
+    };
+    require(
+        new < limit && valid_range,
+        c"allocuvm: invalid allocation range",
+    );
+    unsafe {
+        *first_out = first;
+        *size_out = size;
+    }
+    1
+}
+
+#[cfg(xv6_rust_deallocuvm)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_deallocuvm(address: u32, has_table: i32) -> u32 {
+    const TABLE_SPAN: u32 = 0x0040_0000;
+    let next = generated_deallocuvm::deallocuvm(address, has_table != 0);
+    let advance = if has_table != 0 {
+        PAGE_SIZE
+    } else {
+        TABLE_SPAN - (address & (TABLE_SPAN - 1))
+    };
+    require(
+        next.wrapping_sub(address) == advance,
+        c"deallocuvm: advance to the next page or table boundary",
+    );
+    next
+}
+
+/// # Safety
+/// physical_out points to writable storage owned by C.
+#[cfg(xv6_rust_freevm)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_freevm(entry: u32, physical_out: *mut u32) -> i32 {
+    let physical = generated_freevm::freevm(entry);
+    let expected = (entry & PTE_PRESENT != 0).then_some(entry & !PAGE_MASK);
+    require(
+        physical == expected,
+        c"freevm: select only the present page table",
+    );
+    let Some(physical) = physical else {
+        return 0;
+    };
+    unsafe { *physical_out = physical };
+    1
+}
+
+/// # Safety
+/// The outputs point to disjoint writable storage owned by C.
+#[cfg(xv6_rust_copyuvm)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_copyuvm(
+    entry: u32,
+    physical_out: *mut u32,
+    flags_out: *mut u32,
+) -> i32 {
+    let Some((physical, flags)) = generated_copyuvm::copyuvm(entry) else {
+        return 0;
+    };
+    require(
+        physical == entry & !PAGE_MASK && flags == entry & PAGE_MASK && flags & PTE_PRESENT != 0,
+        c"copyuvm: preserve the address and all flags of the present page",
+    );
+    unsafe {
+        *physical_out = physical;
+        *flags_out = flags;
+    }
+    1
+}
+
+#[cfg(xv6_rust_setupkvm)]
+extern "C" {
+    fn xv6_kvm_map(directory: *mut u32, index: usize) -> i32;
+}
+
+/// # Safety
+/// directory is the C caller's live, exclusively owned page directory,
+/// and mappings is the number of entries in the C mapping table.
+#[cfg(xv6_rust_setupkvm)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_setupkvm(directory: *mut u32, mappings: usize) -> i32 {
+    let mut next = 0;
+    let mut failed = false;
+    let valid = generated_setupkvm::setupkvm(mappings, |index| {
+        require(
+            index == next && index < mappings && !failed,
+            c"setupkvm: request each mapping in order and stop after failure",
+        );
+        next += 1;
+        failed = unsafe { xv6_kvm_map(directory, index) } == 0;
+        !failed
+    });
+    require(
+        if valid {
+            next == mappings && !failed
+        } else {
+            failed
+        },
+        c"setupkvm: return success only after all mappings succeed",
+    );
+    i32::from(valid)
+}
+
+/// # Safety
+/// target_out points to writable storage owned by C.
+#[cfg(xv6_rust_growproc)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_growproc(current: u32, delta: i32, target_out: *mut u32) -> i32 {
+    let (direction, target) = generated_growproc::growproc(current, delta);
+    require(
+        direction == delta.signum() && target == current.wrapping_add(delta as u32),
+        c"growproc: resize direction and target must match the requested delta",
+    );
+    unsafe { *target_out = target };
+    direction
 }
 
 #[no_mangle]
@@ -263,4 +428,108 @@ pub extern "C" fn xv6_rust_loaduvm_test() {
             require(false, c"loaduvm check: incorrect alignment or byte counts");
         }
     }
+}
+
+#[cfg(xv6_rust_allocuvm)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_allocuvm_test() {
+    use generated_allocuvm::allocuvm;
+
+    require(
+        allocuvm(0, 0x8000_0000, 0x8000_0000).is_none()
+            && allocuvm(0x9000_0000, 0x8000_0000, 0x8000_0000).is_none(),
+        c"allocuvm check: reject reaching the kernel limit before checking for shrink",
+    );
+    require(
+        allocuvm(4097, 4096, 0x8000_0000) == Some((4097, 4097))
+            && allocuvm(4096, 4096, 0x8000_0000) == Some((4096, 4096))
+            && allocuvm(4097, 5000, 0x8000_0000) == Some((8192, 5000))
+            && allocuvm(4097, 8193, 0x8000_0000) == Some((8192, 8193)),
+        c"allocuvm check: preserve the size on shrink and round the first growth page up",
+    );
+}
+
+#[cfg(xv6_rust_deallocuvm)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_deallocuvm_test() {
+    use generated_deallocuvm::deallocuvm;
+
+    require(
+        deallocuvm(0x2000, true) == 0x3000
+            && deallocuvm(0x2000, false) == 0x0040_0000
+            && deallocuvm(0x0040_1000, false) == 0x0080_0000
+            && deallocuvm(0xffff_f000, true) == 0
+            && deallocuvm(0xffc0_1000, false) == 0,
+        c"deallocuvm check: skip absent 4 MiB tables or advance one page with 32-bit wrapping",
+    );
+}
+
+#[cfg(xv6_rust_freevm)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_freevm_test() {
+    use generated_freevm::freevm;
+
+    require(
+        freevm(0x1234_5006).is_none()
+            && freevm(0x1234_5081) == Some(0x1234_5000)
+            && freevm(0xffff_ffff) == Some(0xffff_f000)
+            && freevm(1) == Some(0),
+        c"freevm check: use presence alone and strip all flags from the table address",
+    );
+}
+
+#[cfg(xv6_rust_copyuvm)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_copyuvm_test() {
+    use generated_copyuvm::copyuvm;
+
+    require(
+        copyuvm(0x1234_5006).is_none()
+            && copyuvm(0x1234_5083) == Some((0x1234_5000, 0x083))
+            && copyuvm(0x1234_5ff7) == Some((0x1234_5000, 0xff7))
+            && copyuvm(1) == Some((0, 1)),
+        c"copyuvm check: reject absent pages and preserve every flag including clear user access",
+    );
+}
+
+#[cfg(xv6_rust_setupkvm)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_setupkvm_test() {
+    use generated_setupkvm::setupkvm;
+
+    let failure = c"setupkvm check: call each mapping in order and stop immediately on false";
+    require(
+        setupkvm(0, |_| {
+            require(false, failure);
+            false
+        }),
+        failure,
+    );
+    for failure_at in [0, 2, 4] {
+        let mut next = 0;
+        let mapped = setupkvm(4, |index| {
+            require(index == next && index <= failure_at, failure);
+            next += 1;
+            index != failure_at
+        });
+        require(
+            mapped == (failure_at == 4) && next == (failure_at + 1).min(4),
+            failure,
+        );
+    }
+}
+
+#[cfg(xv6_rust_growproc)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_growproc_test() {
+    use generated_growproc::growproc;
+
+    require(
+        growproc(4096, 1) == (1, 4097)
+            && growproc(4096, -1) == (-1, 4095)
+            && growproc(4096, 0) == (0, 4096)
+            && growproc(0, -1) == (-1, u32::MAX)
+            && growproc(u32::MAX, 1) == (1, 0),
+        c"growproc check: select growth, shrink, or unchanged with a wrapping target size",
+    );
 }

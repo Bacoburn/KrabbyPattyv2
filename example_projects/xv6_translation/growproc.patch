@@ -1,0 +1,32 @@
+--- a/proc.c
++++ b/proc.c
+@@ -153,20 +153,24 @@
+   release(&ptable.lock);
+ }
+
++extern int xv6_rust_growproc(uint, int, uint*);
++
+ // Grow current process's memory by n bytes.
+ // Return 0 on success, -1 on failure.
+ int
+ growproc(int n)
+ {
+-  uint sz;
++  uint sz, target;
++  int direction;
+   struct proc *curproc = myproc();
+
+   sz = curproc->sz;
+-  if(n > 0){
+-    if((sz = allocuvm(curproc->pgdir, sz, sz + n)) == 0)
++  direction = xv6_rust_growproc(sz, n, &target);
++  if (direction > 0) {
++    if ((sz = allocuvm(curproc->pgdir, sz, target)) == 0)
+       return -1;
+-  } else if(n < 0){
+-    if((sz = deallocuvm(curproc->pgdir, sz, sz + n)) == 0)
++  } else if (direction < 0) {
++    if ((sz = deallocuvm(curproc->pgdir, sz, target)) == 0)
+       return -1;
+   }
+   curproc->sz = sz;

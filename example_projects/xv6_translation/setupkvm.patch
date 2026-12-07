@@ -1,0 +1,43 @@
+--- a/vm.c
++++ b/vm.c
+@@ -119,25 +119,33 @@
+  { (void*)DEVSPACE, DEVSPACE,      0,         PTE_W}, // more devices
+ };
+
++int
++xv6_kvm_map(pde_t *pgdir, uint index)
++{
++  struct kmap *k = &kmap[index];
++
++  return mappages(pgdir, k->virt, k->phys_end - k->phys_start,
++                  k->phys_start, k->perm) == 0;
++}
++
++extern int xv6_rust_setupkvm(pde_t*, uint);
++
+ // Set up kernel part of a page table.
+ pde_t*
+ setupkvm(void)
+ {
+   pde_t *pgdir;
+-  struct kmap *k;
+
+   if((pgdir = (pde_t*)kalloc()) == 0)
+     return 0;
+   memset(pgdir, 0, PGSIZE);
+   if (P2V(PHYSTOP) > (void*)DEVSPACE)
+     panic("PHYSTOP too high");
+-  for(k = kmap; k < &kmap[NELEM(kmap)]; k++)
+-    if(mappages(pgdir, k->virt, k->phys_end - k->phys_start,
+-                (uint)k->phys_start, k->perm) < 0) {
+-      freevm(pgdir);
+-      return 0;
+-    }
++  if (!xv6_rust_setupkvm(pgdir, NELEM(kmap))) {
++    freevm(pgdir);
++    return 0;
++  }
+   return pgdir;
+ }
+
+ // Allocate one page table for the machine for the kernel address
