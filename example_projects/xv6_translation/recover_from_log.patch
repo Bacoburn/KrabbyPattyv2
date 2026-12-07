@@ -1,0 +1,35 @@
+--- a/log.c
++++ b/log.c
+@@ -56,4 +56,5 @@
+   LOG_INSTALL = 3,
+   LOG_CLEAR_COUNT = 4,
++  LOG_READ_HEAD = 5,
+ };
+
+@@ -130,11 +131,14 @@
+ }
+
++static void run_log_plan(const uchar actions[LOG_PLAN_SIZE]);
++extern void xv6_rust_recover_from_log(uchar*);
++
+ static void
+ recover_from_log(void)
+ {
+-  read_head();
+-  install_trans(); // if committed, copy from log to disk
+-  log.lh.n = 0;
+-  write_head(); // clear the log
++  uchar actions[LOG_PLAN_SIZE];
++
++  xv6_rust_recover_from_log(actions);
++  run_log_plan(actions);
+ }
+
+@@ -236,4 +240,7 @@
+       log.lh.n = 0;
+       break;
++    case LOG_READ_HEAD:
++      read_head();
++      break;
+     default:
+       panic("log: invalid action");

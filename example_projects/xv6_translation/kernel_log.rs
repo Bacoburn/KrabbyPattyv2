@@ -37,6 +37,44 @@ mod generated_begin_op;
 #[forbid(unsafe_code)]
 mod generated_end_op;
 
+#[cfg(xv6_rust_commit)]
+#[path = "commit.rs"]
+#[forbid(unsafe_code)]
+mod generated_commit;
+
+#[cfg(xv6_rust_recover_from_log)]
+#[path = "recover_from_log.rs"]
+#[forbid(unsafe_code)]
+mod generated_recover_from_log;
+
+#[cfg(xv6_rust_initlog)]
+#[path = "initlog.rs"]
+#[forbid(unsafe_code)]
+mod generated_initlog;
+
+#[cfg(xv6_rust_commit)]
+const LOG_PLAN_SIZE: usize = 5;
+
+// Discriminants match the C journal plan executor.
+#[cfg(xv6_rust_commit)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LogAction {
+    Stop = 0,
+    WriteLog = 1,
+    WriteHead = 2,
+    InstallTrans = 3,
+    ClearCount = 4,
+    #[cfg(xv6_rust_recover_from_log)]
+    ReadHead = 5,
+    #[cfg(xv6_rust_initlog)]
+    InitLock = 6,
+    #[cfg(xv6_rust_initlog)]
+    LoadGeometry = 7,
+    #[cfg(xv6_rust_initlog)]
+    Recover = 8,
+}
+
 /// # Safety
 /// The caller holds the disk buffer and has exclusive access to the
 /// in-memory log header. The two arrays are live and disjoint.
@@ -202,6 +240,40 @@ pub unsafe extern "C" fn xv6_rust_end_op(outstanding: *mut i32, committing: i32)
     i32::from(do_commit)
 }
 
+/// # Safety
+/// plan points to an exclusive output array of LOG_PLAN_SIZE bytes.
+#[cfg(xv6_rust_commit)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_commit(count: i32, plan: *mut [u8; LOG_PLAN_SIZE]) {
+    let actions = generated_commit::commit(count);
+    unsafe { plan.write(actions.map(|action| action as u8)) };
+}
+
+/// # Safety
+/// plan points to an exclusive output array of LOG_PLAN_SIZE bytes.
+#[cfg(xv6_rust_recover_from_log)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_recover_from_log(plan: *mut [u8; LOG_PLAN_SIZE]) {
+    let actions = generated_recover_from_log::recover_from_log();
+    unsafe { plan.write(actions.map(|action| action as u8)) };
+}
+
+/// # Safety
+/// plan points to an exclusive output array of LOG_PLAN_SIZE bytes.
+#[cfg(xv6_rust_initlog)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_initlog(
+    header_bytes: u32,
+    block_bytes: u32,
+    plan: *mut [u8; LOG_PLAN_SIZE],
+) -> i32 {
+    let Some(actions) = generated_initlog::initlog(header_bytes, block_bytes) else {
+        return 0;
+    };
+    unsafe { plan.write(actions.map(|action| action as u8)) };
+    1
+}
+
 #[no_mangle]
 pub extern "C" fn xv6_rust_read_head_test() {
     use generated_read_head::read_head;
@@ -344,5 +416,51 @@ pub extern "C" fn xv6_rust_end_op_test() {
             && end_op(1, false) == Some((0, true))
             && end_op(1, true).is_none(),
         c"end_op check: commit only after the last operation and reject an active commit",
+    );
+}
+
+#[cfg(xv6_rust_commit)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_commit_test() {
+    use generated_commit::commit;
+    use LogAction::*;
+
+    require(
+        commit(0) == [Stop; LOG_PLAN_SIZE] && commit(-1) == [Stop; LOG_PLAN_SIZE],
+        c"commit check: an empty log has no disk actions",
+    );
+    for count in 1..=LOG_CAPACITY as i32 {
+        require(
+            commit(count) == [WriteLog, WriteHead, InstallTrans, ClearCount, WriteHead],
+            c"commit check: write log, publish header, install data, then clear and persist the count",
+        );
+    }
+}
+
+#[cfg(xv6_rust_recover_from_log)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_recover_from_log_test() {
+    use LogAction::*;
+
+    require(
+        generated_recover_from_log::recover_from_log()
+            == [ReadHead, InstallTrans, ClearCount, WriteHead, Stop],
+        c"recover_from_log check: read the header and replay before clearing the count",
+    );
+}
+
+#[cfg(xv6_rust_initlog)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_initlog_test() {
+    use generated_initlog::initlog;
+    use LogAction::*;
+
+    let plan = Some([InitLock, LoadGeometry, Recover, Stop, Stop]);
+    require(
+        initlog(124, 512) == plan
+            && initlog(255, 256) == plan
+            && initlog(256, 256).is_none()
+            && initlog(257, 256).is_none(),
+        c"initlog check: reject a header at least as large as a block and recover after geometry",
     );
 }

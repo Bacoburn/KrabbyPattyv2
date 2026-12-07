@@ -160,6 +160,18 @@ extern void xv6_rust_begin_op_test(void);
 extern void xv6_rust_end_op_test(void);
 #endif
 
+#ifdef XV6_RUST_COMMIT
+extern void xv6_rust_commit_test(void);
+#endif
+
+#ifdef XV6_RUST_RECOVER_FROM_LOG
+extern void xv6_rust_recover_from_log_test(void);
+#endif
+
+#ifdef XV6_RUST_INITLOG
+extern void xv6_rust_initlog_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -319,6 +331,18 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_END_OP
   xv6_rust_end_op_test();
+#endif
+
+#ifdef XV6_RUST_COMMIT
+  xv6_rust_commit_test();
+#endif
+
+#ifdef XV6_RUST_RECOVER_FROM_LOG
+  xv6_rust_recover_from_log_test();
+#endif
+
+#ifdef XV6_RUST_INITLOG
+  xv6_rust_initlog_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

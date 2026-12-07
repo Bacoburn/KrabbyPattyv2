@@ -1,0 +1,67 @@
+--- a/log.c
++++ b/log.c
+@@ -47,4 +47,14 @@
+ };
+ struct log log;
++
++#define LOG_PLAN_SIZE 5
++
++enum log_action {
++  LOG_STOP = 0,
++  LOG_WRITE_DATA = 1,
++  LOG_WRITE_HEAD = 2,
++  LOG_INSTALL = 3,
++  LOG_CLEAR_COUNT = 4,
++};
+
+ static void recover_from_log(void);
+@@ -204,15 +214,42 @@
+ }
+
++// Execute the plan in C so no disk operation runs inside Rust.
++static void
++run_log_plan(const uchar actions[LOG_PLAN_SIZE])
++{
++  int i;
++
++  for (i = 0; i < LOG_PLAN_SIZE; i++) {
++    switch (actions[i]) {
++    case LOG_STOP:
++      return;
++    case LOG_WRITE_DATA:
++      write_log();
++      break;
++    case LOG_WRITE_HEAD:
++      write_head();
++      break;
++    case LOG_INSTALL:
++      install_trans();
++      break;
++    case LOG_CLEAR_COUNT:
++      log.lh.n = 0;
++      break;
++    default:
++      panic("log: invalid action");
++    }
++  }
++}
++
++extern void xv6_rust_commit(int, uchar*);
++
+ static void
+ commit()
+ {
+-  if (log.lh.n > 0) {
+-    write_log();     // Write modified blocks from cache to log
+-    write_head();    // Write header to disk -- the real commit
+-    install_trans(); // Now install writes to home locations
+-    log.lh.n = 0;
+-    write_head();    // Erase the transaction from the log
+-  }
++  uchar actions[LOG_PLAN_SIZE];
++
++  xv6_rust_commit(log.lh.n, actions);
++  run_log_plan(actions);
+ }
+
+ extern int xv6_rust_log_write(const int*, int, uint, int, int*);

@@ -1,0 +1,83 @@
+--- a/log.c
++++ b/log.c
+@@ -57,4 +57,7 @@
+   LOG_CLEAR_COUNT = 4,
+   LOG_READ_HEAD = 5,
++  LOG_INIT_LOCK = 6,
++  LOG_LOAD_GEOMETRY = 7,
++  LOG_RECOVER = 8,
+ };
+
+@@ -62,17 +65,15 @@
+ static void commit();
+
++static void run_log_plan(const uchar actions[LOG_PLAN_SIZE], int dev);
++extern int xv6_rust_initlog(uint, uint, uchar*);
++
+ void
+ initlog(int dev)
+ {
+-  if (sizeof(struct logheader) >= BSIZE)
++  uchar actions[LOG_PLAN_SIZE];
++
++  if (!xv6_rust_initlog(sizeof(struct logheader), BSIZE, actions))
+     panic("initlog: too big logheader");
+-
+-  struct superblock sb;
+-  initlock(&log.lock, "log");
+-  readsb(dev, &sb);
+-  log.start = sb.logstart;
+-  log.size = sb.nlog;
+-  log.dev = dev;
+-  recover_from_log();
++  run_log_plan(actions, dev);
+ }
+
+@@ -131,5 +132,4 @@
+ }
+
+-static void run_log_plan(const uchar actions[LOG_PLAN_SIZE]);
+ extern void xv6_rust_recover_from_log(uchar*);
+
+@@ -140,5 +140,5 @@
+
+   xv6_rust_recover_from_log(actions);
+-  run_log_plan(actions);
++  run_log_plan(actions, log.dev);
+ }
+
+@@ -220,6 +220,7 @@
+ // Execute the plan in C so no disk operation runs inside Rust.
+ static void
+-run_log_plan(const uchar actions[LOG_PLAN_SIZE])
+-{
++run_log_plan(const uchar actions[LOG_PLAN_SIZE], int dev)
++{
++  struct superblock sb;
+   int i;
+
+@@ -243,4 +244,16 @@
+       read_head();
+       break;
++    case LOG_INIT_LOCK:
++      initlock(&log.lock, "log");
++      break;
++    case LOG_LOAD_GEOMETRY:
++      readsb(dev, &sb);
++      log.start = sb.logstart;
++      log.size = sb.nlog;
++      log.dev = dev;
++      break;
++    case LOG_RECOVER:
++      recover_from_log();
++      break;
+     default:
+       panic("log: invalid action");
+@@ -257,6 +270,6 @@
+
+   xv6_rust_commit(log.lh.n, actions);
+-  run_log_plan(actions);
++  run_log_plan(actions, log.dev);
+ }
+
+ extern int xv6_rust_log_write(const int*, int, uint, int, int*);

@@ -108,6 +108,15 @@ ten Rust attempts per step with a 20-minute timeout per model request.
     lock and retries admission after waking.
 35. **end_op** decrements the outstanding count and selects when the last
     operation must commit. C manages the commit flag, lock, and wakeups.
+36. **commit** orders the writes that publish, apply, and clear a durable
+    transaction. An empty transaction needs no disk operations.
+37. **recover_from_log** reads the committed header, replays its blocks,
+    and clears the on-disk header in order.
+38. **initlog** checks that the journal header fits within a disk block and
+    orders lock initialization, superblock setup, and recovery.
+
+For the final three stages, Rust returns the action sequence and C
+executes it using the existing kernel I/O and locks.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -146,22 +155,22 @@ writes a file larger than the cache. It then reloads the committed bytes
 after reading a different file that spans more blocks than the cache holds.
 The kernel checks exercise the exact journal header bytes, empty headers,
 count validation, source and destination order for journal writes and
-replay, duplicate entries and dirty flags, reservation capacity, and the
-last operation's commit decision.
+replay, duplicate entries and dirty flags, reservation capacity,
+and the ordering of commit, recovery, and initialization.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through end_op
+./example_projects/translate-xv6.sh --through initlog
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through end_op --usertests` verifies and saves each pending
+Running `--through initlog --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

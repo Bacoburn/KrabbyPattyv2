@@ -490,6 +490,32 @@ while applying the result and wakes waiters if other operations remain.
 If this is the last operation, C sets the committing flag before
 releasing the lock, commits without the lock, then clears the flag and
 wakes waiters under the lock.""",
+    "commit": """Import super::LogAction and provide
+pub fn commit(count: i32) -> [LogAction; 5].
+Return [Stop; 5] if count is zero or negative. For a positive count,
+return exactly [WriteLog, WriteHead, InstallTrans, ClearCount, WriteHead].
+Variants belong to LogAction. WriteLog copies the modified home blocks
+to the journal. The first WriteHead makes the transaction durable.
+InstallTrans copies the journal blocks to their home locations.
+ClearCount resets the in-memory header count. The second WriteHead
+persists that cleared count. Return the plan for C to execute in order.""",
+    "recover_from_log": """Import super::LogAction and provide
+pub fn recover_from_log() -> [LogAction; 5].
+Return exactly [ReadHead, InstallTrans, ClearCount, WriteHead, Stop].
+Variants belong to LogAction. The header must be read before replay.
+InstallTrans uses the count just read, so it does nothing for an
+empty header. Reset the count only after replay. WriteHead then
+persists the cleared header, and Stop ends the plan. C executes these
+actions in order and handles the disk operations.""",
+    "initlog": """Import super::LogAction and provide
+pub fn initlog(header_bytes: u32, block_bytes: u32) -> Option<[LogAction; 5]>.
+Return None when header_bytes >= block_bytes. C will panic before doing
+any I/O. Otherwise return Some([InitLock, LoadGeometry, Recover, Stop, Stop]).
+Variants belong to LogAction. InitLock initializes the journal spin
+lock. LoadGeometry reads the selected device's superblock and records
+its journal start, its journal size, and the device. Recover performs
+boot recovery only after the lock and geometry have been set. C owns and
+executes these operations, and Stop ends the plan.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -538,7 +564,7 @@ def prompt_context(step):
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
     elif step in ("read_head", "write_head", "write_log", "install_trans",
-                  "log_write", "begin_op", "end_op"):
+                  "log_write", "begin_op", "end_op", "commit", "recover_from_log", "initlog"):
         path = "log.c"
     else:
         path = "fs.c"
