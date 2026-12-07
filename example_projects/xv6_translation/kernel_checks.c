@@ -212,6 +212,30 @@ extern void xv6_rust_sys_write_test(void);
 extern void xv6_rust_sys_fstat_test(void);
 #endif
 
+#ifdef XV6_RUST_SYS_CLOSE
+extern void xv6_rust_sys_close_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_MKDIR
+extern void xv6_rust_sys_mkdir_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_MKNOD
+extern void xv6_rust_sys_mknod_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_CHDIR
+extern void xv6_rust_sys_chdir_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_PIPE
+extern void xv6_rust_sys_pipe_test(void);
+#endif
+
+#ifdef XV6_RUST_PIPECLOSE
+extern void xv6_rust_pipeclose_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -423,6 +447,30 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_SYS_FSTAT
   xv6_rust_sys_fstat_test();
+#endif
+
+#ifdef XV6_RUST_SYS_CLOSE
+  xv6_rust_sys_close_test();
+#endif
+
+#ifdef XV6_RUST_SYS_MKDIR
+  xv6_rust_sys_mkdir_test();
+#endif
+
+#ifdef XV6_RUST_SYS_MKNOD
+  xv6_rust_sys_mknod_test();
+#endif
+
+#ifdef XV6_RUST_SYS_CHDIR
+  xv6_rust_sys_chdir_test();
+#endif
+
+#ifdef XV6_RUST_SYS_PIPE
+  xv6_rust_sys_pipe_test();
+#endif
+
+#ifdef XV6_RUST_PIPECLOSE
+  xv6_rust_pipeclose_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

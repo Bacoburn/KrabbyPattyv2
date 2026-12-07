@@ -49,6 +49,36 @@ mod generated_sys_write;
 #[forbid(unsafe_code)]
 mod generated_sys_fstat;
 
+#[cfg(xv6_rust_sys_close)]
+#[path = "sys_close.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_close;
+
+#[cfg(xv6_rust_sys_mkdir)]
+#[path = "sys_mkdir.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_mkdir;
+
+#[cfg(xv6_rust_sys_mknod)]
+#[path = "sys_mknod.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_mknod;
+
+#[cfg(xv6_rust_sys_chdir)]
+#[path = "sys_chdir.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_chdir;
+
+#[cfg(xv6_rust_sys_pipe)]
+#[path = "sys_pipe.rs"]
+#[forbid(unsafe_code)]
+mod generated_sys_pipe;
+
+#[cfg(xv6_rust_pipeclose)]
+#[path = "pipeclose.rs"]
+#[forbid(unsafe_code)]
+mod generated_pipeclose;
+
 #[cfg(xv6_rust_fdalloc)]
 type FilePtr = *mut core::ffi::c_void;
 
@@ -156,13 +186,13 @@ pub unsafe extern "C" fn xv6_rust_sys_dup(
 }
 
 #[cfg(xv6_rust_sys_read)]
-type IoArgsPtr = *mut core::ffi::c_void;
+type SyscallArgsPtr = *mut core::ffi::c_void;
 
 #[cfg(xv6_rust_sys_read)]
 extern "C" {
-    fn xv6_arg_file(args: IoArgsPtr) -> i32;
+    fn xv6_arg_file(args: SyscallArgsPtr) -> i32;
     fn xv6_arg_count(count: *mut i32) -> i32;
-    fn xv6_arg_buffer(args: IoArgsPtr, count: i32) -> i32;
+    fn xv6_arg_buffer(args: SyscallArgsPtr, count: i32) -> i32;
 }
 
 #[cfg(xv6_rust_sys_read)]
@@ -176,7 +206,7 @@ fn syscall_count() -> Option<i32> {
 /// args points to C's exclusive syscall argument state for this call.
 #[cfg(xv6_rust_sys_read)]
 #[no_mangle]
-pub unsafe extern "C" fn xv6_rust_sys_read(args: IoArgsPtr) -> i32 {
+pub unsafe extern "C" fn xv6_rust_sys_read(args: SyscallArgsPtr) -> i32 {
     generated_sys_read::sys_read(
         || unsafe { xv6_arg_file(args) != 0 },
         syscall_count,
@@ -189,7 +219,7 @@ pub unsafe extern "C" fn xv6_rust_sys_read(args: IoArgsPtr) -> i32 {
 /// args points to C's exclusive syscall argument state for this call.
 #[cfg(xv6_rust_sys_write)]
 #[no_mangle]
-pub unsafe extern "C" fn xv6_rust_sys_write(args: IoArgsPtr) -> i32 {
+pub unsafe extern "C" fn xv6_rust_sys_write(args: SyscallArgsPtr) -> i32 {
     generated_sys_write::sys_write(
         || unsafe { xv6_arg_file(args) != 0 },
         syscall_count,
@@ -202,12 +232,150 @@ pub unsafe extern "C" fn xv6_rust_sys_write(args: IoArgsPtr) -> i32 {
 /// args points to C's exclusive syscall argument state for this call.
 #[cfg(xv6_rust_sys_fstat)]
 #[no_mangle]
-pub unsafe extern "C" fn xv6_rust_sys_fstat(args: IoArgsPtr, stat_size: i32) -> i32 {
+pub unsafe extern "C" fn xv6_rust_sys_fstat(args: SyscallArgsPtr, stat_size: i32) -> i32 {
     i32::from(generated_sys_fstat::sys_fstat(
         stat_size,
         || unsafe { xv6_arg_file(args) != 0 },
         |size| unsafe { xv6_arg_buffer(args, size) != 0 },
     ))
+}
+
+#[cfg(xv6_rust_sys_close)]
+extern "C" {
+    fn xv6_close_lookup(args: SyscallArgsPtr) -> i32;
+    fn xv6_close_detach(args: SyscallArgsPtr, fd: i32);
+}
+
+/// # Safety
+/// args points to C's exclusive close state for the calling process.
+#[cfg(xv6_rust_sys_close)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_close(args: SyscallArgsPtr) {
+    generated_sys_close::sys_close(
+        || {
+            let fd = unsafe { xv6_close_lookup(args) };
+            (fd >= 0).then_some(fd)
+        },
+        |fd| unsafe { xv6_close_detach(args, fd) },
+    );
+}
+
+#[cfg(xv6_rust_sys_mkdir)]
+#[repr(C)]
+pub struct InodeSpec {
+    kind: i16,
+    major: i16,
+    minor: i16,
+}
+
+#[cfg(xv6_rust_sys_mkdir)]
+type UserPathOut = *mut *mut core::ffi::c_char;
+
+#[cfg(xv6_rust_sys_mkdir)]
+extern "C" {
+    fn argstr(index: i32, output: UserPathOut) -> i32;
+}
+
+#[cfg(xv6_rust_sys_mknod)]
+extern "C" {
+    fn argint(index: i32, output: *mut i32) -> i32;
+}
+
+#[cfg(xv6_rust_sys_mkdir)]
+unsafe fn fetch_path(path: UserPathOut, checked: &mut bool) -> bool {
+    *checked = unsafe { argstr(0, path) } >= 0;
+    *checked
+}
+
+#[cfg(xv6_rust_sys_mkdir)]
+unsafe fn store_inode_spec(
+    spec: *mut InodeSpec,
+    requested: Option<(i16, i16, i16)>,
+    checked: bool,
+) -> i32 {
+    let Some((kind, major, minor)) = requested else {
+        return 0;
+    };
+    if !checked {
+        return 0;
+    }
+    unsafe { spec.write(InodeSpec { kind, major, minor }) };
+    1
+}
+
+/// # Safety
+/// path and spec point to writable, disjoint outputs owned by the C syscall.
+#[cfg(xv6_rust_sys_mkdir)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_mkdir(path: UserPathOut, spec: *mut InodeSpec) -> i32 {
+    let mut checked = false;
+    let request = generated_sys_mkdir::sys_mkdir(|| unsafe { fetch_path(path, &mut checked) });
+    unsafe { store_inode_spec(spec, request, checked) }
+}
+
+#[cfg(xv6_rust_sys_mknod)]
+fn device_number(index: i32) -> Option<i32> {
+    let mut value = 0;
+    // SAFETY: C reads this syscall argument and writes only this local.
+    (unsafe { argint(index, &mut value) } == 0).then_some(value)
+}
+
+/// # Safety
+/// path and spec point to writable, disjoint outputs owned by the C syscall.
+#[cfg(xv6_rust_sys_mknod)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_mknod(path: UserPathOut, spec: *mut InodeSpec) -> i32 {
+    let mut checked = false;
+    let request = generated_sys_mknod::sys_mknod(
+        || unsafe { fetch_path(path, &mut checked) },
+        || device_number(1),
+        || device_number(2),
+    );
+    unsafe { store_inode_spec(spec, request, checked) }
+}
+
+#[cfg(xv6_rust_sys_chdir)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_chdir(kind: i16) -> i32 {
+    i32::from(generated_sys_chdir::sys_chdir(kind))
+}
+
+#[cfg(xv6_rust_sys_pipe)]
+extern "C" {
+    fn xv6_pipe_read_fd(args: SyscallArgsPtr) -> i32;
+    fn xv6_pipe_write_fd(args: SyscallArgsPtr) -> i32;
+}
+
+/// # Safety
+/// args points to C's exclusive state containing the two live pipe files.
+#[cfg(xv6_rust_sys_pipe)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_sys_pipe(args: SyscallArgsPtr) -> i32 {
+    i32::from(generated_sys_pipe::sys_pipe(
+        || unsafe { xv6_pipe_read_fd(args) },
+        || unsafe { xv6_pipe_write_fd(args) },
+    ))
+}
+
+/// # Safety
+/// The two pointers refer to disjoint live flags protected by the pipe lock.
+#[cfg(xv6_rust_pipeclose)]
+#[no_mangle]
+pub unsafe extern "C" fn xv6_rust_pipeclose(
+    read_open: *mut i32,
+    write_open: *mut i32,
+    writable: i32,
+) -> i32 {
+    let (read, write, free) = generated_pipeclose::pipeclose(
+        unsafe { *read_open } != 0,
+        unsafe { *write_open } != 0,
+        writable != 0,
+    );
+    unsafe {
+        *read_open = i32::from(read);
+        *write_open = i32::from(write);
+    }
+    i32::from(free)
 }
 
 #[no_mangle]
@@ -443,4 +611,131 @@ pub extern "C" fn xv6_rust_sys_fstat_test() {
             failure,
         );
     }
+}
+
+#[cfg(xv6_rust_sys_close)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_close_test() {
+    use core::cell::Cell;
+    use generated_sys_close::sys_close;
+
+    for descriptor in [None, Some(0), Some(5)] {
+        let phase = Cell::new(0);
+        let failure = c"sys_close check: look up once and detach only the returned descriptor";
+        sys_close(
+            || {
+                require(phase.replace(1) == 0, failure);
+                descriptor
+            },
+            |fd| require(phase.replace(2) == 1 && descriptor == Some(fd), failure),
+        );
+        require(
+            phase.get() == if descriptor.is_some() { 2 } else { 1 },
+            failure,
+        );
+    }
+}
+
+#[cfg(xv6_rust_sys_mkdir)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_mkdir_test() {
+    use generated_sys_mkdir::sys_mkdir;
+
+    let mut checked = false;
+    let requested = sys_mkdir(|| {
+        checked = true;
+        true
+    });
+    require(
+        checked && requested == Some((1, 0, 0)) && sys_mkdir(|| false).is_none(),
+        c"sys_mkdir check: validate the path and request a directory with zero device numbers",
+    );
+}
+
+#[cfg(xv6_rust_sys_mknod)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_mknod_test() {
+    use core::cell::Cell;
+    use generated_sys_mknod::sys_mknod;
+
+    for (path_ok, major, minor, expected, steps) in [
+        (false, Some(1), Some(2), None, 1),
+        (true, None, Some(2), None, 2),
+        (true, Some(1), None, None, 3),
+        (true, Some(7), Some(9), Some((3, 7, 9)), 3),
+        (true, Some(0x1_ffff), Some(-2), Some((3, -1, -2)), 3),
+    ] {
+        let phase = Cell::new(0);
+        let failure =
+            c"sys_mknod check: read path, major, then minor and preserve signed 16-bit conversion";
+        let result = sys_mknod(
+            || {
+                require(phase.replace(1) == 0, failure);
+                path_ok
+            },
+            || {
+                require(phase.replace(2) == 1 && path_ok, failure);
+                major
+            },
+            || {
+                require(phase.replace(3) == 2 && major.is_some(), failure);
+                minor
+            },
+        );
+        require(result == expected && phase.get() == steps, failure);
+    }
+}
+
+#[cfg(xv6_rust_sys_chdir)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_chdir_test() {
+    use generated_sys_chdir::sys_chdir;
+
+    require(
+        sys_chdir(1) && !sys_chdir(0) && !sys_chdir(2) && !sys_chdir(3) && !sys_chdir(-1),
+        c"sys_chdir check: accept only a directory inode",
+    );
+}
+
+#[cfg(xv6_rust_sys_pipe)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_sys_pipe_test() {
+    use core::cell::Cell;
+    use generated_sys_pipe::sys_pipe;
+
+    for (read, write) in [(-1, 3), (0, -1), (0, 3), (2, 5)] {
+        let phase = Cell::new(0);
+        let failure =
+            c"sys_pipe check: allocate the read descriptor first and require both descriptors";
+        let result = sys_pipe(
+            || {
+                require(phase.replace(1) == 0, failure);
+                read
+            },
+            || {
+                require(phase.replace(2) == 1 && read >= 0, failure);
+                write
+            },
+        );
+        require(
+            result == (read >= 0 && write >= 0) && phase.get() == if read >= 0 { 2 } else { 1 },
+            failure,
+        );
+    }
+}
+
+#[cfg(xv6_rust_pipeclose)]
+#[no_mangle]
+pub extern "C" fn xv6_rust_pipeclose_test() {
+    use generated_pipeclose::pipeclose;
+
+    require(
+        pipeclose(true, true, true) == (true, false, false)
+            && pipeclose(true, true, false) == (false, true, false)
+            && pipeclose(false, true, true) == (false, false, true)
+            && pipeclose(true, false, false) == (false, false, true)
+            && pipeclose(true, false, true) == (true, false, false)
+            && pipeclose(false, true, false) == (false, true, false),
+        c"pipeclose check: close only the selected end and free only after both ends close",
+    );
 }

@@ -1,0 +1,69 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -569,26 +569,47 @@
+   return exec(path, argv);
+ }
+
++struct xv6_pipe_fds {
++  struct file *read_file;
++  struct file *write_file;
++  int read_fd;
++  int write_fd;
++};
++
++int
++xv6_pipe_read_fd(struct xv6_pipe_fds *ends)
++{
++  return ends->read_fd = fdalloc(ends->read_file);
++}
++
++int
++xv6_pipe_write_fd(struct xv6_pipe_fds *ends)
++{
++  return ends->write_fd = fdalloc(ends->write_file);
++}
++
++extern int xv6_rust_sys_pipe(struct xv6_pipe_fds*);
++
+ int
+ sys_pipe(void)
+ {
+   int *fd;
+-  struct file *rf, *wf;
+-  int fd0, fd1;
+-
+-  if(argptr(0, (void*)&fd, 2*sizeof(fd[0])) < 0)
+-    return -1;
+-  if(pipealloc(&rf, &wf) < 0)
+-    return -1;
+-  fd0 = -1;
+-  if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
+-    if(fd0 >= 0)
+-      myproc()->ofile[fd0] = 0;
+-    fileclose(rf);
+-    fileclose(wf);
+-    return -1;
+-  }
+-  fd[0] = fd0;
+-  fd[1] = fd1;
+-  return 0;
+-}
++  struct xv6_pipe_fds ends = { .read_fd = -1, .write_fd = -1 };
++
++  if (argptr(0, (void*)&fd, 2*sizeof(fd[0])) < 0)
++    return -1;
++  if (pipealloc(&ends.read_file, &ends.write_file) < 0)
++    return -1;
++  if (!xv6_rust_sys_pipe(&ends) || ends.read_fd < 0 || ends.write_fd < 0) {
++    if (ends.read_fd >= 0)
++      myproc()->ofile[ends.read_fd] = 0;
++    if (ends.write_fd >= 0)
++      myproc()->ofile[ends.write_fd] = 0;
++    fileclose(ends.read_file);
++    fileclose(ends.write_file);
++    return -1;
++  }
++  fd[0] = ends.read_fd;
++  fd[1] = ends.write_fd;
++  return 0;
++}

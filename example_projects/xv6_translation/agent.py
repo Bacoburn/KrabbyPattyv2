@@ -592,6 +592,49 @@ Call lookup first. If it returns false, return false without checking
 the buffer. Otherwise call check_buffer(stat_size) exactly once and
 return its result. Use the size supplied by C instead of assuming a
 layout. C fills the verified user buffer through filestat on success.""",
+    "sys_close": """Provide pub fn sys_close(
+    lookup: impl FnOnce() -> Option<i32>, detach: impl FnOnce(i32),
+).
+Call lookup once. For Some(fd), call detach exactly once with that fd,
+including fd zero. For None, stop without detaching anything. C removes
+the descriptor in detach and closes the saved file after Rust returns.""",
+    "sys_mkdir": """Provide pub fn sys_mkdir(
+    path: impl FnOnce() -> bool,
+) -> Option<(i16, i16, i16)>.
+Call path once to validate the user path. Return None when it fails.
+For a valid path, return Some((1, 0, 0)), the inode type T_DIR (1), major
+number zero, and minor number zero. C performs creation and cleanup
+inside the original filesystem transaction.""",
+    "sys_mknod": """Provide pub fn sys_mknod(
+    path: impl FnOnce() -> bool, major: impl FnOnce() -> Option<i32>,
+    minor: impl FnOnce() -> Option<i32>,
+) -> Option<(i16, i16, i16)>.
+Validate the path first. Fetch major second and minor third. Stop at
+the first failure, returning None without fetching subsequent arguments.
+On success return the device inode type T_DEV (3) and the major and
+minor numbers converted to signed i16 with Rust's as cast. This
+preserves xv6's narrowing conversion, including negative arguments.
+C performs creation and cleanup inside the original transaction.""",
+    "sys_chdir": """Provide pub fn sys_chdir(kind: i16) -> bool.
+Return true only for T_DIR (1). The C caller already resolved and locked
+the inode. C updates the working directory on true and unlocks and
+releases the rejected inode on false.""",
+    "sys_pipe": """Provide pub fn sys_pipe(
+    allocate_read: impl FnOnce() -> i32, allocate_write: impl FnOnce() -> i32,
+) -> bool.
+Call allocate_read first. If it returns a negative result, return false
+without calling allocate_write. Otherwise call allocate_write once and
+return true exactly when it returns a nonnegative descriptor. Zero is
+a valid descriptor. C owns the pipe endpoints, publishes their
+descriptors on success, and rolls back allocations on failure.""",
+    "pipeclose": """Provide pub fn pipeclose(
+    read_open: bool, write_open: bool, writable: bool,
+) -> (bool, bool, bool).
+If writable is true, set the write end to closed and preserve the read
+end. Otherwise set the read end to closed and preserve the write end.
+Return the updated read flag, updated write flag, and a flag that is
+true exactly when both ends are closed. C holds the pipe lock, wakes
+the appropriate waiters, and frees the pipe after unlocking.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -633,13 +676,16 @@ def c_function(path, function):
 
 def prompt_context(step):
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
-                     "fdalloc", "argfd", "sys_dup", "sys_read", "sys_write", "sys_fstat")
+                     "fdalloc", "argfd", "sys_dup", "sys_read", "sys_write", "sys_fstat",
+                     "sys_close", "sys_mkdir", "sys_mknod", "sys_chdir", "sys_pipe")
     if step in sysfile_steps:
         path = "sysfile.c"
     elif step in ("fileread", "filewrite", "filealloc", "filedup", "fileclose", "filestat"):
         path = "file.c"
     elif step in ("bget", "brelse", "bread", "bwrite"):
         path = "bio.c"
+    elif step == "pipeclose":
+        path = "pipe.c"
     elif step in ("read_head", "write_head", "write_log", "install_trans",
                   "log_write", "begin_op", "end_op", "commit", "recover_from_log", "initlog"):
         path = "log.c"

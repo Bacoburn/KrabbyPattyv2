@@ -1,0 +1,26 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -496,18 +496,18 @@
+   return 0;
+ }
+
++extern int xv6_rust_sys_mknod(char**, struct xv6_inode_spec*);
++
+ int
+ sys_mknod(void)
+ {
+   struct inode *ip;
+   char *path;
+-  int major, minor;
++  struct xv6_inode_spec spec;
+
+   begin_op();
+-  if((argstr(0, &path)) < 0 ||
+-     argint(1, &major) < 0 ||
+-     argint(2, &minor) < 0 ||
+-     (ip = create(path, T_DEV, major, minor)) == 0){
++  if (!xv6_rust_sys_mknod(&path, &spec) ||
++      (ip = create(path, spec.kind, spec.major, spec.minor)) == 0) {
+     end_op();
+     return -1;
+   }

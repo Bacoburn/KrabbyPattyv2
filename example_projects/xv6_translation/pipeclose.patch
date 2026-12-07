@@ -1,0 +1,29 @@
+--- a/pipe.c
++++ b/pipe.c
+@@ -56,18 +56,20 @@
+   return -1;
+ }
+
++extern int xv6_rust_pipeclose(int*, int*, int);
++
+ void
+ pipeclose(struct pipe *p, int writable)
+ {
++  int free_pipe;
++
+   acquire(&p->lock);
+-  if(writable){
+-    p->writeopen = 0;
++  free_pipe = xv6_rust_pipeclose(&p->readopen, &p->writeopen, writable);
++  if (writable)
+     wakeup(&p->nread);
+-  } else {
+-    p->readopen = 0;
++  else
+     wakeup(&p->nwrite);
+-  }
+-  if(p->readopen == 0 && p->writeopen == 0){
++  if (free_pipe) {
+     release(&p->lock);
+     kfree((char*)p);
+   } else

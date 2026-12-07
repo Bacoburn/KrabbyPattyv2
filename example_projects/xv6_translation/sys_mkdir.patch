@@ -1,0 +1,28 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -470,14 +470,24 @@
+   return work.fd;
+ }
+
++struct xv6_inode_spec {
++  short kind;
++  short major;
++  short minor;
++};
++
++extern int xv6_rust_sys_mkdir(char**, struct xv6_inode_spec*);
++
+ int
+ sys_mkdir(void)
+ {
+   char *path;
+   struct inode *ip;
++  struct xv6_inode_spec spec;
+
+   begin_op();
+-  if(argstr(0, &path) < 0 || (ip = create(path, T_DIR, 0, 0)) == 0){
++  if (!xv6_rust_sys_mkdir(&path, &spec) ||
++      (ip = create(path, spec.kind, spec.major, spec.minor)) == 0) {
+     end_op();
+     return -1;
+   }

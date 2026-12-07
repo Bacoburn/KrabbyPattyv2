@@ -1,0 +1,16 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -517,4 +517,6 @@
+ }
+
++extern int xv6_rust_sys_chdir(short);
++
+ int
+ sys_chdir(void)
+@@ -530,5 +532,5 @@
+   }
+   ilock(ip);
+-  if(ip->type != T_DIR){
++  if (!xv6_rust_sys_chdir(ip->type)) {
+     iunlockput(ip);
+     end_op();

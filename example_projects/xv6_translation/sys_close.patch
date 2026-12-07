@@ -1,0 +1,51 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -119,17 +119,41 @@
+   return filewrite(args.file, args.buffer, n);
+ }
+
++struct xv6_close_args {
++  struct file *file;
++  int fd;
++  int detached;
++};
++
++int
++xv6_close_lookup(struct xv6_close_args *args)
++{
++  if (argfd(0, &args->fd, &args->file) < 0)
++    return -1;
++  return args->fd;
++}
++
++void
++xv6_close_detach(struct xv6_close_args *args, int fd)
++{
++  if (args->file == 0 || fd != args->fd)
++    panic("sys_close: invalid descriptor");
++  myproc()->ofile[fd] = 0;
++  args->detached = 1;
++}
++
++extern void xv6_rust_sys_close(struct xv6_close_args*);
++
+ int
+ sys_close(void)
+ {
+-  int fd;
+-  struct file *f;
+-
+-  if(argfd(0, &fd, &f) < 0)
+-    return -1;
+-  myproc()->ofile[fd] = 0;
+-  fileclose(f);
++  struct xv6_close_args args = {0};
++
++  xv6_rust_sys_close(&args);
++  if (!args.detached)
++    return -1;
++  fileclose(args.file);
+   return 0;
+ }
+
+ extern int xv6_rust_sys_fstat(struct xv6_io_args*, int);

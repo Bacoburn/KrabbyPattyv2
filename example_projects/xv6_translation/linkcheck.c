@@ -23,6 +23,7 @@ check_create_open(void)
   const char *created = "open-case/created";
   struct stat original, reopened;
   int fd, fds[NOFILE], count, i;
+  int ends[2] = {-1, -1};
   char byte;
 
   require(mkdir(directory) == 0, "create open test directory");
@@ -64,9 +65,14 @@ check_create_open(void)
   fd = fds[count - 1];
   require(close(fd) == 0 && dup(fd) == -1 && dup(-1) == -1 && dup(NOFILE) == -1,
           "reject closed and out-of-range source descriptors");
-  require(dup(fds[0]) == fd, "reuse the freed descriptor after duplication failed");
+  for(i = 0; i < NFILE; i++)
+    require(pipe(ends) == -1 && ends[0] == -1 && ends[1] == -1,
+            "roll back pipe creation when only one descriptor is free");
+  require(dup(fds[0]) == fd, "reuse the descriptor after pipe rollback");
   for(i = 0; i < count; i++)
     close(fds[i]);
+  require(pipe(ends) == 0 && close(ends[0]) == 0 && close(ends[1]) == 0,
+          "create and close a pipe after repeated rollbacks");
 
   require(stat(created, &reopened) == 0 && reopened.type == T_FILE && reopened.size == 0,
           "reclaim file slots and preserve create before descriptor failure");

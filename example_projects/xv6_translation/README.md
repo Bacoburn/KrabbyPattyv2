@@ -171,6 +171,18 @@ kernel. `--jobs` controls local Make parallelism.
 47. **sys_write** checks the same arguments before C starts the write.
 48. **sys_fstat** checks the descriptor and uses the C stat record size
     to validate the metadata output buffer.
+49. **sys_close** detaches the resolved descriptor. C drops the file
+    reference after the descriptor is detached.
+50. **sys_mkdir** validates the path and prepares the directory inode
+    request. C owns the filesystem transaction.
+51. **sys_mknod** checks the path and both device numbers in order and
+    narrows the numbers to the on-disk signed width.
+52. **sys_chdir** accepts only a directory inode. C owns the inode locks
+    and releases the previous working-directory reference.
+53. **sys_pipe** allocates both descriptors in order. C rolls back any
+    descriptor and file allocations on failure.
+54. **pipeclose** closes the selected end and decides when both ends are
+    closed. C wakes the opposite end and frees the pipe after unlocking.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -195,6 +207,8 @@ It also checks inode reuse, open permissions, and recovery after filling the
 descriptor table, including a create that takes effect before open fails.
 The guest also checks duplication at the descriptor limit, reuse after
 closing a slot, invalid source descriptors, and pipe metadata rejection.
+With one descriptor free, it repeats failed pipe creation and checks
+that the descriptor and pipe resources can be used afterward.
 The I/O checks verify pipe routing, duplicate descriptors sharing an offset,
 and the contents of an unaligned write spanning multiple log transactions.
 They also check EOF clipping, writes at the maximum file size, and retention
@@ -216,22 +230,23 @@ The kernel checks exercise the exact journal header bytes, empty headers,
 count validation, source and destination order for journal writes and
 replay, duplicate entries and dirty flags, reservation capacity,
 the ordering of commit, recovery, and initialization, file table reference
-counts, descriptor lookup and allocation, duplication order, and the
-short-circuit order and exact buffer sizes for syscall argument checks.
+counts, descriptor lookup and allocation, duplication order, the
+short-circuit order and exact buffer sizes for syscall argument checks,
+device number conversion, and pipe descriptor and close decisions.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through sys_fstat
+./example_projects/translate-xv6.sh --through pipeclose
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through sys_fstat --usertests` verifies and saves each pending
+Running `--through pipeclose --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.
