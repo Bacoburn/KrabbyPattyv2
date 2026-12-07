@@ -321,6 +321,35 @@ unsigned 32-bit addresses in order, starting at offset 12. This includes
 the indirect table pointer at index 12, offset 60. Do not pad, omit, or
 reinterpret any fields. C holds the inode and buffer locks, copies the
 result to the correct disk inode, logs the buffer, and releases it.""",
+    "ilock": """Provide both public functions:
+pub fn ilock<T>(valid: bool, reload: impl FnOnce() -> T) -> Option<T>;
+pub fn decode_inode(record: &[u8; 64]) -> (i16, i16, i16, i16, u32, [u32; 13]);
+C has already validated the reference and acquired the inode sleep lock.
+Return None if valid is true, without calling reload. Otherwise call
+reload once and return its opaque result in Some. C holds the lock on
+return and handles reading and releasing the disk buffer.
+decode_inode reads the four little-endian i16 fields type, major, minor,
+and nlink at offsets 0, 2, 4, and 6. Size is a little-endian u32 at
+offset 8. Read all 13 little-endian u32 addresses in order from offset
+12, including the indirect pointer at offset 60. Return the fields in
+that exact order. Preserve signed values and decode a zero type as zero.
+C writes the decoded fields to the cached inode, marks it valid, and
+handles the original zero-type panic.""",
+    "iget": """Provide pub fn iget(
+    dev: u32, inum: u32, capacity: u32,
+    inspect: impl FnMut(u32) -> (i32, u32, u32),
+) -> Option<(u32, bool)>.
+The C caller holds the inode cache spin lock. Visit slot indices
+0 through capacity-1 in increasing order. inspect(index) returns exactly
+(ref_count, cached_dev, cached_inum). If ref_count > 0 and both identifiers
+match, return Some((index, true)) immediately, even if an empty slot was
+seen earlier. Remember the first index with ref_count == 0. Do not treat
+a slot with a negative count or a stale identity in an empty slot as
+a live hit. After the full scan, return Some((first_empty, false)) if
+available, otherwise None. Zero capacity makes no inspect calls.
+C increments a hit's reference count, or initializes the recycled slot
+with the new identifiers, one reference, and validity cleared. C handles
+locking, exhaustion panic, and returning the referenced unlocked inode.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a

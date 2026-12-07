@@ -100,6 +100,14 @@ extern void xv6_rust_ialloc_test(void);
 extern void xv6_rust_iupdate_test(void);
 #endif
 
+#ifdef XV6_RUST_ILOCK
+extern void xv6_rust_ilock_test(void);
+#endif
+
+#ifdef XV6_RUST_IGET
+extern void xv6_rust_iget_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -199,6 +207,14 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_IUPDATE
   xv6_rust_iupdate_test();
+#endif
+
+#ifdef XV6_RUST_ILOCK
+  xv6_rust_ilock_test();
+#endif
+
+#ifdef XV6_RUST_IGET
+  xv6_rust_iget_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

@@ -75,6 +75,10 @@ ten Rust attempts per step with a 20-minute timeout per model request.
     disk record. C manages the locked buffer, log update, and inode reference.
 20. **iupdate** encodes inode metadata and all 13 block addresses in the
     xv6 disk format. C owns the locks and logs the record update.
+21. **ilock** decides when cached metadata needs a reload and decodes the
+    disk inode. C acquires the inode lock and manages the disk buffer.
+22. **iget** finds a live inode by device and number or selects the first
+    free cache slot. C holds the cache lock and updates reference counts.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -104,20 +108,22 @@ The reclamation test repeatedly allocates and closes unlinked maximum-size
 files, writing more data in total than the filesystem can hold at one time.
 The inode checks verify metadata after reopening and the fresh link count
 and size of a reused inode.
+The inode cache check creates more persistent files than cache slots and
+verifies data and metadata through a surviving open reference after unlink.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through iupdate
+./example_projects/translate-xv6.sh --through iget
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through iupdate --usertests` verifies and saves each pending
+Running `--through iget --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

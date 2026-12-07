@@ -1,0 +1,55 @@
+--- a/fs.c
++++ b/fs.c
+@@ -299,2 +299,27 @@
+
++extern void xv6_rust_ilock(struct inode*, int);
++extern void xv6_rust_decode_inode(const struct dinode*, struct dinode*);
++
++void
++xv6_ilock_reload(struct inode *ip)
++{
++  struct buf *bp;
++  struct dinode decoded;
++  const struct dinode *dip;
++
++  bp = bread(ip->dev, IBLOCK(ip->inum, sb));
++  dip = (const struct dinode*)bp->data + ip->inum % IPB;
++  xv6_rust_decode_inode(dip, &decoded);
++  ip->type = decoded.type;
++  ip->major = decoded.major;
++  ip->minor = decoded.minor;
++  ip->nlink = decoded.nlink;
++  ip->size = decoded.size;
++  memmove(ip->addrs, decoded.addrs, sizeof(ip->addrs));
++  brelse(bp);
++  ip->valid = 1;
++  if(ip->type == 0)
++    panic("ilock: no type");
++}
++
+ // Lock the given inode.
+@@ -304,5 +329,2 @@
+ {
+-  struct buf *bp;
+-  struct dinode *dip;
+-
+   if(ip == 0 || ip->ref < 1)
+@@ -311,17 +333,3 @@
+   acquiresleep(&ip->lock);
+-
+-  if(ip->valid == 0){
+-    bp = bread(ip->dev, IBLOCK(ip->inum, sb));
+-    dip = (struct dinode*)bp->data + ip->inum%IPB;
+-    ip->type = dip->type;
+-    ip->major = dip->major;
+-    ip->minor = dip->minor;
+-    ip->nlink = dip->nlink;
+-    ip->size = dip->size;
+-    memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
+-    brelse(bp);
+-    ip->valid = 1;
+-    if(ip->type == 0)
+-      panic("ilock: no type");
+-  }
++  xv6_rust_ilock(ip, ip->valid);
+ }

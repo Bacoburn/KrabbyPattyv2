@@ -1,0 +1,64 @@
+--- a/fs.c
++++ b/fs.c
+@@ -252,2 +252,14 @@
+
++extern int xv6_rust_iget(uint, uint, uint, int*);
++
++void
++xv6_iget_inspect(uint index, int *refs, uint *dev, uint *inum)
++{
++  const struct inode *ip = &icache.inode[index];
++
++  *refs = ip->ref;
++  *dev = ip->dev;
++  *inum = ip->inum;
++}
++
+ // Find the inode with number inum on device dev
+@@ -258,29 +270,23 @@
+ {
+-  struct inode *ip, *empty;
++  struct inode *ip;
++  int index, hit;
+
+   acquire(&icache.lock);
+-
+-  // Is the inode already cached?
+-  empty = 0;
+-  for(ip = &icache.inode[0]; ip < &icache.inode[NINODE]; ip++){
+-    if(ip->ref > 0 && ip->dev == dev && ip->inum == inum){
+-      ip->ref++;
+-      release(&icache.lock);
+-      return ip;
+-    }
+-    if(empty == 0 && ip->ref == 0)    // Remember empty slot.
+-      empty = ip;
+-  }
+-
+-  // Recycle an inode cache entry.
+-  if(empty == 0)
++  index = xv6_rust_iget(dev, inum, NINODE, &hit);
++  if(index < 0)
+     panic("iget: no inodes");
+-
+-  ip = empty;
+-  ip->dev = dev;
+-  ip->inum = inum;
+-  ip->ref = 1;
+-  ip->valid = 0;
++  ip = &icache.inode[index];
++  if(hit){
++    if(ip->ref < 1 || ip->dev != dev || ip->inum != inum)
++      panic("iget: invalid cache hit");
++    ip->ref++;
++  } else {
++    if(ip->ref != 0)
++      panic("iget: recycled inode is in use");
++    ip->dev = dev;
++    ip->inum = inum;
++    ip->ref = 1;
++    ip->valid = 0;
++  }
+   release(&icache.lock);
+-
+   return ip;

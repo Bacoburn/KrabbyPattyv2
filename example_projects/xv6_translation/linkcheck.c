@@ -206,6 +206,42 @@ check_block_reclamation(void)
   printf(1, "XV6_BLOCK_RECLAIM_OK\n");
 }
 
+static void
+check_inode_cache(void)
+{
+  enum { files = NINODE + 4 };
+  char path[] = "cache-case/f00";
+  struct stat first, second;
+  int i, fd, other;
+  char byte;
+
+  require(mkdir("cache-case") == 0, "create inode cache test directory");
+  for(i = 0; i < files; i++){
+    path[sizeof(path) - 3] = '0' + i / 10;
+    path[sizeof(path) - 2] = '0' + i % 10;
+    byte = 'a' + i % 26;
+    fd = open(path, O_CREATE | O_WRONLY);
+    require(fd >= 0 && write(fd, &byte, 1) == 1 && close(fd) == 0,
+            "create more persistent files than inode cache slots");
+  }
+  for(i = files - 1; i >= 0; i--){
+    path[sizeof(path) - 3] = '0' + i / 10;
+    path[sizeof(path) - 2] = '0' + i % 10;
+    fd = open(path, O_RDONLY);
+    other = open(path, O_RDONLY);
+    require(fd >= 0 && other >= 0 && fstat(fd, &first) == 0 && fstat(other, &second) == 0
+            && first.ino == second.ino && second.nlink == 1 && second.size == 1,
+            "reuse the live inode across two opens");
+    require(unlink(path) == 0 && close(fd) == 0, "unlink and close one reference");
+    require(fstat(other, &second) == 0 && second.ino == first.ino && second.nlink == 0
+            && read(other, &byte, 1) == 1 && byte == 'a' + i % 26,
+            "retain metadata and data through the remaining reference");
+    require(close(other) == 0, "release the last cached reference");
+  }
+  require(unlink("cache-case") == 0, "remove inode cache test directory");
+  printf(1, "XV6_INODE_CACHE_OK\n");
+}
+
 int
 main(void)
 {
@@ -270,6 +306,7 @@ main(void)
   check_file_io();
   check_inode_limits();
   check_block_reclamation();
+  check_inode_cache();
   printf(1, "XV6_LINK_CHECKS_OK\n");
   exit();
 }
