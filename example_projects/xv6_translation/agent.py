@@ -616,9 +616,12 @@ minor numbers converted to signed i16 with Rust's as cast. This
 preserves xv6's narrowing conversion, including negative arguments.
 C performs creation and cleanup inside the original transaction.""",
     "sys_chdir": """Provide pub fn sys_chdir(kind: i16) -> bool.
-Return true only for T_DIR (1). The C caller already resolved and locked
-the inode. C updates the working directory on true and unlocks and
-releases the rejected inode on false.""",
+The entire module is one safe function that returns whether kind equals
+1. It receives a type number from an already locked inode. Use only the
+argument and the integer comparison. The C adapter handles path lookup,
+transactions, inode locks and references, and the working-directory
+update. The Rust module needs no imports, extern declarations, pointers,
+or other functions.""",
     "sys_pipe": """Provide pub fn sys_pipe(
     allocate_read: impl FnOnce() -> i32, allocate_write: impl FnOnce() -> i32,
 ) -> bool.
@@ -675,9 +678,13 @@ def c_function(path, function):
 
 
 def prompt_context(step):
+    instructions = f"Required behavior for {step}\n\n{STEPS[step]}"
+    if step == "sys_chdir":
+        # The full syscall includes operations owned by the fixed C adapter.
+        return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
                      "fdalloc", "argfd", "sys_dup", "sys_read", "sys_write", "sys_fstat",
-                     "sys_close", "sys_mkdir", "sys_mknod", "sys_chdir", "sys_pipe")
+                     "sys_close", "sys_mkdir", "sys_mknod", "sys_pipe")
     if step in sysfile_steps:
         path = "sysfile.c"
     elif step in ("fileread", "filewrite", "filealloc", "filedup", "fileclose", "filestat"):
@@ -709,7 +716,7 @@ def prompt_context(step):
     if step == "sys_open":
         source += "\n\n" + c_function("sysfile.c", "create")
     return (
-        f"Required behavior for {step}\n\n{STEPS[step]}\n\n"
+        f"{instructions}\n\n"
         f"Pinned xv6 x86 C source and relevant callee\n\n```c\n#define DIRSIZ 14\n{source}\n```"
     )
 
@@ -803,18 +810,37 @@ def build_and_test(args, qemu, directory, sources):
     return log, console
 
 
-def saved_sources(output):
-    sources = {}
+def iter_saved_sources(output):
+    verified = 0
     for index, step in enumerate(STEPS):
         checkpoint = output / step
         if not checkpoint.exists():
             continue
         candidate = checkpoint / f"{step}.rs"
         report = checkpoint / "verification.log"
-        if index != len(sources) or not candidate.is_file() or not report.is_file():
+        if index != verified or not candidate.is_file() or not report.is_file():
             raise TranslationError(f"incomplete checkpoint at {checkpoint}")
-        sources[step] = candidate.read_text(encoding="utf-8")
-    return sources
+        yield step, candidate.read_text(encoding="utf-8")
+        verified += 1
+
+
+def report_progress(output, exit_code):
+    verified = 0
+    incomplete = False
+    try:
+        for _ in iter_saved_sources(output):
+            verified += 1
+    except (OSError, TranslationError, UnicodeError):
+        incomplete = True
+    steps = tuple(STEPS)
+    status = {0: "succeeded", 130: "interrupted"}.get(exit_code, "failed")
+    next_stage = f" Next stage: {steps[verified]}." if verified < len(steps) else ""
+    scan = " Checkpoint scan incomplete." if incomplete else ""
+    print(
+        f"xv6 run {status}. {verified}/{len(steps)} translation files verified."
+        f"{next_stage}{scan}",
+        flush=True,
+    )
 
 
 def check_rust_target(args):
@@ -956,7 +982,7 @@ def translate_step(args, qemu, step, sources):
 
 
 def run_stages(args):
-    sources = saved_sources(args.output_dir)
+    sources = dict(iter_saved_sources(args.output_dir))
     steps = tuple(STEPS)
     if args.list_steps:
         for step in steps:
@@ -1022,6 +1048,7 @@ def main():
         args.draft_dir = args.draft_dir.resolve()
     args.planner_model = args.model
     args.planner_reasoning_effort = args.planner_max_tokens = None
+    exit_code = 1
     try:
         if args.draft is not None:
             write_draft(args)
@@ -1035,13 +1062,15 @@ def main():
                 except BlockingIOError as error:
                     raise TranslationError(f"another run is using {args.output_dir}") from error
                 run_stages(args)
+        exit_code = 0
     except KeyboardInterrupt:
         print("xv6 translation interrupted.", file=sys.stderr)
-        return 130
-    except (OSError, TranslationError, SmokeFailure) as error:
+        exit_code = 130
+    except (OSError, TranslationError, SmokeFailure, UnicodeError) as error:
         print(f"xv6 translation failed. {error}", file=sys.stderr)
-        return 1
-    return 0
+    finally:
+        report_progress(args.output_dir, exit_code)
+    return exit_code
 
 
 if __name__ == "__main__":

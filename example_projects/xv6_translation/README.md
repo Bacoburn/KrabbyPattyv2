@@ -251,6 +251,11 @@ stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.
 
+Each run ends with its status and a count of verified translation files
+out of the configured stages. A failed run still reports the verified
+count and the next pending stage. Drafts do not count until a checkpoint
+passes verification and is saved.
+
 Checkpoints live in `example_projects/generated/xv6_86/`. Each accepted step
 contains the Rust function, translation plan, build and verification logs,
 and both bootable disk images. The runner reuses the accepted Rust functions
