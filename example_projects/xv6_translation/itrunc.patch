@@ -1,0 +1,67 @@
+--- a/fs.c
++++ b/fs.c
+@@ -416,2 +416,35 @@
+
++extern void xv6_rust_itrunc(struct inode*, const uint*, uint, int);
++extern void xv6_rust_itrunc_indirect(struct inode*, const uint*, uint);
++
++void
++xv6_itrunc_free(struct inode *ip, uint address)
++{
++  bfree(ip->dev, address);
++}
++
++void
++xv6_itrunc_direct(struct inode *ip, uint slot)
++{
++  uint address = ip->addrs[slot];
++
++  if(address == 0)
++    panic("itrunc: direct slot already cleared");
++  bfree(ip->dev, address);
++  ip->addrs[slot] = 0;
++}
++
++void
++xv6_itrunc_release_indirect(struct inode *ip)
++{
++  uint address = ip->addrs[NDIRECT];
++  struct buf *bp;
++
++  bp = bread(ip->dev, address);
++  xv6_rust_itrunc_indirect(ip, (const uint*)bp->data, NINDIRECT);
++  brelse(bp);
++  bfree(ip->dev, address);
++  ip->addrs[NDIRECT] = 0;
++}
++
+ // Truncate inode (discard contents).
+@@ -424,25 +457,6 @@
+ {
+-  int i, j;
+-  struct buf *bp;
+-  uint *a;
+-
+-  for(i = 0; i < NDIRECT; i++){
+-    if(ip->addrs[i]){
+-      bfree(ip->dev, ip->addrs[i]);
+-      ip->addrs[i] = 0;
+-    }
+-  }
+-
+-  if(ip->addrs[NDIRECT]){
+-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
+-    a = (uint*)bp->data;
+-    for(j = 0; j < NINDIRECT; j++){
+-      if(a[j])
+-        bfree(ip->dev, a[j]);
+-    }
+-    brelse(bp);
+-    bfree(ip->dev, ip->addrs[NDIRECT]);
+-    ip->addrs[NDIRECT] = 0;
+-  }
++  uint direct[NDIRECT];
+
++  memmove(direct, ip->addrs, sizeof(direct));
++  xv6_rust_itrunc(ip, direct, NDIRECT, ip->addrs[NDIRECT] != 0);
+   ip->size = 0;

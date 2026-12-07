@@ -1,0 +1,52 @@
+--- a/fs.c
++++ b/fs.c
+@@ -54,25 +54,31 @@
+
+-// Allocate a zeroed disk block.
+-static uint
+-balloc(uint dev)
++extern uint xv6_rust_balloc(uint, uint, uint);
++extern int xv6_rust_balloc_find(const uchar*, uint, uint);
++
++int
++xv6_balloc_page(uint dev, uint base, uint valid, uint *address)
+ {
+-  int b, bi, m;
+   struct buf *bp;
++  int bit;
+
+-  bp = 0;
+-  for(b = 0; b < sb.size; b += BPB){
+-    bp = bread(dev, BBLOCK(b, sb));
+-    for(bi = 0; bi < BPB && b + bi < sb.size; bi++){
+-      m = 1 << (bi % 8);
+-      if((bp->data[bi/8] & m) == 0){  // Is block free?
+-        bp->data[bi/8] |= m;  // Mark block in use.
+-        log_write(bp);
+-        brelse(bp);
+-        bzero(dev, b + bi);
+-        return b + bi;
+-      }
+-    }
++  bp = bread(dev, BBLOCK(base, sb));
++  bit = xv6_rust_balloc_find(bp->data, sizeof(bp->data), valid);
++  if(bit < 0){
+     brelse(bp);
++    return 0;
+   }
+-  panic("balloc: out of blocks");
++
++  bp->data[bit / 8] |= 1 << (bit % 8);
++  log_write(bp);
++  brelse(bp);
++  *address = base + bit;
++  bzero(dev, *address);
++  return 1;
++}
++
++// Allocate a zeroed disk block.
++static uint
++balloc(uint dev)
++{
++  return xv6_rust_balloc(dev, sb.size, BPB);
+ }

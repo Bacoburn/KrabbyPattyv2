@@ -1,0 +1,23 @@
+--- a/fs.c
++++ b/fs.c
+@@ -79,2 +79,4 @@
+
++extern int xv6_rust_bfree_byte(uchar, uint);
++
+ // Free a disk block.
+@@ -84,10 +86,10 @@
+   struct buf *bp;
+-  int bi, m;
++  uint bi = b % BPB;
++  int updated;
+
+   bp = bread(dev, BBLOCK(b, sb));
+-  bi = b % BPB;
+-  m = 1 << (bi % 8);
+-  if((bp->data[bi/8] & m) == 0)
++  updated = xv6_rust_bfree_byte(bp->data[bi / 8], bi % 8);
++  if(updated < 0)
+     panic("freeing free block");
+-  bp->data[bi/8] &= ~m;
++  bp->data[bi / 8] = updated;
+   log_write(bp);

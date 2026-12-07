@@ -80,6 +80,18 @@ extern void xv6_rust_writei_test(void);
 extern void xv6_rust_bmap_test(void);
 #endif
 
+#ifdef XV6_RUST_ITRUNC
+extern void xv6_rust_itrunc_test(void);
+#endif
+
+#ifdef XV6_RUST_BFREE
+extern void xv6_rust_bfree_test(void);
+#endif
+
+#ifdef XV6_RUST_BALLOC
+extern void xv6_rust_balloc_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -159,6 +171,18 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_BMAP
   xv6_rust_bmap_test();
+#endif
+
+#ifdef XV6_RUST_ITRUNC
+  xv6_rust_itrunc_test();
+#endif
+
+#ifdef XV6_RUST_BFREE
+  xv6_rust_bfree_test();
+#endif
+
+#ifdef XV6_RUST_BALLOC
+  xv6_rust_balloc_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

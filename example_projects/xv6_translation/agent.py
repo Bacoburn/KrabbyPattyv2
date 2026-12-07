@@ -256,6 +256,45 @@ is nonzero, without calling allocate. For zero, call allocate exactly
 once and return the new address. C holds the inode lock and handles the
 actual slot writes, disk allocation, indirect buffer lifetime, and logging.
 It maps None to the original out-of-range panic.""",
+    "itrunc": """Provide both public functions:
+pub fn itrunc(
+    direct: &[u32], has_indirect: bool, release_direct: impl FnMut(u32),
+    release_indirect: impl FnOnce(),
+);
+pub fn itrunc_indirect(entries: &[u32], release_entry: impl FnMut(u32));
+Visit the direct slots from index zero upward. For each nonzero address,
+call release_direct with its zero-based slot index, not its address.
+After every direct slot has been visited, call release_indirect exactly
+once if has_indirect is true. It opens the table, invokes itrunc_indirect,
+releases the buffer, then frees and clears the table pointer. In
+itrunc_indirect visit the entries in order and call release_entry with
+the zero-based index of each nonzero address. Skip all zero entries. C
+holds the inode lock and transaction, clears released direct slots, and
+sets and persists size zero after itrunc returns.""",
+    "bfree": """Provide pub fn bfree(bitmap_byte: u8, bit: u32) -> Option<u8>.
+Bit zero is the least-significant bit. For bit >= 8 return None. For a
+valid bit, return None if it is already clear. Otherwise return Some of
+the byte with only that bit cleared, preserving the seven other bits.
+C reads the appropriate byte from a locked bitmap block, maps None to
+the original freeing-free-block panic, and logs a successful update.""",
+    "balloc": """Provide both public functions:
+pub fn balloc<T>(
+    total: u32, bits_per_page: u32,
+    try_page: impl FnMut(u32, u32) -> Option<T>,
+) -> Option<T>;
+pub fn balloc_find(bitmap: &[u8], valid_bits: u32) -> Option<u32>;
+bits_per_page is positive. Visit each bitmap block in increasing order
+starting at base 0. At each base < total, set valid = min(bits_per_page,
+total - base), call exactly try_page(base, valid), and return its opaque
+token immediately on Some. On None advance base by valid. For total 22
+and capacity 8, a full scan calls (0, 8), (8, 8), then (16, 6).
+Return None on exhaustion, including total zero. In balloc_find scan bit
+indices 0 through valid_bits-1, low bit first in each byte. Return the
+first clear bit's index or None if all valid bits are set. If valid_bits
+exceeds the slice's capacity, return None. Ignore padding past valid_bits.
+C holds the bitmap buffer lock while finding and marking the bit, logs the
+update, releases that buffer, and zeros the allocated block before return.
+The adapter maps allocator exhaustion to the original panic.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -288,7 +327,7 @@ def default_endpoint():
 
 def c_function(path, function):
     source = (SOURCE / path).read_text(encoding="utf-8")
-    pattern = rf"^(?:static )?(?:int|uint|char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
+    pattern = rf"^(?:static )?(?:void|int|uint|char\*|struct inode\*)\n{function}\([^\n]*\)\n\{{.*?^\}}"
     match = re.search(pattern, source, re.MULTILINE | re.DOTALL)
     if match is None:
         raise TranslationError(f"could not find {function} in the vendored {path}")
@@ -381,6 +420,8 @@ def build_and_test(args, qemu, directory, sources):
         shutil.copyfile(HERE / "kernel.rs", rust_dir / "kernel.rs")
         if "readi" in sources:
             shutil.copyfile(HERE / "kernel_inode_io.rs", rust_dir / "kernel_inode_io.rs")
+        if "itrunc" in sources:
+            shutil.copyfile(HERE / "kernel_block_alloc.rs", rust_dir / "kernel_block_alloc.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

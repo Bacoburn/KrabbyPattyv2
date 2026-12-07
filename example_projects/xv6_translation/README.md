@@ -64,6 +64,13 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 15. **bmap** selects direct or indirect inode slots and decides when to
     allocate a disk block or reuse an existing address. C owns the allocator,
     buffer-cache access, and indirect-table log writes.
+16. **itrunc** visits occupied direct and indirect slots in order. C frees
+    their blocks and the indirect table, clears the inode's addresses, and
+    persists size zero.
+17. **bfree** clears the selected allocation bit and detects an already-free
+    block. C holds the bitmap buffer lock and logs the updated byte.
+18. **balloc** walks bitmap blocks and selects the first available bit. C
+    marks the bit while locked, logs the bitmap, and zeros the allocated block.
 
 The first run builds and boots the original C kernel. In the temporary build,
 the runner targets i586 for guest C code, suppresses generated ELF notes,
@@ -89,20 +96,22 @@ They also check EOF clipping, writes at the maximum file size, and retention
 of an earlier logged chunk when the next chunk exceeds the size limit.
 An overwrite across the direct-to-indirect boundary checks block reuse,
 preservation of neighboring bytes, and the unchanged file size.
+The reclamation test repeatedly allocates and closes unlinked maximum-size
+files, writing more data in total than the filesystem can hold at one time.
 Compiler errors and QEMU failures go back to the model for repair.
 
 Each invocation translates the next pending step. To finish the current
 filesystem sequence or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through bmap
+./example_projects/translate-xv6.sh --through balloc
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through bmap --usertests` verifies and saves each pending
+Running `--through balloc --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

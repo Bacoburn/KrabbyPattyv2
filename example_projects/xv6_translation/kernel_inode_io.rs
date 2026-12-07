@@ -43,7 +43,7 @@ extern "C" {
     fn xv6_bmap_indirect_slot(inode: *mut c_void, slot: u32) -> u32;
 }
 
-fn require(ok: bool, message: &CStr) {
+pub(super) fn require(ok: bool, message: &CStr) {
     if !ok {
         // SAFETY: The message is a readable NUL-terminated string.
         unsafe { panic(message.as_ptr()) }

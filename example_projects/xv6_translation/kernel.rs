@@ -7,6 +7,9 @@ use core::ffi::c_void;
 #[cfg(xv6_rust_readi)]
 mod kernel_inode_io;
 
+#[cfg(xv6_rust_itrunc)]
+mod kernel_block_alloc;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

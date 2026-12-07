@@ -178,6 +178,34 @@ check_inode_limits(void)
   printf(1, "XV6_INODE_LIMITS_OK\n");
 }
 
+static void
+check_block_reclamation(void)
+{
+  enum { batch = 4 * BSIZE };
+  static char data[batch];
+  const char *name = "reclaim-case";
+  const int limit = MAXFILE * BSIZE;
+  struct stat st;
+  int cycle, fd, left, n;
+
+  // The allocations across all cycles exceed the disk itself. Each file
+  // crosses into indirect blocks and releases its storage on the last close.
+  for(cycle = 0; cycle <= FSSIZE / MAXFILE; cycle++){
+    fd = open(name, O_CREATE | O_RDWR);
+    require(fd >= 0, "open block reclamation test file");
+    require(fstat(fd, &st) == 0 && st.size == 0, "start with an empty inode on reuse");
+    for(left = limit; left > 0; left -= n){
+      n = left < batch ? left : batch;
+      require(write(fd, data, n) == n, "allocate direct and indirect blocks after reclamation");
+    }
+    require(unlink(name) == 0, "unlink reclamation test file while open");
+    require(fstat(fd, &st) == 0 && st.nlink == 0 && st.size == limit,
+            "keep allocated blocks until the final close");
+    require(close(fd) == 0, "close unlinked file and reclaim blocks");
+  }
+  printf(1, "XV6_BLOCK_RECLAIM_OK\n");
+}
+
 int
 main(void)
 {
@@ -227,6 +255,7 @@ main(void)
   check_create_open();
   check_file_io();
   check_inode_limits();
+  check_block_reclamation();
   printf(1, "XV6_LINK_CHECKS_OK\n");
   exit();
 }
