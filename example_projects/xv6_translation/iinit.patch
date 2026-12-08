@@ -1,0 +1,35 @@
+--- a/fs.c
++++ b/fs.c
+@@ -186,0 +187,21 @@
++static void
++init_inode_cache_lock(void)
++{
++  initlock(&icache.lock, "icache");
++}
++
++static void
++init_cached_inode_lock(uint index)
++{
++  initsleeplock(&icache.inode[index].lock, "inode");
++}
++
++static void
++read_inode_superblock(int dev)
++{
++  readsb(dev, &sb);
++}
++
++extern void xv6_rust_iinit(uint, int, void (*)(void), void (*)(uint),
++                           void (*)(int));
++
+@@ -190 +210,0 @@
+-  int i = 0;
+@@ -192,6 +212,2 @@
+-  initlock(&icache.lock, "icache");
+-  for(i = 0; i < NINODE; i++) {
+-    initsleeplock(&icache.inode[i].lock, "inode");
+-  }
+-
+-  readsb(dev, &sb);
++  xv6_rust_iinit(NINODE, dev, init_inode_cache_lock, init_cached_inode_lock,
++                 read_inode_superblock);

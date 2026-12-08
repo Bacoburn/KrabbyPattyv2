@@ -1,0 +1,35 @@
+--- a/sleeplock.c
++++ b/sleeplock.c
+@@ -10,13 +10,28 @@
+ #include "spinlock.h"
+ #include "sleeplock.h"
+
++static void
++init_sleep_spinlock(struct sleeplock *lock)
++{
++  initlock(&lock->lk, "sleep lock");
++}
++
++static void
++init_sleep_lock_state(struct sleeplock *lock, char *name, uint locked, int pid)
++{
++  lock->name = name;
++  lock->locked = locked;
++  lock->pid = pid;
++}
++
++extern void xv6_rust_initsleeplock(struct sleeplock*, char*,
++                                    void (*)(struct sleeplock*),
++                                    void (*)(struct sleeplock*, char*, uint, int));
++
+ void
+ initsleeplock(struct sleeplock *lk, char *name)
+ {
+-  initlock(&lk->lk, "sleep lock");
+-  lk->name = name;
+-  lk->locked = 0;
+-  lk->pid = 0;
++  xv6_rust_initsleeplock(lk, name, init_sleep_spinlock, init_sleep_lock_state);
+ }
+
+ extern int xv6_rust_acquiresleep(uint);

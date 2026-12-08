@@ -1,0 +1,31 @@
+--- a/fs.c
++++ b/fs.c
+@@ -528,14 +528,23 @@
+
+ // Copy stat information from inode.
+ // Caller must hold ip->lock.
++static void
++store_inode_stat(struct stat *st, int dev, uint inum, short kind, short links, uint size)
++{
++  st->dev = dev;
++  st->ino = inum;
++  st->type = kind;
++  st->nlink = links;
++  st->size = size;
++}
++
++extern void xv6_rust_stati(uint, uint, short, short, uint, struct stat*,
++                            void (*)(struct stat*, int, uint, short, short, uint));
++
+ void
+ stati(struct inode *ip, struct stat *st)
+ {
+-  st->dev = ip->dev;
+-  st->ino = ip->inum;
+-  st->type = ip->type;
+-  st->nlink = ip->nlink;
+-  st->size = ip->size;
++  xv6_rust_stati(ip->dev, ip->inum, ip->type, ip->nlink, ip->size, st, store_inode_stat);
+ }
+
+ //PAGEBREAK!

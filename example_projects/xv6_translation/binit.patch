@@ -1,0 +1,50 @@
+--- a/bio.c
++++ b/bio.c
+@@ -35,24 +35,32 @@
+   struct buf head;
+ } bcache;
+
++static void
++init_buffer_cache(void)
++{
++  initlock(&bcache.lock, "bcache");
++  bcache.head.prev = &bcache.head;
++  bcache.head.next = &bcache.head;
++}
++
++static void
++init_cache_buffer(uint index)
++{
++  struct buf *b = &bcache.buf[index];
++
++  b->next = bcache.head.next;
++  b->prev = &bcache.head;
++  initsleeplock(&b->lock, "buffer");
++  bcache.head.next->prev = b;
++  bcache.head.next = b;
++}
++
++extern void xv6_rust_binit(uint, void (*)(void), void (*)(uint));
++
+ void
+ binit(void)
+ {
+-  struct buf *b;
+-
+-  initlock(&bcache.lock, "bcache");
+-
+-//PAGEBREAK!
+-  // Create linked list of buffers
+-  bcache.head.prev = &bcache.head;
+-  bcache.head.next = &bcache.head;
+-  for(b = bcache.buf; b < bcache.buf+NBUF; b++){
+-    b->next = bcache.head.next;
+-    b->prev = &bcache.head;
+-    initsleeplock(&b->lock, "buffer");
+-    bcache.head.next->prev = b;
+-    bcache.head.next = b;
+-  }
++  xv6_rust_binit(NBUF, init_buffer_cache, init_cache_buffer);
+ }
+
+ extern struct buf* xv6_rust_bget(uint, uint, struct buf*, struct buf*,

@@ -580,6 +580,46 @@ extern void xv6_rust_ideinit_test(void);
 extern void xv6_rust_idestart_test(void);
 #endif
 
+#ifdef XV6_RUST_IDEINTR
+extern void xv6_rust_ideintr_test(void);
+#endif
+
+#ifdef XV6_RUST_IDERW
+extern void xv6_rust_iderw_test(void);
+#endif
+
+#ifdef XV6_RUST_BINIT
+extern void xv6_rust_binit_test(void);
+#endif
+
+#ifdef XV6_RUST_READSB
+extern void xv6_rust_readsb_test(void);
+#endif
+
+#ifdef XV6_RUST_BZERO
+extern void xv6_rust_bzero_test(void);
+#endif
+
+#ifdef XV6_RUST_IINIT
+extern void xv6_rust_iinit_test(void);
+#endif
+
+#ifdef XV6_RUST_STATI
+extern void xv6_rust_stati_test(void);
+#endif
+
+#ifdef XV6_RUST_KINIT1
+extern void xv6_rust_kinit1_test(void);
+#endif
+
+#ifdef XV6_RUST_KINIT2
+extern void xv6_rust_kinit2_test(void);
+#endif
+
+#ifdef XV6_RUST_INITSLEEPLOCK
+extern void xv6_rust_initsleeplock_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -1159,6 +1199,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_IDESTART
   xv6_rust_idestart_test();
+#endif
+
+#ifdef XV6_RUST_IDEINTR
+  xv6_rust_ideintr_test();
+#endif
+
+#ifdef XV6_RUST_IDERW
+  xv6_rust_iderw_test();
+#endif
+
+#ifdef XV6_RUST_BINIT
+  xv6_rust_binit_test();
+#endif
+
+#ifdef XV6_RUST_READSB
+  xv6_rust_readsb_test();
+#endif
+
+#ifdef XV6_RUST_BZERO
+  xv6_rust_bzero_test();
+#endif
+
+#ifdef XV6_RUST_IINIT
+  xv6_rust_iinit_test();
+#endif
+
+#ifdef XV6_RUST_STATI
+  xv6_rust_stati_test();
+#endif
+
+#ifdef XV6_RUST_KINIT1
+  xv6_rust_kinit1_test();
+#endif
+
+#ifdef XV6_RUST_KINIT2
+  xv6_rust_kinit2_test();
+#endif
+
+#ifdef XV6_RUST_INITSLEEPLOCK
+  xv6_rust_initsleeplock_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

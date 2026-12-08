@@ -1,0 +1,36 @@
+--- a/kalloc.c
++++ b/kalloc.c
+@@ -23,6 +23,21 @@
+   struct run *freelist;
+ } kmem;
+
++static void
++init_page_allocator_lock(void)
++{
++  initlock(&kmem.lock, "kmem");
++}
++
++static void
++set_page_allocator_locking(int enabled)
++{
++  kmem.use_lock = enabled;
++}
++
++extern void xv6_rust_kinit1(void*, void*, void (*)(void), void (*)(int),
++                             void (*)(void*, void*));
++
+ // Initialization happens in two phases.
+ // 1. main() calls kinit1() while still using entrypgdir to place just
+ // the pages mapped by entrypgdir on free list.
+@@ -31,9 +46,8 @@
+ void
+ kinit1(void *vstart, void *vend)
+ {
+-  initlock(&kmem.lock, "kmem");
+-  kmem.use_lock = 0;
+-  freerange(vstart, vend);
++  xv6_rust_kinit1(vstart, vend, init_page_allocator_lock,
++                   set_page_allocator_locking, freerange);
+ }
+
+ void

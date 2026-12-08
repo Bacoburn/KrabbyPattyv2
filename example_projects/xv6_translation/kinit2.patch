@@ -1,0 +1,17 @@
+--- a/kalloc.c
++++ b/kalloc.c
+@@ -50,11 +50,12 @@
+                    set_page_allocator_locking, freerange);
+ }
+
++extern void xv6_rust_kinit2(void*, void*, void (*)(void*, void*), void (*)(int));
++
+ void
+ kinit2(void *vstart, void *vend)
+ {
+-  freerange(vstart, vend);
+-  kmem.use_lock = 1;
++  xv6_rust_kinit2(vstart, vend, freerange, set_page_allocator_locking);
+ }
+
+ extern uint xv6_rust_freerange(uint, uint, uint, uint*);

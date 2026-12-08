@@ -1304,6 +1304,78 @@ For one sector use 0x20 for read and 0x30 for write. For any other
 allowed sector count use 0xc4 for read and 0xc5 for write. Dirty selects
 write. C handles the buffer check, waits for readiness, writes registers,
 and transfers the data for a write.""",
+    "ideintr": """Provide pub fn ideintr<T: Copy>(
+    request: Option<(T, bool)>, ready: impl FnOnce() -> bool,
+    read: impl FnOnce(T), finish: impl FnOnce(T), start_next: impl FnOnce(),
+).
+C holds the IDE lock and has removed the active request from the queue.
+If request is None, return without calling anything. Otherwise the bool
+is the dirty flag. For a clean request, call ready once and call read
+with the request token only if ready returns true. For a dirty request
+call neither ready nor read. Then call finish once with the same token
+even if the read was skipped. C marks the buffer valid, clears dirty,
+and wakes its waiter in finish. Call start_next once after finish. C
+starts the next request if present and releases the lock.""",
+    "iderw": """Provide pub fn iderw(
+    locked: bool, flags: u32, device: u32, has_second_disk: bool,
+) -> i32.
+Return 1 if the buffer sleep lock is not held. Otherwise return 2 when
+(flags & 0x6) == 0x2 (valid and clean), ignoring unrelated bits. Otherwise
+return 3 when device != 0 and the second disk is absent. Return zero in
+every other case. Checks are in that order. C handles panics and the
+locked IDE queue, starts the first request, and waits for completion.""",
+    "binit": """Provide pub fn binit(
+    count: usize, init_cache: impl FnOnce(), init_buffer: impl FnMut(usize),
+).
+Call init_cache once even if count is zero. Then call init_buffer for
+all indexes from 0 up to but excluding count, in ascending order.
+C initializes the cache lock and list sentinel in init_cache and
+initializes and links each buffer at the front of the list.""",
+    "readsb": """Provide pub fn readsb(block: &[u8; 28]) -> [u32; 7].
+Decode seven 32-bit unsigned little-endian words at byte offsets
+0, 4, 8, 12, 16, 20, and 24. Return them in that order. Preserve all
+bits including high bits and zero. C obtains the first 28 bytes from
+the locked superblock buffer on disk block 1 and releases the buffer
+after receiving the result.""",
+    "bzero": """Provide pub fn bzero<T: Copy>(
+    load: impl FnOnce() -> T, clear: impl FnOnce(T),
+    log: impl FnOnce(T), release: impl FnOnce(T),
+).
+Call load once, then call clear, log, and release once each in that
+order with the exact same opaque token. C reads a locked block buffer,
+zeros every byte, records it in the log, and releases the buffer.""",
+    "iinit": """Provide pub fn iinit(
+    count: usize, init_cache_lock: impl FnOnce(),
+    init_inode_lock: impl FnMut(usize), read_superblock: impl FnOnce(),
+).
+First initialize the cache spinlock. Then initialize every inode sleep
+lock, indexes 0 through count - 1 in ascending order. Finally call
+read_superblock exactly once, even when count is zero. The C adapter
+supplies the original device and prints the superblock after this returns.""",
+    "stati": """Provide pub fn stati(
+    device: u32, inum: u32, kind: i16, links: i16, size: u32,
+) -> (i32, u32, i16, i16, u32).
+Return (device as i32, inum, kind, links, size) in that exact order.
+Preserve every bit of every field, including the device high bit,
+negative short values, and zero. C reads the locked inode and updates
+only the original named fields of the stat buffer.""",
+    "kinit1": """Provide pub fn kinit1(
+    init_lock: impl FnOnce(), set_locking: impl FnOnce(bool),
+    add_pages: impl FnOnce(),
+).
+Call init_lock once, then set_locking(false) once, then add_pages once.
+C initializes the allocator spinlock, disables locking, and adds the
+early mapped pages. Do not turn locking on during the first phase.""",
+    "kinit2": """Provide pub fn kinit2(add_pages: impl FnOnce(), set_locking: impl FnOnce(bool)).
+Call add_pages once before calling set_locking(true) once. C supplies the
+remaining address range and updates the allocator lock flag. The pages
+must all be added before enabling the lock.""",
+    "initsleeplock": """Provide pub fn initsleeplock<T>(
+    name: T, init_spinlock: impl FnOnce(), assign: impl FnOnce(T, u32, i32),
+).
+Initialize the embedded spinlock first. Then call assign with the exact
+original name token, locked=0, and pid=0. Call each callback once.
+C owns the sleep lock, inner lock name, and name pointer.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1365,7 +1437,8 @@ def prompt_context(step):
                 "mycpu", "seginit", "kvmalloc", "switchkvm", "switchuvm", "inituvm",
                 "userinit", "forkret", "tvinit", "trap", "lapicid", "lapiceoi", "lapicinit",
                 "lapicstartap", "ioapicinit", "ioapicenable", "picinit", "idewait",
-                "ideinit", "idestart"):
+                "ideinit", "idestart", "ideintr", "iderw", "binit", "readsb", "bzero", "iinit",
+                "stati", "kinit1", "kinit2", "initsleeplock"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1490,6 +1563,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_boot.rs", rust_dir / "kernel_boot.rs")
         if "lapicid" in sources:
             shutil.copyfile(HERE / "kernel_hardware.rs", rust_dir / "kernel_hardware.rs")
+        if "ideintr" in sources:
+            shutil.copyfile(HERE / "kernel_storage.rs", rust_dir / "kernel_storage.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

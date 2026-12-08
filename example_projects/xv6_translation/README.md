@@ -365,6 +365,24 @@ remaining stages as usual.
 139. **ideinit** probes the second disk and restores selection to disk zero.
 140. **idestart** validates the disk request and encodes its sector,
      drive, and command. C performs the register writes and byte transfer.
+141. **ideintr** completes the active request, reads data when needed and
+     ready, then starts the next queued request. C holds the IDE lock.
+142. **iderw** validates the buffer lock, buffer flags, and requested disk.
+     C handles queueing, waiting, and diagnostics.
+143. **binit** initializes the cache before linking and initializing each
+     buffer in order.
+144. **readsb** decodes the seven on-disk little-endian superblock fields.
+     C obtains and releases the locked buffer.
+145. **bzero** loads, clears, logs, and releases a disk block in order.
+146. **iinit** initializes the inode-cache lock and each inode sleep lock
+     before reading the superblock.
+147. **stati** prepares the inode metadata fields for the stat result. C
+     writes them at the caller's original buffer alignment.
+148. **kinit1** initializes the allocator lock, disables allocator locking,
+     and adds the early mapped pages.
+149. **kinit2** adds the remaining pages before enabling allocator locking.
+150. **initsleeplock** initializes the inner spinlock and then assigns the
+     name and clears the owner state.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -426,21 +444,22 @@ integer formatting, console editing and EOF behavior, byte fill and copy
 boundaries, string comparison and termination, and argument-vector and
 ELF segment checks, CPU selection, segment and address-space setup,
 first-process initialization, interrupt-gate and trap decisions, interrupt
-controller register order, and IDE polling and command encoding.
+controller register order, IDE polling, commands, and completion, and
+filesystem and allocator initialization and metadata.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through idestart
+./example_projects/translate-xv6.sh --through initsleeplock
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through idestart --usertests` verifies and saves each pending
+Running `--through initsleeplock --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

@@ -1,0 +1,18 @@
+--- a/fs.c
++++ b/fs.c
+@@ -29,11 +29,14 @@
+
+ // Read the super block.
++extern void xv6_rust_readsb(const uchar*, struct superblock*);
++
+ void
+ readsb(int dev, struct superblock *sb)
+ {
+   struct buf *bp;
+
++  _Static_assert(sizeof(*sb) == 28, "superblock word layout");
+   bp = bread(dev, 1);
+-  memmove(sb, bp->data, sizeof(*sb));
++  xv6_rust_readsb(bp->data, sb);
+   brelse(bp);
+ }

@@ -1,0 +1,23 @@
+--- a/ide.c
++++ b/ide.c
+@@ -152,13 +152,17 @@
+ void
+ iderw(struct buf *b)
+ {
++  extern int xv6_rust_iderw(int, uint, uint, int);
+   struct buf **pp;
++  int locked, error;
+
+-  if(!holdingsleep(&b->lock))
++  locked = holdingsleep(&b->lock);
++  error = xv6_rust_iderw(locked, b->flags, b->dev, havedisk1);
++  if(error == 1)
+     panic("iderw: buf not locked");
+-  if((b->flags & (B_VALID|B_DIRTY)) == B_VALID)
++  if(error == 2)
+     panic("iderw: nothing to do");
+-  if(b->dev != 0 && !havedisk1)
++  if(error == 3)
+     panic("iderw: ide disk 1 not present");
+
+   acquire(&idelock);  //DOC:acquire-lock

@@ -1,0 +1,30 @@
+--- a/fs.c
++++ b/fs.c
+@@ -41,16 +41,21 @@
+   brelse(bp);
+ }
+
++static void
++clear_block_data(struct buf *buffer)
++{
++  memset(buffer->data, 0, BSIZE);
++}
++
++extern void xv6_rust_bzero(uint, uint, struct buf *(*)(uint, uint),
++                            void (*)(struct buf*), void (*)(struct buf*),
++                            void (*)(struct buf*));
++
+ // Zero a block.
+ static void
+ bzero(int dev, int bno)
+ {
+-  struct buf *bp;
+-
+-  bp = bread(dev, bno);
+-  memset(bp->data, 0, BSIZE);
+-  log_write(bp);
+-  brelse(bp);
++  xv6_rust_bzero(dev, bno, bread, clear_block_data, log_write, brelse);
+ }
+
+ // Blocks.

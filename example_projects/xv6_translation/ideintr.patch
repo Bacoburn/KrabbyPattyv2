@@ -1,0 +1,69 @@
+--- a/ide.c
++++ b/ide.c
+@@ -102,31 +102,45 @@
+
+ // Interrupt handler.
++static int
++ide_read_ready(void)
++{
++  return idewait(1) >= 0;
++}
++
++static void
++ide_read_data(struct buf *b)
++{
++  insl(0x1f0, b->data, BSIZE/4);
++}
++
++static void
++ide_finish_request(struct buf *b)
++{
++  b->flags |= B_VALID;
++  b->flags &= ~B_DIRTY;
++  wakeup(b);
++}
++
++static void
++ide_start_pending(void)
++{
++  if(idequeue != 0)
++    idestart(idequeue);
++}
++
++extern void xv6_rust_ideintr(struct buf*, int, int (*)(void), void (*)(struct buf*),
++                             void (*)(struct buf*), void (*)(void));
++
+ void
+ ideintr(void)
+ {
+   struct buf *b;
+
+-  // First queued buffer is the active request.
+   acquire(&idelock);
+-
+-  if((b = idequeue) == 0){
+-    release(&idelock);
+-    return;
+-  }
+-  idequeue = b->qnext;
+-
+-  // Read data if needed.
+-  if(!(b->flags & B_DIRTY) && idewait(1) >= 0)
+-    insl(0x1f0, b->data, BSIZE/4);
+-
+-  // Wake process waiting for this buf.
+-  b->flags |= B_VALID;
+-  b->flags &= ~B_DIRTY;
+-  wakeup(b);
+-
+-  // Start disk on next buf in queue.
+-  if(idequeue != 0)
+-    idestart(idequeue);
+-
++  b = idequeue;
++  if(b != 0)
++    idequeue = b->qnext;
++  xv6_rust_ideintr(b, b != 0 && (b->flags & B_DIRTY) != 0,
++                   ide_read_ready, ide_read_data, ide_finish_request, ide_start_pending);
+   release(&idelock);
+ }
