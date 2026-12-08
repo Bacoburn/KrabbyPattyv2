@@ -1,0 +1,18 @@
+--- a/ioapic.c
++++ b/ioapic.c
+@@ -62,12 +62,10 @@
+   xv6_rust_ioapicinit(version, ioapicwrite);
+ }
+
++extern void xv6_rust_ioapicenable(uint, uint, void (*)(uint, uint));
++
+ void
+ ioapicenable(int irq, int cpunum)
+ {
+-  // Mark interrupt edge-triggered, active high,
+-  // enabled, and routed to the given cpunum,
+-  // which happens to be that cpu's APIC ID.
+-  ioapicwrite(REG_TABLE+2*irq, T_IRQ0 + irq);
+-  ioapicwrite(REG_TABLE+2*irq+1, cpunum << 24);
++  xv6_rust_ioapicenable(irq, cpunum, ioapicwrite);
+ }

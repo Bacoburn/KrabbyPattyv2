@@ -1,0 +1,18 @@
+--- a/picirq.c
++++ b/picirq.c
+@@ -7,12 +7,12 @@
+ #define IO_PIC2         0xA0    // Slave (IRQs 8-15)
+
+ // Don't use the 8259A interrupt controllers.  Xv6 assumes SMP hardware.
++extern void xv6_rust_picinit(void (*)(ushort, uchar));
++
+ void
+ picinit(void)
+ {
+-  // mask all interrupts
+-  outb(IO_PIC1+1, 0xFF);
+-  outb(IO_PIC2+1, 0xFF);
++  xv6_rust_picinit(outb);
+ }
+
+ //PAGEBREAK!

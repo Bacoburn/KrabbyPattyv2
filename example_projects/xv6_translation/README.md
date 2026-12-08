@@ -347,6 +347,23 @@ remaining stages as usual.
      syscall slot with a user-accessible trap gate.
 130. **trap** checks for a killed user process before and after possible
      timer preemption. C handles trap dispatch, yielding, and exit.
+131. **lapicid** extracts the unsigned APIC ID when the local controller
+     is present.
+132. **lapiceoi** acknowledges an interrupt only when the local APIC
+     is present.
+133. **lapicinit** schedules local APIC register writes and polls for
+     delivery before enabling its interrupts.
+134. **lapicstartap** sends INIT and the pair of startup interrupts to
+     another CPU. C sets the warm reset vector first.
+135. **ioapicinit** masks and clears each I/O APIC redirection entry.
+136. **ioapicenable** encodes the interrupt vector and destination in
+     the redirection register pair.
+137. **picinit** masks the master and slave legacy interrupt controllers.
+138. **idewait** polls until ready and checks error bits in the final
+     status when requested.
+139. **ideinit** probes the second disk and restores selection to disk zero.
+140. **idestart** validates the disk request and encodes its sector,
+     drive, and command. C performs the register writes and byte transfer.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -407,21 +424,22 @@ register order and polling limits, keyboard modifiers, display positioning,
 integer formatting, console editing and EOF behavior, byte fill and copy
 boundaries, string comparison and termination, and argument-vector and
 ELF segment checks, CPU selection, segment and address-space setup,
-first-process initialization, and interrupt-gate and trap decisions.
+first-process initialization, interrupt-gate and trap decisions, interrupt
+controller register order, and IDE polling and command encoding.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through trap
+./example_projects/translate-xv6.sh --through idestart
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through trap --usertests` verifies and saves each pending
+Running `--through idestart --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

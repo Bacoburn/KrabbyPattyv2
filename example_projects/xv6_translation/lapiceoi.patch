@@ -1,0 +1,23 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -112,11 +112,18 @@
+ }
+
+ // Acknowledge interrupt.
++static void
++acknowledge_local_apic(void)
++{
++  lapicw(EOI, 0);
++}
++
++extern void xv6_rust_lapiceoi(int, void (*)(void));
++
+ void
+ lapiceoi(void)
+ {
+-  if(lapic)
+-    lapicw(EOI, 0);
++  xv6_rust_lapiceoi(lapic != 0, acknowledge_local_apic);
+ }
+
+ // Spin for a given number of microseconds.

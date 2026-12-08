@@ -1219,6 +1219,80 @@ the calls are state(), state(), give_up(), state(), terminate(). For a
 user timer with a running first snapshot but a sleeping second snapshot
 and no kill, the calls are state(), state(), state(). C handles the
 actual exit and context switch.""",
+    "lapicid": """Provide pub fn lapicid(
+    present: bool, read_id: impl FnOnce() -> u32,
+) -> i32.
+If the local APIC is absent, return zero without reading. Otherwise read
+its ID register once and return the unsigned high byte as i32.""",
+    "lapiceoi": """Provide pub fn lapiceoi(present: bool, acknowledge: impl FnOnce()).
+Call acknowledge exactly once when the local APIC is present. Do nothing
+otherwise. C acknowledges the interrupt by writing zero to EOI.""",
+    "lapicinit": """Provide pub fn lapicinit(
+    present: bool, read: impl FnMut(u32) -> u32, write: impl FnMut(u32, u32),
+).
+These offsets are word indices, not byte offsets. If absent return without
+callbacks. Otherwise perform the following in exact order:
+1. Write (60, 0x13f) to enable the APIC with spurious vector 63. Then
+   write (248, 0x0b), (200, 0x20020), (224, 10_000_000) for the timer.
+2. Write (212, 0x10000), (216, 0x10000) to mask LINT0 and LINT1.
+3. Read index 12. If ((version >> 16) & 0xff) >= 4, write (208, 0x10000).
+4. Write (220, 51), (160, 0), (160, 0), (44, 0) in order to set the
+   error vector, clear errors with two writes, and acknowledge interrupts.
+5. Write (196, 0) then (192, 0x88500). Read 192 repeatedly until bit
+   0x1000 is clear. Then write (32, 0) and return.
+C performs all volatile hardware access and flushes posted writes.""",
+    "lapicstartap": """Provide pub fn lapicstartap(
+    apic_id: u8, address: u32,
+    write: impl FnMut(u32, u32), delay: impl FnMut(i32),
+).
+The warm reset vector is already set by C. Use word register indexes.
+Write (196, u32::from(apic_id) << 24), then (192, 0xc500), delay(200),
+write (192, 0x8500), delay(100). Then perform this exact sequence twice:
+write (196, u32::from(apic_id) << 24), write (192, 0x600 | (address >> 12)),
+delay(200). The target uses the unsigned APIC ID and the startup vector
+uses the physical page number.""",
+    "ioapicinit": """Provide pub fn ioapicinit(version: u32, write: impl FnMut(u32, u32)).
+The I/O APIC version stores the highest supported interrupt input in bits
+16..=23. For every IRQ index from zero through that maximum inclusive,
+write (0x10 + 2 * irq, 0x10000 | (32 + irq)) then
+(0x11 + 2 * irq, 0). Keep IRQs in ascending order. C reads the version and
+identification registers and handles the identification warning.""",
+    "ioapicenable": """Provide pub fn ioapicenable(
+    irq: u32, cpu: u32, write: impl FnMut(u32, u32),
+).
+Write the low redirection entry (0x10 + 2 * irq, 32 + irq), followed by
+the high entry (0x11 + 2 * irq, cpu << 24). C supplies a valid IRQ and
+an unsigned destination CPU ID in range 0..=255.""",
+    "picinit": """Provide pub fn picinit(write: impl FnMut(u16, u8)).
+Send (0x21, 0xff) to the master PIC mask, then (0xa1, 0xff) to the slave
+mask. Call write exactly twice in that order. C handles port I/O.""",
+    "idewait": """Provide pub fn idewait(check_error: bool, read: impl FnMut() -> u8) -> i32.
+Read status repeatedly until (status & 0xc0) == 0x40. Busy is bit 7
+and ready is bit 6. Do not return early for error bits on a non-ready
+sample. Once ready, use that same sample. When check_error is true and
+either device fault (0x20) or error (0x01) is set, return -1. Otherwise
+return zero. C supplies reads of the status register.""",
+    "ideinit": """Provide pub fn ideinit(
+    select: impl FnMut(u8), status: impl FnMut() -> u8,
+) -> bool.
+C has established the interrupt route and waited for the IDE controller.
+Call select(0xf0) to select disk 1. Read status up to 1000 times and stop
+at the first nonzero value. Call select(0xe0) to switch back to disk 0,
+on both success and exhaustion. Return true exactly when a nonzero
+status was encountered. C records disk 1 as present if true.""",
+    "idestart": """Provide pub fn idestart(
+    block: u32, blocks: u32, sectors: u32, device: u32, dirty: bool,
+) -> Result<[u8; 6], i32>.
+Return Err(1) if block >= blocks, then Err(2) if sectors > 7. Otherwise
+calculate the first sector as block.wrapping_mul(sectors). Return these
+six task-file bytes in order:
+  sectors as u8, sector bits 0..=7, bits 8..=15, bits 16..=23,
+  0xe0 | ((device & 1) << 4) | ((sector >> 24) & 0x0f),
+  command.
+For one sector use 0x20 for read and 0x30 for write. For any other
+allowed sector count use 0xc4 for read and 0xc5 for write. Dirty selects
+write. C handles the buffer check, waits for readiness, writes registers,
+and transfers the data for a write.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1278,7 +1352,9 @@ def prompt_context(step):
                 "consoleread", "consoleintr", "memset", "memmove", "memcpy", "strlen",
                 "memcmp", "strncmp", "strncpy", "safestrcpy", "sys_exec", "exec",
                 "mycpu", "seginit", "kvmalloc", "switchkvm", "switchuvm", "inituvm",
-                "userinit", "forkret", "tvinit", "trap"):
+                "userinit", "forkret", "tvinit", "trap", "lapicid", "lapiceoi", "lapicinit",
+                "lapicstartap", "ioapicinit", "ioapicenable", "picinit", "idewait",
+                "ideinit", "idestart"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1401,6 +1477,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_strings.rs", rust_dir / "kernel_strings.rs")
         if "mycpu" in sources:
             shutil.copyfile(HERE / "kernel_boot.rs", rust_dir / "kernel_boot.rs")
+        if "lapicid" in sources:
+            shutil.copyfile(HERE / "kernel_hardware.rs", rust_dir / "kernel_hardware.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

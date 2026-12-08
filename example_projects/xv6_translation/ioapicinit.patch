@@ -1,0 +1,39 @@
+--- a/ioapic.c
++++ b/ioapic.c
+@@ -39,29 +39,27 @@
+ }
+
+ static void
+-ioapicwrite(int reg, uint data)
++ioapicwrite(uint reg, uint data)
+ {
+   ioapic->reg = reg;
+   ioapic->data = data;
+ }
+
++extern void xv6_rust_ioapicinit(uint, void (*)(uint, uint));
++
+ void
+ ioapicinit(void)
+ {
+-  int i, id, maxintr;
++  uint version;
++  int id;
+
+   ioapic = (volatile struct ioapic*)IOAPIC;
+-  maxintr = (ioapicread(REG_VER) >> 16) & 0xFF;
++  version = ioapicread(REG_VER);
+   id = ioapicread(REG_ID) >> 24;
+   if(id != ioapicid)
+     cprintf("ioapicinit: id isn't equal to ioapicid; not a MP\n");
+
+-  // Mark all interrupts edge-triggered, active high, disabled,
+-  // and not routed to any CPUs.
+-  for(i = 0; i <= maxintr; i++){
+-    ioapicwrite(REG_TABLE+2*i, INT_DISABLED | (T_IRQ0 + i));
+-    ioapicwrite(REG_TABLE+2*i+1, 0);
+-  }
++  xv6_rust_ioapicinit(version, ioapicwrite);
+ }
+
+ void

@@ -1,0 +1,28 @@
+--- a/ide.c
++++ b/ide.c
+@@ -35,16 +35,18 @@
+ static void idestart(struct buf*);
+
+ // Wait for IDE disk to become ready.
++static uchar
++read_ide_status(void)
++{
++  return inb(0x1f7);
++}
++
++extern int xv6_rust_idewait(int, uchar (*)(void));
++
+ static int
+ idewait(int checkerr)
+ {
+-  int r;
+-
+-  while(((r = inb(0x1f7)) & (IDE_BSY|IDE_DRDY)) != IDE_DRDY)
+-    ;
+-  if(checkerr && (r & (IDE_DF|IDE_ERR)) != 0)
+-    return -1;
+-  return 0;
++  return xv6_rust_idewait(checkerr, read_ide_status);
+ }
+
+ void

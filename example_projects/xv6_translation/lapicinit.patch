@@ -1,0 +1,69 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -45,56 +45,24 @@
+
+ //PAGEBREAK!
+ static void
+-lapicw(int index, int value)
++lapicw(uint index, uint value)
+ {
+   lapic[index] = value;
+   lapic[ID];  // wait for write to finish, by reading
+ }
+
++static uint
++lapic_read_register(uint index)
++{
++  return lapic[index];
++}
++
++extern void xv6_rust_lapicinit(int, uint (*)(uint), void (*)(uint, uint));
++
+ void
+ lapicinit(void)
+ {
+-  if(!lapic)
+-    return;
+-
+-  // Enable local APIC; set spurious interrupt vector.
+-  lapicw(SVR, ENABLE | (T_IRQ0 + IRQ_SPURIOUS));
+-
+-  // The timer repeatedly counts down at bus frequency
+-  // from lapic[TICR] and then issues an interrupt.
+-  // If xv6 cared more about precise timekeeping,
+-  // TICR would be calibrated using an external time source.
+-  lapicw(TDCR, X1);
+-  lapicw(TIMER, PERIODIC | (T_IRQ0 + IRQ_TIMER));
+-  lapicw(TICR, 10000000);
+-
+-  // Disable logical interrupt lines.
+-  lapicw(LINT0, MASKED);
+-  lapicw(LINT1, MASKED);
+-
+-  // Disable performance counter overflow interrupts
+-  // on machines that provide that interrupt entry.
+-  if(((lapic[VER]>>16) & 0xFF) >= 4)
+-    lapicw(PCINT, MASKED);
+-
+-  // Map error interrupt to IRQ_ERROR.
+-  lapicw(ERROR, T_IRQ0 + IRQ_ERROR);
+-
+-  // Clear error status register (requires back-to-back writes).
+-  lapicw(ESR, 0);
+-  lapicw(ESR, 0);
+-
+-  // Ack any outstanding interrupts.
+-  lapicw(EOI, 0);
+-
+-  // Send an Init Level De-Assert to synchronise arbitration ID's.
+-  lapicw(ICRHI, 0);
+-  lapicw(ICRLO, BCAST | INIT | LEVEL);
+-  while(lapic[ICRLO] & DELIVS)
+-    ;
+-
+-  // Enable interrupts on the APIC (but not on the processor).
+-  lapicw(TPR, 0);
++  xv6_rust_lapicinit(lapic != 0, lapic_read_register, lapicw);
+ }
+
+ static uint

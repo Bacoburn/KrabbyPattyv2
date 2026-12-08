@@ -540,6 +540,46 @@ extern void xv6_rust_tvinit_test(void);
 extern void xv6_rust_trap_test(void);
 #endif
 
+#ifdef XV6_RUST_LAPICID
+extern void xv6_rust_lapicid_test(void);
+#endif
+
+#ifdef XV6_RUST_LAPICEOI
+extern void xv6_rust_lapiceoi_test(void);
+#endif
+
+#ifdef XV6_RUST_LAPICINIT
+extern void xv6_rust_lapicinit_test(void);
+#endif
+
+#ifdef XV6_RUST_LAPICSTARTAP
+extern void xv6_rust_lapicstartap_test(void);
+#endif
+
+#ifdef XV6_RUST_IOAPICINIT
+extern void xv6_rust_ioapicinit_test(void);
+#endif
+
+#ifdef XV6_RUST_IOAPICENABLE
+extern void xv6_rust_ioapicenable_test(void);
+#endif
+
+#ifdef XV6_RUST_PICINIT
+extern void xv6_rust_picinit_test(void);
+#endif
+
+#ifdef XV6_RUST_IDEWAIT
+extern void xv6_rust_idewait_test(void);
+#endif
+
+#ifdef XV6_RUST_IDEINIT
+extern void xv6_rust_ideinit_test(void);
+#endif
+
+#ifdef XV6_RUST_IDESTART
+extern void xv6_rust_idestart_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -1079,6 +1119,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_TRAP
   xv6_rust_trap_test();
+#endif
+
+#ifdef XV6_RUST_LAPICID
+  xv6_rust_lapicid_test();
+#endif
+
+#ifdef XV6_RUST_LAPICEOI
+  xv6_rust_lapiceoi_test();
+#endif
+
+#ifdef XV6_RUST_LAPICINIT
+  xv6_rust_lapicinit_test();
+#endif
+
+#ifdef XV6_RUST_LAPICSTARTAP
+  xv6_rust_lapicstartap_test();
+#endif
+
+#ifdef XV6_RUST_IOAPICINIT
+  xv6_rust_ioapicinit_test();
+#endif
+
+#ifdef XV6_RUST_IOAPICENABLE
+  xv6_rust_ioapicenable_test();
+#endif
+
+#ifdef XV6_RUST_PICINIT
+  xv6_rust_picinit_test();
+#endif
+
+#ifdef XV6_RUST_IDEWAIT
+  xv6_rust_idewait_test();
+#endif
+
+#ifdef XV6_RUST_IDEINIT
+  xv6_rust_ideinit_test();
+#endif
+
+#ifdef XV6_RUST_IDESTART
+  xv6_rust_idestart_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

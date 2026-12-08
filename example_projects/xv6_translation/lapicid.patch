@@ -1,0 +1,24 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -97,12 +97,18 @@
+   lapicw(TPR, 0);
+ }
+
++static uint
++read_local_apic_id(void)
++{
++  return lapic[ID];
++}
++
++extern int xv6_rust_lapicid(int, uint (*)(void));
++
+ int
+ lapicid(void)
+ {
+-  if (!lapic)
+-    return 0;
+-  return lapic[ID] >> 24;
++  return xv6_rust_lapicid(lapic != 0, read_local_apic_id);
+ }
+
+ // Acknowledge interrupt.

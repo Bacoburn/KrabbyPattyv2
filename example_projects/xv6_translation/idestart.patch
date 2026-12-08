@@ -1,0 +1,56 @@
+--- a/ide.c
++++ b/ide.c
+@@ -68,34 +68,36 @@
+     havedisk1 = 1;
+ }
+
++extern int xv6_rust_idestart(uint, uint, uint, uint, int, uchar*);
++
+ // Start the request for b.  Caller must hold idelock.
+ static void
+ idestart(struct buf *b)
+ {
++  uchar taskfile[6];
++  int result, dirty;
++
+   if(b == 0)
+     panic("idestart");
+-  if(b->blockno >= FSSIZE)
++
++  dirty = (b->flags & B_DIRTY) != 0;
++  result = xv6_rust_idestart(b->blockno, FSSIZE, BSIZE/SECTOR_SIZE,
++                             b->dev, dirty, taskfile);
++  if(result == 1)
+     panic("incorrect blockno");
+-  int sector_per_block =  BSIZE/SECTOR_SIZE;
+-  int sector = b->blockno * sector_per_block;
+-  int read_cmd = (sector_per_block == 1) ? IDE_CMD_READ :  IDE_CMD_RDMUL;
+-  int write_cmd = (sector_per_block == 1) ? IDE_CMD_WRITE : IDE_CMD_WRMUL;
+-
+-  if (sector_per_block > 7) panic("idestart");
++  if(result != 0)
++    panic("idestart");
+
+   idewait(0);
+   outb(0x3f6, 0);  // generate interrupt
+-  outb(0x1f2, sector_per_block);  // number of sectors
+-  outb(0x1f3, sector & 0xff);
+-  outb(0x1f4, (sector >> 8) & 0xff);
+-  outb(0x1f5, (sector >> 16) & 0xff);
+-  outb(0x1f6, 0xe0 | ((b->dev&1)<<4) | ((sector>>24)&0x0f));
+-  if(b->flags & B_DIRTY){
+-    outb(0x1f7, write_cmd);
++  outb(0x1f2, taskfile[0]);
++  outb(0x1f3, taskfile[1]);
++  outb(0x1f4, taskfile[2]);
++  outb(0x1f5, taskfile[3]);
++  outb(0x1f6, taskfile[4]);
++  outb(0x1f7, taskfile[5]);
++  if(dirty)
+     outsl(0x1f0, b->data, BSIZE/4);
+-  } else {
+-    outb(0x1f7, read_cmd);
+-  }
+ }
+
+ // Interrupt handler.
