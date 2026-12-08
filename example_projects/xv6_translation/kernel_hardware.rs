@@ -439,19 +439,54 @@ pub extern "C" fn xv6_rust_ioapicinit_test() {
 #[cfg(xv6_rust_ioapicenable)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_ioapicenable_test() {
-    let failure =
-        c"ioapicenable check: write the unmasked IRQ vector before the destination APIC ID";
+    extern "C" {
+        fn cprintf(format: *const core::ffi::c_char, ...);
+    }
+
+    let failure = c"ioapicenable check: wrong redirection write or order";
     for (irq, cpu, expected) in [
         (0, 0, [(16, 32), (17, 0)]),
         (14, 3, [(44, 46), (45, 0x0300_0000)]),
         (23, 255, [(62, 55), (63, 0xff00_0000)]),
     ] {
         let mut next = 0;
-        generated_ioapicenable::ioapicenable(irq, cpu, |index, value| {
-            require(expected.get(next) == Some(&(index, value)), failure);
+        let mut expect = |actual| {
+            let wanted = expected.get(next).copied();
+            if wanted != actual {
+                let print = |label: &core::ffi::CStr, write: Option<(u32, u32)>| {
+                    // SAFETY: The format and label are NUL-terminated. %x takes a 32-bit word.
+                    unsafe {
+                        if let Some((register, value)) = write {
+                            cprintf(
+                                c"%s write(0x%x, 0x%x)\n".as_ptr(),
+                                label.as_ptr(),
+                                register,
+                                value,
+                            );
+                        } else {
+                            cprintf(c"%s return\n".as_ptr(), label.as_ptr());
+                        }
+                    }
+                };
+                // SAFETY: The format is NUL-terminated and all arguments are 32 bits.
+                unsafe {
+                    cprintf(
+                        c"ioapicenable IRQ %d CPU %d, operation %d\n".as_ptr(),
+                        irq,
+                        cpu,
+                        next as i32 + 1,
+                    );
+                }
+                print(c"expected", wanted);
+                print(c"got", actual);
+                require(false, failure);
+            }
             next += 1;
+        };
+        generated_ioapicenable::ioapicenable(irq, cpu, |index, value| {
+            expect(Some((index, value)));
         });
-        require(next == expected.len(), failure);
+        expect(None);
     }
 }
 

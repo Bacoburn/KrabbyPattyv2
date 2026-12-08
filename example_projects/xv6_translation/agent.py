@@ -1265,9 +1265,15 @@ identification registers and handles the identification warning.""",
     "ioapicenable": """Provide pub fn ioapicenable(
     irq: u32, cpu: u32, write: impl FnMut(u32, u32),
 ).
-Write the low redirection entry (0x10 + 2 * irq, 32 + irq), followed by
-the high entry (0x11 + 2 * irq, cpu << 24). C supplies a valid IRQ and
-an unsigned destination CPU ID in range 0..=255.""",
+Use the supplied callback exactly twice in this order:
+1. write(0x10 + 2 * irq, 0x20 + irq)
+2. write(0x11 + 2 * irq, cpu << 24)
+The first call writes the enabled low entry with only the interrupt vector.
+The second puts the unsigned destination APIC ID in bits 24..=31. Do not
+mask the vector, reverse the writes, or add intermediate writes. C handles
+the hardware access and supplies a valid IRQ and CPU ID (0..=255).
+For irq=14, cpu=3, write(0x2c, 0x2e) then write(0x2d, 0x0300_0000).
+For irq=23, cpu=255, write(0x3e, 0x37) then write(0x3f, 0xff00_0000).""",
     "picinit": """Provide pub fn picinit(write: impl FnMut(u16, u8)).
 Send (0x21, 0xff) to the master PIC mask, then (0xa1, 0xff) to the slave
 mask. Call write exactly twice in that order. C handles port I/O.""",

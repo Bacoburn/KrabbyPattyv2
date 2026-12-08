@@ -67,9 +67,9 @@ kernel. `--jobs` controls local Make parallelism.
 ## Resume a stalled translation
 
 If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs`, `consputc.rs`,
-`consoleintr.rs`, `trap.rs`, or `lapicinit.rs`, use the checked-in recovery
-candidates from the same worker. Set `--through` to the last stage you want
-to run.
+`consoleintr.rs`, `trap.rs`, `lapicinit.rs`, or `ioapicenable.rs`, use the
+checked-in recovery candidates from the same worker. Set `--through` to
+the last stage you want to run.
 
 ```bash
 ./example_projects/translate-xv6.sh --qemu "$qemu" \

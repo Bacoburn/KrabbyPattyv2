@@ -1,0 +1,6 @@
+{
+  "model": "qwen3-coder-next",
+  "key": "a9be08a6f01b04a1317742747e5ec8adc027c7f30ccf1b552ec930496e1dc3c9",
+  "plan": "1. Compute the low register index as 0x10 + 2 * irq.\n2. Write the IRQ vector 0x20 + irq to the low register.\n3. Write the destination APIC ID shifted left 24 bits to the next register.",
+  "source": "pub fn ioapicenable(irq: u32, cpu: u32, mut write: impl FnMut(u32, u32)) {\n    let register = 0x10 + 2 * irq;\n    write(register, 32 + irq);\n    write(register + 1, cpu << 24);\n}\n"
+}
