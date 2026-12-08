@@ -66,8 +66,9 @@ kernel. `--jobs` controls local Make parallelism.
 
 ## Resume a stalled console translation
 
-If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs` or `consputc.rs`,
-use the checked-in recovery candidates from the same worker:
+If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs`, `consputc.rs`,
+or `consoleintr.rs`, use the checked-in recovery candidates from the same
+worker:
 
 ```bash
 ./example_projects/translate-xv6.sh --qemu "$qemu" \

@@ -1032,18 +1032,27 @@ when count is reached. C owns locking, blocking, and the keyboard buffer.""",
     character: i32, read: u32, committed: u32, edit: u32,
     peek: impl FnMut(u32) -> u8,
 ) -> InputAction.
-InputAction is in scope with variants Ignore, Dump, Erase(u32), and
-Append(u8, bool). Indexes are absolute u32 counters with wrapping
-arithmetic. Control-P (16) always yields Dump. Control-U (21) erases the
-uncommitted suffix, checking backwards from edit - 1, stopping before
-a newline or when edit reaches committed. Return Erase(new_edit) when
-anything changes, otherwise Ignore. For backspace (8) or delete (127),
-return Erase(edit - 1) only when edit differs from committed, without
-calling peek. Ignore zero and other input when edit - read is at least
-128. Otherwise map carriage return (13) to newline (10) and append the
-byte. Set the append flag for newline, control-D (4), or when edit + 1
-equals read + 128, using wrapping arithmetic. C performs edits, echoing,
-waking readers, and deferring the process dump until after unlocking.""",
+The harness already imports InputAction into this module. Use it directly
+as InputAction::Ignore, InputAction::Dump, InputAction::Erase(u32), or
+InputAction::Append(u8, bool). Do not declare or import InputAction.
+character is in 0..=255. read, committed, and edit are absolute u32
+counters, not indexes modulo 128. In this order:
+1. For Ctrl-P (16), return Dump even when the buffer is full.
+2. For Ctrl-U (21), start at edit and work backwards to committed. Before
+   each deletion, call peek(cursor.wrapping_sub(1)). Stop if that byte
+   is newline (10); do not erase it. Return Erase(final_cursor) if the
+   cursor moved, otherwise Ignore. Never peek committed - 1.
+3. For backspace (8) or delete (127), return Ignore if edit == committed;
+   otherwise return Erase(edit.wrapping_sub(1)). Do not call peek.
+4. For other input, return Ignore if character == 0 or
+   edit.wrapping_sub(read) >= 128. Otherwise map carriage return (13) to
+   newline (10) and return Append(byte, commit). Commit if byte is 10 or
+   4 (Ctrl-D), or if edit.wrapping_sub(read) == 127. Do not call peek.
+For example, when committed == 3 and edit == 4, Ctrl-U peeks absolute slot
+3. If that slot contains newline, return Ignore. A read counter of
+0xffff_ff81 and an edit counter of 0 have 127 pending bytes, so appending
+an ordinary byte commits the buffer. C applies the action under its lock
+and defers a process dump until after unlocking.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a

@@ -618,8 +618,10 @@ pub extern "C" fn xv6_rust_consoleread_test() {
 pub extern "C" fn xv6_rust_consoleintr_test() {
     use InputAction::*;
 
-    let failure =
-        c"consoleintr check: respect committed input, control keys, and wrapping capacity";
+    extern "C" {
+        fn cprintf(format: *const core::ffi::c_char, ...);
+    }
+
     for (character, read, committed, edit, expected, peeks) in [
         (16, 0, 128, 128, Dump, &[][..]),
         (0, 0, 0, 0, Ignore, &[][..]),
@@ -651,18 +653,66 @@ pub extern "C" fn xv6_rust_consoleintr_test() {
             &[][..],
         ),
     ] {
+        let print_case = || {
+            // SAFETY: The format is NUL-terminated and all arguments are 32 bits.
+            unsafe {
+                cprintf(
+                    c"consoleintr character=0x%x read=0x%x committed=0x%x edit=0x%x\n".as_ptr(),
+                    character,
+                    read,
+                    committed,
+                    edit,
+                );
+            }
+        };
         let mut index = 0;
         let actual = generated_consoleintr::consoleintr(character, read, committed, edit, |slot| {
+            if let Some(&(expected_slot, byte)) = peeks.get(index) {
+                if slot == expected_slot {
+                    index += 1;
+                    return byte;
+                }
+            }
+            print_case();
+            // SAFETY: The format is NUL-terminated and the slot is 32 bits.
+            unsafe { cprintf(c"unexpected peek(0x%x)\n".as_ptr(), slot) };
             require(
-                peeks
-                    .get(index)
-                    .is_some_and(|&(expected, _)| expected == slot),
-                failure,
+                false,
+                c"consoleintr check: unexpected peek during input edit",
             );
-            let byte = peeks[index].1;
-            index += 1;
-            byte
+            0
         });
-        require(actual == expected && index == peeks.len(), failure);
+        if actual != expected || index != peeks.len() {
+            print_case();
+            let print_action = |label: &core::ffi::CStr, action| {
+                // SAFETY: Both strings are NUL-terminated and the scalar arguments are 32 bits.
+                unsafe {
+                    match action {
+                        Ignore => cprintf(c"%s Ignore\n".as_ptr(), label.as_ptr()),
+                        Dump => cprintf(c"%s Dump\n".as_ptr(), label.as_ptr()),
+                        Erase(target) => {
+                            cprintf(c"%s Erase(0x%x)\n".as_ptr(), label.as_ptr(), target)
+                        }
+                        Append(byte, commit) => cprintf(
+                            c"%s Append(0x%x, commit=%d)\n".as_ptr(),
+                            label.as_ptr(),
+                            u32::from(byte),
+                            i32::from(commit),
+                        ),
+                    }
+                }
+            };
+            print_action(c"expected", expected);
+            print_action(c"got", actual);
+            // SAFETY: The format is NUL-terminated and usize is 32 bits on the kernel target.
+            unsafe {
+                cprintf(
+                    c"expected %d peeks, got %d\n".as_ptr(),
+                    peeks.len() as i32,
+                    index as i32,
+                );
+            }
+            require(false, c"consoleintr check: action or peek count differs");
+        }
     }
 }
