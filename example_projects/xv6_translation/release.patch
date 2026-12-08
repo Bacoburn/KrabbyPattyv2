@@ -1,0 +1,53 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -54,29 +54,31 @@
+   getcallerpcs(&lk, lk->pcs);
+ }
+
+-// Release the lock.
++static void
++clear_spin_owner(struct spinlock *lk)
++{
++  lk->pcs[0] = 0;
++  lk->cpu = 0;
++}
++
++static void
++unlock_spin_lock(struct spinlock *lk)
++{
++  // Keep the original atomic x86 store.
++  asm volatile("movl $0, %0" : "+m" (lk->locked) : );
++}
++
++extern int xv6_rust_release(struct spinlock*, int (*)(struct spinlock*),
++                            void (*)(struct spinlock*), void (*)(void),
++                            void (*)(struct spinlock*), void (*)(void));
++
++// Release the lock before restoring the interrupt state.
+ void
+ release(struct spinlock *lk)
+ {
+-  if(!holding(lk))
++  if(!xv6_rust_release(lk, holding, clear_spin_owner, spin_lock_barrier,
++                       unlock_spin_lock, popcli))
+     panic("release");
+-
+-  lk->pcs[0] = 0;
+-  lk->cpu = 0;
+-
+-  // Tell the C compiler and the processor to not move loads or stores
+-  // past this point, to ensure that all the stores in the critical
+-  // section are visible to other cores before the lock is released.
+-  // Both the C compiler and the hardware may re-order loads and
+-  // stores; __sync_synchronize() tells them both not to.
+-  __sync_synchronize();
+-
+-  // Release the lock, equivalent to lk->locked = 0.
+-  // This code can't use a C assignment, since it might
+-  // not be atomic. A real OS would use C atomics here.
+-  asm volatile("movl $0, %0" : "+m" (lk->locked) : );
+-
+-  popcli();
+ }
+
+ // Record the current call stack in pcs[] by following the %ebp chain.

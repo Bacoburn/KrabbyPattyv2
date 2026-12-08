@@ -1,0 +1,30 @@
+--- a/mp.c
++++ b/mp.c
+@@ -25,18 +25,20 @@
+   return xv6_rust_mpchecksum(addr, len);
+ }
+
++extern int xv6_rust_mpsearch1(const uchar*, uint);
++
+ // Look for an MP structure in the len bytes at addr.
+ static struct mp*
+ mpsearch1(uint a, int len)
+ {
+-  uchar *e, *p, *addr;
++  uchar *addr = P2V(a);
++  int offset;
+
+-  addr = P2V(a);
+-  e = addr+len;
+-  for(p = addr; p < e; p += sizeof(struct mp))
+-    if(memcmp(p, "_MP_", 4) == 0 && sum(p, sizeof(struct mp)) == 0)
+-      return (struct mp*)p;
+-  return 0;
++  _Static_assert(sizeof(struct mp) == 16, "MP floating pointer layout");
++  if(len <= 0)
++    return 0;
++  offset = xv6_rust_mpsearch1(addr, len);
++  return offset < 0 ? 0 : (struct mp*)(addr + offset);
+ }
+
+ // Search for the MP Floating Pointer Structure, which according to the

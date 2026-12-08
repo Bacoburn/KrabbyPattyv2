@@ -1,0 +1,19 @@
+--- a/fs.c
++++ b/fs.c
+@@ -433,12 +433,14 @@
+   release(&icache.lock);
+ }
+
++extern void xv6_rust_iunlockput(struct inode*, void (*)(struct inode*),
++                                void (*)(struct inode*));
++
+ // Common idiom: unlock, then put.
+ void
+ iunlockput(struct inode *ip)
+ {
+-  iunlock(ip);
+-  iput(ip);
++  xv6_rust_iunlockput(ip, iunlock, iput);
+ }
+
+ //PAGEBREAK!

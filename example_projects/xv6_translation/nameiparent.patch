@@ -1,0 +1,16 @@
+--- a/fs.c
++++ b/fs.c
+@@ -758,8 +758,11 @@
+   return xv6_rust_namei(path, name, namex);
+ }
+
++extern struct inode* xv6_rust_nameiparent(char*, char*,
++                                          struct inode *(*)(char*, int, char*));
++
+ struct inode*
+ nameiparent(char *path, char *name)
+ {
+-  return namex(path, 1, name);
+-}
++  return xv6_rust_nameiparent(path, name, namex);
++}

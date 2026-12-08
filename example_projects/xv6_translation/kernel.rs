@@ -52,6 +52,9 @@ mod kernel_hardware;
 #[cfg(xv6_rust_ideintr)]
 mod kernel_storage;
 
+#[cfg(xv6_rust_initlock)]
+mod kernel_setup;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

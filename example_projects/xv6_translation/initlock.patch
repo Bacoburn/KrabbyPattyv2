@@ -1,0 +1,27 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -9,12 +9,21 @@
+ #include "proc.h"
+ #include "spinlock.h"
+
++static void
++init_spin_state(struct spinlock *lk, char *name, uint locked, struct cpu *owner)
++{
++  lk->name = name;
++  lk->locked = locked;
++  lk->cpu = owner;
++}
++
++extern void xv6_rust_initlock(struct spinlock*, char*,
++                              void (*)(struct spinlock*, char*, uint, struct cpu*));
++
+ void
+ initlock(struct spinlock *lk, char *name)
+ {
+-  lk->name = name;
+-  lk->locked = 0;
+-  lk->cpu = 0;
++  xv6_rust_initlock(lk, name, init_spin_state);
+ }
+
+ // Acquire the lock.

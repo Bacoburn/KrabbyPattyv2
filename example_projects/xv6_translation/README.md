@@ -384,6 +384,21 @@ any selected model, and worker drafts still require a matching model tag.
 149. **kinit2** adds the remaining pages before enabling allocator locking.
 150. **initsleeplock** initializes the inner spinlock and then assigns the
      name and clears the owner state.
+151. **initlock** preserves the lock name and clears the locked and owner fields.
+152. **acquire** disables interrupts, checks ownership, and spins until the
+     atomic exchange succeeds. C supplies the memory barrier and records the caller.
+153. **release** checks ownership, clears debug state, then orders the memory
+     barrier, atomic unlock, and interrupt restoration.
+154. **iunlock** checks the inode pointer, lock ownership, and reference count
+     before releasing the inode lock.
+155. **iunlockput** releases the inode lock before dropping its reference.
+156. **namei** invokes the existing path walk in leaf mode with a scratch buffer.
+157. **nameiparent** invokes the path walk in parent mode with the caller's buffer.
+158. **consoleinit** sets up the console lock, registers the device, and enables
+     console locking before routing keyboard interrupts.
+159. **mpchecksum** computes the byte checksum used by the C MP-table parser.
+160. **mpsearch1** scans complete aligned firmware records and returns the
+     first MP floating pointer with a valid signature and checksum.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -446,21 +461,22 @@ boundaries, string comparison and termination, and argument-vector and
 ELF segment checks, CPU selection, segment and address-space setup,
 first-process initialization, interrupt-gate and trap decisions, interrupt
 controller register order, IDE polling, commands, and completion, and
-filesystem and allocator initialization and metadata.
+filesystem and allocator initialization and metadata, spinlock operation order,
+inode unlock and lookup modes, console setup, and MP firmware record scanning.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through initsleeplock
+./example_projects/translate-xv6.sh --through mpsearch1
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through initsleeplock --usertests` verifies and saves each pending
+Running `--through mpsearch1 --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

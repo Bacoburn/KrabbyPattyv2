@@ -1,0 +1,42 @@
+--- a/console.c
++++ b/console.c
+@@ -281,15 +281,32 @@
+   return written;
+ }
+
+-void
+-consoleinit(void)
++static void
++init_console_lock(void)
+ {
+   initlock(&cons.lock, "console");
+-
++}
++
++static void
++register_console_device(void)
++{
+   devsw[CONSOLE].write = consolewrite;
+   devsw[CONSOLE].read = consoleread;
++}
++
++static void
++enable_console_locking(void)
++{
+   cons.locking = 1;
+-
+-  ioapicenable(IRQ_KBD, 0);
+-}
+-
++}
++
++extern void xv6_rust_consoleinit(void (*)(void), void (*)(void),
++                                 void (*)(void), void (*)(int, int));
++
++void
++consoleinit(void)
++{
++  xv6_rust_consoleinit(init_console_lock, register_console_device,
++                       enable_console_locking, ioapicenable);
++}
++

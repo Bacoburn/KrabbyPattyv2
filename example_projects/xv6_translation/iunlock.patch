@@ -1,0 +1,39 @@
+--- a/fs.c
++++ b/fs.c
+@@ -366,14 +366,33 @@
+   xv6_rust_ilock(ip, ip->valid);
+ }
+
++static int
++inode_lock_held(struct inode *ip)
++{
++  return holdingsleep(&ip->lock);
++}
++
++static int
++inode_ref_count(struct inode *ip)
++{
++  return ip->ref;
++}
++
++static void
++unlock_inode_lock(struct inode *ip)
++{
++  releasesleep(&ip->lock);
++}
++
++extern int xv6_rust_iunlock(struct inode*, int (*)(struct inode*),
++                            int (*)(struct inode*), void (*)(struct inode*));
++
+ // Unlock the given inode.
+ void
+ iunlock(struct inode *ip)
+ {
+-  if(ip == 0 || !holdingsleep(&ip->lock) || ip->ref < 1)
++  if(!xv6_rust_iunlock(ip, inode_lock_held, inode_ref_count, unlock_inode_lock))
+     panic("iunlock");
+-
+-  releasesleep(&ip->lock);
+ }
+
+ extern void xv6_rust_iput(struct inode*, int, short);

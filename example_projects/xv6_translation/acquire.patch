@@ -1,0 +1,49 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -26,27 +26,30 @@
+   xv6_rust_initlock(lk, name, init_spin_state);
+ }
+
+-// Acquire the lock.
+-// Loops (spins) until the lock is acquired.
+-// Holding a lock for a long time may cause
+-// other CPUs to waste time spinning to acquire it.
++static uint
++exchange_spin_lock(struct spinlock *lk)
++{
++  return xchg(&lk->locked, 1);
++}
++
++static void
++spin_lock_barrier(void)
++{
++  __sync_synchronize();
++}
++
++extern int xv6_rust_acquire(struct spinlock*, void (*)(void),
++                            int (*)(struct spinlock*), uint (*)(struct spinlock*),
++                            void (*)(void));
++
++// Acquire the lock by spinning with interrupts disabled.
+ void
+ acquire(struct spinlock *lk)
+ {
+-  pushcli(); // disable interrupts to avoid deadlock.
+-  if(holding(lk))
++  if(!xv6_rust_acquire(lk, pushcli, holding, exchange_spin_lock, spin_lock_barrier))
+     panic("acquire");
+
+-  // The xchg is atomic.
+-  while(xchg(&lk->locked, 1) != 0)
+-    ;
+-
+-  // Tell the C compiler and the processor to not move loads or stores
+-  // past this point, to ensure that the critical section's memory
+-  // references happen after the lock is acquired.
+-  __sync_synchronize();
+-
+-  // Record info about lock acquisition for debugging.
++  // Keep the debug stack walk in the original acquisition frame.
+   lk->cpu = mycpu();
+   getcallerpcs(&lk, lk->pcs);
+ }

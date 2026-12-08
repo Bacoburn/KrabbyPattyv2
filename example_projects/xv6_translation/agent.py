@@ -1376,6 +1376,70 @@ must all be added before enabling the lock.""",
 Initialize the embedded spinlock first. Then call assign with the exact
 original name token, locked=0, and pid=0. Call each callback once.
 C owns the sleep lock, inner lock name, and name pointer.""",
+    "initlock": """Provide pub fn initlock<T>(name: T, assign: impl FnOnce(T, u32, Option<T>)).
+Call assign exactly once with the original name, locked=0, and owner=None.
+C writes the fields in the lock and leaves the saved caller PCs alone.""",
+    "acquire": """Provide pub fn acquire(
+    disable_interrupts: impl FnOnce(), holding: impl FnOnce() -> bool,
+    exchange: impl FnMut() -> u32, barrier: impl FnOnce(),
+) -> bool.
+Disable interrupts first, then check ownership exactly once. If holding
+is true, return false without exchanging or calling the barrier. Otherwise
+call exchange until the returned previous lock state is zero. Then call
+the barrier once and return true. C owns the atomic exchange, barrier,
+panic on false, and recording of the CPU and original C caller stack.""",
+    "release": """Provide pub fn release(
+    holding: impl FnOnce() -> bool, clear_owner: impl FnOnce(),
+    barrier: impl FnOnce(), unlock: impl FnOnce(), restore_interrupts: impl FnOnce(),
+) -> bool.
+Check ownership first. If false, return false without other callbacks.
+Otherwise call clear_owner, barrier, unlock, and restore_interrupts
+exactly once each in that order. Return true. C clears the owner and
+first saved PC, performs the memory barrier and atomic store, restores
+interrupt state, and panics on false.""",
+    "iunlock": """Provide pub fn iunlock<T: Copy>(
+    inode: Option<T>, holding: impl FnOnce(T) -> bool,
+    references: impl FnOnce(T) -> i32, unlock: impl FnOnce(T),
+) -> bool.
+Return false for None without calling anything. For Some(inode), call
+holding with the inode token. If false, return false without reading the
+reference count. Otherwise read references once and return false if
+the signed result is less than one. On success call unlock once with
+the same token and return true. C owns the inode, lock, and panic.""",
+    "iunlockput": """Provide pub fn iunlockput<T: Copy>(
+    inode: T, unlock: impl FnOnce(T), put: impl FnOnce(T),
+).
+Call unlock first and then put, using the same original inode token for
+both. C supplies the original operations and owns their state.""",
+    "namei": """Provide pub fn namei<T, R>(
+    path: T, name: T, lookup: impl FnOnce(T, bool, T) -> R,
+) -> R.
+Call lookup exactly once with (path, false, name) and return its result
+unchanged. C supplies the original path and a scratch name buffer.""",
+    "nameiparent": """Provide pub fn nameiparent<T, R>(
+    path: T, name: T, lookup: impl FnOnce(T, bool, T) -> R,
+) -> R.
+Call lookup exactly once with (path, true, name) and return its result
+unchanged. C supplies the original path and caller's output name buffer.""",
+    "consoleinit": """Provide pub fn consoleinit(
+    init_lock: impl FnOnce(), register_device: impl FnOnce(),
+    enable_locking: impl FnOnce(), enable_irq: impl FnOnce(i32, i32),
+).
+Call init_lock, register_device, and enable_locking in order. Then call
+enable_irq(1, 0) to route the keyboard IRQ to CPU zero. Call each callback
+exactly once. C handles the device dispatch table and hardware routing.""",
+    "mpchecksum": """Provide pub fn mpchecksum(bytes: &[u8]) -> u8.
+Return the sum of all unsigned bytes modulo 256. Empty input returns zero.
+The slice is the complete region supplied by C.""",
+    "mpsearch1": """Provide pub fn mpsearch1(
+    region: &[u8], checksum: impl FnMut(&[u8]) -> u8,
+) -> Option<usize>.
+Visit each complete 16-byte record starting at offsets 0, 16, 32, and so
+on. Inspect the first four bytes. Call checksum on the entire record
+exactly when they equal b\"_MP_\". Return the byte offset of the first
+matching record whose checksum is zero. Skip trailing partial records.
+Return None if no record qualifies. C supplies mapped bytes and converts
+the successful offset to the original firmware pointer.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1438,7 +1502,9 @@ def prompt_context(step):
                 "userinit", "forkret", "tvinit", "trap", "lapicid", "lapiceoi", "lapicinit",
                 "lapicstartap", "ioapicinit", "ioapicenable", "picinit", "idewait",
                 "ideinit", "idestart", "ideintr", "iderw", "binit", "readsb", "bzero", "iinit",
-                "stati", "kinit1", "kinit2", "initsleeplock"):
+                "stati", "kinit1", "kinit2", "initsleeplock", "initlock", "acquire", "release",
+                "iunlock", "iunlockput", "namei", "nameiparent", "consoleinit", "mpchecksum",
+                "mpsearch1"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1565,6 +1631,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_hardware.rs", rust_dir / "kernel_hardware.rs")
         if "ideintr" in sources:
             shutil.copyfile(HERE / "kernel_storage.rs", rust_dir / "kernel_storage.rs")
+        if "initlock" in sources:
+            shutil.copyfile(HERE / "kernel_setup.rs", rust_dir / "kernel_setup.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

@@ -620,6 +620,46 @@ extern void xv6_rust_kinit2_test(void);
 extern void xv6_rust_initsleeplock_test(void);
 #endif
 
+#ifdef XV6_RUST_INITLOCK
+extern void xv6_rust_initlock_test(void);
+#endif
+
+#ifdef XV6_RUST_ACQUIRE
+extern void xv6_rust_acquire_test(void);
+#endif
+
+#ifdef XV6_RUST_RELEASE
+extern void xv6_rust_release_test(void);
+#endif
+
+#ifdef XV6_RUST_IUNLOCK
+extern void xv6_rust_iunlock_test(void);
+#endif
+
+#ifdef XV6_RUST_IUNLOCKPUT
+extern void xv6_rust_iunlockput_test(void);
+#endif
+
+#ifdef XV6_RUST_NAMEI
+extern void xv6_rust_namei_test(void);
+#endif
+
+#ifdef XV6_RUST_NAMEIPARENT
+extern void xv6_rust_nameiparent_test(void);
+#endif
+
+#ifdef XV6_RUST_CONSOLEINIT
+extern void xv6_rust_consoleinit_test(void);
+#endif
+
+#ifdef XV6_RUST_MPCHECKSUM
+extern void xv6_rust_mpchecksum_test(void);
+#endif
+
+#ifdef XV6_RUST_MPSEARCH1
+extern void xv6_rust_mpsearch1_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -1239,6 +1279,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_INITSLEEPLOCK
   xv6_rust_initsleeplock_test();
+#endif
+
+#ifdef XV6_RUST_INITLOCK
+  xv6_rust_initlock_test();
+#endif
+
+#ifdef XV6_RUST_ACQUIRE
+  xv6_rust_acquire_test();
+#endif
+
+#ifdef XV6_RUST_RELEASE
+  xv6_rust_release_test();
+#endif
+
+#ifdef XV6_RUST_IUNLOCK
+  xv6_rust_iunlock_test();
+#endif
+
+#ifdef XV6_RUST_IUNLOCKPUT
+  xv6_rust_iunlockput_test();
+#endif
+
+#ifdef XV6_RUST_NAMEI
+  xv6_rust_namei_test();
+#endif
+
+#ifdef XV6_RUST_NAMEIPARENT
+  xv6_rust_nameiparent_test();
+#endif
+
+#ifdef XV6_RUST_CONSOLEINIT
+  xv6_rust_consoleinit_test();
+#endif
+
+#ifdef XV6_RUST_MPCHECKSUM
+  xv6_rust_mpchecksum_test();
+#endif
+
+#ifdef XV6_RUST_MPSEARCH1
+  xv6_rust_mpsearch1_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");
