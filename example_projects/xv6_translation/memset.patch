@@ -1,0 +1,23 @@
+--- a/string.c
++++ b/string.c
+@@ -1,13 +1,16 @@
+ #include "types.h"
+ #include "x86.h"
++
++extern int xv6_rust_memset(uint, int, uint, uint*, uint*);
+
+ void*
+ memset(void *dst, int c, uint n)
+ {
+-  if ((int)dst%4 == 0 && n%4 == 0){
+-    c &= 0xFF;
+-    stosl(dst, (c<<24)|(c<<16)|(c<<8)|c, n/4);
+-  } else
++  uint word, words;
++
++  if(xv6_rust_memset((uint)dst, c, n, &word, &words))
++    stosl(dst, word, words);
++  else
+     stosb(dst, c, n);
+   return dst;
+ }

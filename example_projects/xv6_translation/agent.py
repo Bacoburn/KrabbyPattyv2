@@ -1053,6 +1053,85 @@ For example, when committed == 3 and edit == 4, Ctrl-U peeks absolute slot
 0xffff_ff81 and an edit counter of 0 have 127 pending bytes, so appending
 an ordinary byte commits the buffer. C applies the action under its lock
 and defers a process dump until after unlocking.""",
+    "memset": """Provide pub fn memset(address: usize, value: i32, count: usize)
+    -> Option<(u32, usize)>.
+Return None unless the destination address and byte count are both multiples
+of four. For aligned inputs return Some((word, count / 4)). Every byte of
+word is the low eight bits of value, including when value is negative.
+Zero bytes follow the same alignment rule. C performs the actual stores.""",
+    "memmove": """Provide pub fn memmove(destination: usize, source: usize, count: usize)
+    -> bool.
+Return true exactly when the destination starts strictly after the source
+and its distance from the source is less than count. This requests a
+backward copy. Return false for zero bytes, the same address, or an
+exactly adjacent destination. Compare the distance after checking address
+order. C performs the copy and returns the original destination.""",
+    "memcpy": """Provide pub fn memcpy<T>(
+    destination: T, source: T, count: usize,
+    move_bytes: impl FnOnce(T, T, usize) -> T,
+) -> T.
+Call move_bytes once with the original destination, source, and count,
+including when count is zero. Return what it returned unchanged.
+The xv6 symbol implements memcpy by delegating to its overlap-safe memmove.""",
+    "strlen": """Provide pub fn strlen(read: impl FnMut(usize) -> u8) -> usize.
+Read indexes from zero in ascending order and return the index of the first
+zero. The callback reads a NUL-terminated string. Stop at the first zero
+without reading later bytes. Treat high-bit bytes as ordinary nonzero bytes.""",
+    "memcmp": """Provide pub fn memcmp(
+    count: usize, read: impl FnMut(usize) -> (u8, u8),
+) -> i32.
+Read the pairs from index zero up to but excluding count in ascending
+order. Stop at the first mismatch and return the left byte minus the
+right byte as signed i32, using unsigned bytes. A matching zero byte
+does not end the comparison. Return zero for equal byte ranges or count
+zero, and do not read anything for zero.""",
+    "strncmp": """Provide pub fn strncmp(
+    count: usize, read: impl FnMut(usize) -> (u8, u8),
+) -> i32.
+Read pairs in ascending order from index zero up to but excluding count.
+Return left minus right at the first mismatch, using unsigned bytes
+converted to i32. An equal zero pair ends comparison with zero. Return
+zero on equality through the count, and make no read for count zero.""",
+    "strncpy": """Provide pub fn strncpy(
+    count: i32, read: impl FnMut(usize) -> u8, write: impl FnMut(usize, u8),
+).
+For nonpositive count do nothing. Otherwise write exactly count bytes.
+At each index, read the source byte then write it to that index. Once
+you copy the first zero, continue filling the remaining destination
+positions with zero without reading the source again. If there is no zero
+within count bytes, copy exactly count bytes without a terminator.
+C returns the original destination.""",
+    "safestrcpy": """Provide pub fn safestrcpy(
+    count: i32, read: impl FnMut(usize) -> u8, write: impl FnMut(usize, u8),
+).
+For count <= 0 do nothing. Otherwise read and copy at most count - 1
+bytes in order, including the first zero if encountered. Then write one
+additional zero at the next index, whether or not a zero was copied.
+Write nothing after that. For count == 1, write zero at index 0
+without reading the source. With count 6 and a source containing a followed by NUL,
+the destination bytes written are [b'a', 0, 0] at indexes 0, 1, and 2.
+C returns the original destination.""",
+    "sys_exec": """Provide pub fn sys_exec(
+    base: u32, slots: usize,
+    fetch_word: impl FnMut(u32) -> Option<u32>,
+    store: impl FnMut(usize, u32) -> bool,
+) -> bool.
+C validates the path and obtains the argv base first. Walk at most slots
+entries, from index zero in ascending order. Fetch each word at
+base + 4 * index with u32 wrapping. Return false immediately if it fails.
+Call store(index, word) for each fetched word, including the zero terminator.
+Return false immediately if store fails. After successfully storing a zero
+word return true without any later fetch or store. Exhausting slots
+without a terminator is failure. For zero slots call neither callback.
+C fetches the strings, writes the argv array, and runs exec on success.""",
+    "exec": """Provide pub fn exec(kind: u32, address: u32, memory: u32, file: u32)
+    -> Result<Option<u32>, ()>.
+Return Ok(None) for any header type other than ELF_PROG_LOAD (1), even
+if its size fields are invalid. A loadable segment is invalid if memory
+size is less than file size or if address + memory overflows u32.
+Return Err(()) for either. Otherwise return Ok(Some(end)), where end is
+address + memory. An unaligned address can pass this check. C allocates
+through end, then runs the original alignment check and file read.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1109,7 +1188,8 @@ def prompt_context(step):
                 "wakeup", "yield", "myproc", "sys_uptime", "fetchint", "argint",
                 "argptr", "fetchstr", "argstr", "syscall", "uartgetc", "uartputc",
                 "uartinit", "kbdgetc", "cgaputc", "consputc", "printint", "consolewrite",
-                "consoleread", "consoleintr"):
+                "consoleread", "consoleintr", "memset", "memmove", "memcpy", "strlen",
+                "memcmp", "strncmp", "strncpy", "safestrcpy", "sys_exec", "exec"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1228,6 +1308,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_syscall.rs", rust_dir / "kernel_syscall.rs")
         if "uartgetc" in sources:
             shutil.copyfile(HERE / "kernel_console.rs", rust_dir / "kernel_console.rs")
+        if "memset" in sources:
+            shutil.copyfile(HERE / "kernel_strings.rs", rust_dir / "kernel_strings.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

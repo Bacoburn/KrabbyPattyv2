@@ -1,0 +1,20 @@
+--- a/string.c
++++ b/string.c
+@@ -31,6 +31,8 @@
+   return 0;
+ }
+
++extern int xv6_rust_memmove(uint, uint, uint);
++
+ void*
+ memmove(void *dst, const void *src, uint n)
+ {
+@@ -39,7 +41,7 @@
+
+   s = src;
+   d = dst;
+-  if(s < d && s + n > d){
++  if(xv6_rust_memmove((uint)d, (uint)s, n)){
+     s += n;
+     d += n;
+     while(n-- > 0)

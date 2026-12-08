@@ -1,0 +1,21 @@
+--- a/string.c
++++ b/string.c
+@@ -58,14 +58,13 @@
+   return xv6_rust_memcpy(dst, src, n, memmove);
+ }
+
++extern int xv6_rust_strncmp(const void*, const void*, uint,
++                             uchar (*)(const void*, uint));
++
+ int
+ strncmp(const char *p, const char *q, uint n)
+ {
+-  while(n > 0 && *p && *p == *q)
+-    n--, p++, q++;
+-  if(n == 0)
+-    return 0;
+-  return (uchar)*p - (uchar)*q;
++  return xv6_rust_strncmp(p, q, n, string_read_byte);
+ }
+
+ char*

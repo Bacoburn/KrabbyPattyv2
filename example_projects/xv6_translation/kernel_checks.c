@@ -460,6 +460,46 @@ extern void xv6_rust_consoleread_test(void);
 extern void xv6_rust_consoleintr_test(void);
 #endif
 
+#ifdef XV6_RUST_MEMSET
+extern void xv6_rust_memset_test(void);
+#endif
+
+#ifdef XV6_RUST_MEMMOVE
+extern void xv6_rust_memmove_test(void);
+#endif
+
+#ifdef XV6_RUST_MEMCPY
+extern void xv6_rust_memcpy_test(void);
+#endif
+
+#ifdef XV6_RUST_STRLEN
+extern void xv6_rust_strlen_test(void);
+#endif
+
+#ifdef XV6_RUST_MEMCMP
+extern void xv6_rust_memcmp_test(void);
+#endif
+
+#ifdef XV6_RUST_STRNCMP
+extern void xv6_rust_strncmp_test(void);
+#endif
+
+#ifdef XV6_RUST_STRNCPY
+extern void xv6_rust_strncpy_test(void);
+#endif
+
+#ifdef XV6_RUST_SAFESTRCPY
+extern void xv6_rust_safestrcpy_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_EXEC
+extern void xv6_rust_sys_exec_test(void);
+#endif
+
+#ifdef XV6_RUST_EXEC
+extern void xv6_rust_exec_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -919,6 +959,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_CONSOLEINTR
   xv6_rust_consoleintr_test();
+#endif
+
+#ifdef XV6_RUST_MEMSET
+  xv6_rust_memset_test();
+#endif
+
+#ifdef XV6_RUST_MEMMOVE
+  xv6_rust_memmove_test();
+#endif
+
+#ifdef XV6_RUST_MEMCPY
+  xv6_rust_memcpy_test();
+#endif
+
+#ifdef XV6_RUST_STRLEN
+  xv6_rust_strlen_test();
+#endif
+
+#ifdef XV6_RUST_MEMCMP
+  xv6_rust_memcmp_test();
+#endif
+
+#ifdef XV6_RUST_STRNCMP
+  xv6_rust_strncmp_test();
+#endif
+
+#ifdef XV6_RUST_STRNCPY
+  xv6_rust_strncpy_test();
+#endif
+
+#ifdef XV6_RUST_SAFESTRCPY
+  xv6_rust_safestrcpy_test();
+#endif
+
+#ifdef XV6_RUST_SYS_EXEC
+  xv6_rust_sys_exec_test();
+#endif
+
+#ifdef XV6_RUST_EXEC
+  xv6_rust_exec_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

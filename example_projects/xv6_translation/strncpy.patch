@@ -1,0 +1,31 @@
+--- a/string.c
++++ b/string.c
+@@ -67,17 +67,20 @@
+   return xv6_rust_strncmp(p, q, n, string_read_byte);
+ }
+
++static void
++string_write_byte(void *text, uint index, uchar byte)
++{
++  ((uchar*)text)[index] = byte;
++}
++
++extern void xv6_rust_strncpy(void*, const void*, int, uchar (*)(const void*, uint),
++                              void (*)(void*, uint, uchar));
++
+ char*
+ strncpy(char *s, const char *t, int n)
+ {
+-  char *os;
+-
+-  os = s;
+-  while(n-- > 0 && (*s++ = *t++) != 0)
+-    ;
+-  while(n-- > 0)
+-    *s++ = 0;
+-  return os;
++  xv6_rust_strncpy(s, t, n, string_read_byte, string_write_byte);
++  return s;
+ }
+
+ // Like strncpy but guaranteed to NUL-terminate.

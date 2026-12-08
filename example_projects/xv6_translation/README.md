@@ -309,6 +309,24 @@ remaining stages as usual.
      partial read, and propagates killed reads.
 110. **consoleintr** decides when to edit or commit input, wake a reader,
      and request a process listing. C updates the buffer under its lock.
+111. **memset** selects the aligned word-fill path and repeats the low byte
+     across each word. C still performs the stores.
+112. **memmove** selects the copy direction for overlapping ranges. C moves
+     the bytes and returns the original destination.
+113. **memcpy** forwards the copy to `memmove`, preserving xv6's overlap
+     behavior and return value.
+114. **strlen** scans through the first NUL and returns its byte offset.
+115. **memcmp** returns the exact difference at the first unequal pair of
+     unsigned bytes, including in data that contains NULs.
+116. **strncmp** compares unsigned bytes up to the limit or an equal NUL.
+117. **strncpy** copies a bounded string and fills the remaining space with
+     zeros after encountering the first NUL.
+118. **safestrcpy** reserves room for a final NUL and preserves xv6's
+     extra terminator when the source ends early.
+119. **sys_exec** scans the user argument vector through its first null
+     pointer. C fetches each string and invokes `exec` on success.
+120. **exec** skips non-loadable ELF headers and rejects inconsistent
+     segment sizes or an overflowing virtual end address.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -366,21 +384,23 @@ copy and cleanup decisions, kernel mapping order, and process
 selection, wakeup, lock exchange, scheduler preconditions, process syscall
 argument handling, user-argument boundaries and dispatch slots, UART
 register order and polling limits, keyboard modifiers, display positioning,
-integer formatting, and console editing and EOF behavior.
+integer formatting, console editing and EOF behavior, byte fill and copy
+boundaries, string comparison and termination, and argument-vector and
+ELF segment checks.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through consoleintr
+./example_projects/translate-xv6.sh --through exec
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through consoleintr --usertests` verifies and saves each pending
+Running `--through exec --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

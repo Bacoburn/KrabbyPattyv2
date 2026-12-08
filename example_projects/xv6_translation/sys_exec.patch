@@ -1,0 +1,57 @@
+--- a/sysfile.c
++++ b/sysfile.c
+@@ -544,27 +544,36 @@
+ }
+
++static int
++exec_fetch_word(uint address, uint *word)
++{
++  return fetchint(address, (int*)word);
++}
++
++static int
++exec_store_argument(void *context, uint index, uint address)
++{
++  char **argv = context;
++
++  if(address == 0){
++    argv[index] = 0;
++    return 1;
++  }
++  return fetchstr(address, &argv[index]) >= 0;
++}
++
++extern int xv6_rust_sys_exec(uint, uint, void*, int (*)(uint, uint*),
++                             int (*)(void*, uint, uint));
++
+ int
+ sys_exec(void)
+ {
+   char *path, *argv[MAXARG];
+-  int i;
+-  uint uargv, uarg;
+-
+-  if(argstr(0, &path) < 0 || argint(1, (int*)&uargv) < 0){
+-    return -1;
+-  }
++  uint uargv;
++
++  if(argstr(0, &path) < 0 || argint(1, (int*)&uargv) < 0)
++    return -1;
+   memset(argv, 0, sizeof(argv));
+-  for(i=0;; i++){
+-    if(i >= NELEM(argv))
+-      return -1;
+-    if(fetchint(uargv+4*i, (int*)&uarg) < 0)
+-      return -1;
+-    if(uarg == 0){
+-      argv[i] = 0;
+-      break;
+-    }
+-    if(fetchstr(uarg, &argv[i]) < 0)
+-      return -1;
+-  }
++  if(!xv6_rust_sys_exec(uargv, NELEM(argv), argv, exec_fetch_word, exec_store_argument))
++    return -1;
+   return exec(path, argv);
+ }

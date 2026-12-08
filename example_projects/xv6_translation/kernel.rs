@@ -40,6 +40,9 @@ mod kernel_syscall;
 #[cfg(xv6_rust_uartgetc)]
 mod kernel_console;
 
+#[cfg(xv6_rust_memset)]
+mod kernel_strings;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

@@ -1,0 +1,25 @@
+--- a/string.c
++++ b/string.c
+@@ -101,13 +101,16 @@
+   return os;
+ }
+
++static uchar
++string_read_byte(const void *text, uint index)
++{
++  return ((const uchar*)text)[index];
++}
++
++extern uint xv6_rust_strlen(const void*, uchar (*)(const void*, uint));
++
+ int
+ strlen(const char *s)
+ {
+-  int n;
+-
+-  for(n = 0; s[n]; n++)
+-    ;
+-  return n;
++  return xv6_rust_strlen(s, string_read_byte);
+ }
+-
