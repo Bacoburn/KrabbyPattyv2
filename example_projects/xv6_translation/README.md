@@ -399,6 +399,21 @@ any selected model, and worker drafts still require a matching model tag.
 159. **mpchecksum** computes the byte checksum used by the C MP-table parser.
 160. **mpsearch1** scans complete aligned firmware records and returns the
      first MP floating pointer with a valid signature and checksum.
+161. **mpsearch** selects the first firmware region and falls back to ROM.
+162. **mpconfig** checks the table address, signature, version, and checksum.
+163. **mpinit** walks complete MP configuration records, records CPU and
+     I/O APIC IDs, and enables legacy interrupt masking when advertised.
+164. **getcallerpcs** follows the x86 frame chain, records up to ten saved
+     program counters, and zero-fills the unused slots.
+165. **fileinit** initializes the file table spinlock with its original name.
+166. **pinit** initializes the process table spinlock with its original name.
+167. **startothers** copies the boot trampoline and starts and waits for
+     each application processor before reusing the trampoline.
+168. **mpenter** orders the application processor's early setup.
+169. **mpmain** loads the interrupt descriptor table before publishing
+     CPU readiness.
+170. **kernel_main** orders bootstrap processor initialization through
+     creation of the first user process.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -462,21 +477,22 @@ ELF segment checks, CPU selection, segment and address-space setup,
 first-process initialization, interrupt-gate and trap decisions, interrupt
 controller register order, IDE polling, commands, and completion, and
 filesystem and allocator initialization and metadata, spinlock operation order,
-inode unlock and lookup modes, console setup, and MP firmware record scanning.
+inode unlock and lookup modes, console setup, MP firmware discovery, stack
+frame traversal, and bootstrap and application processor startup order.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through mpsearch1
+./example_projects/translate-xv6.sh --through kernel_main
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through mpsearch1 --usertests` verifies and saves each pending
+Running `--through kernel_main --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

@@ -1,0 +1,16 @@
+--- a/file.c
++++ b/file.c
+@@ -16,10 +16,12 @@
+   struct file file[NFILE];
+ } ftable;
+
++extern void xv6_rust_fileinit(struct spinlock*, void (*)(struct spinlock*, char*));
++
+ void
+ fileinit(void)
+ {
+-  initlock(&ftable.lock, "ftable");
++  xv6_rust_fileinit(&ftable.lock, initlock);
+ }
+
+ extern int xv6_rust_filealloc(uint, int (*)(uint));

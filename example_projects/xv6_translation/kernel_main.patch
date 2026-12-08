@@ -1,0 +1,65 @@
+--- a/main.c
++++ b/main.c
+@@ -15,5 +15,2 @@
+-// Bootstrap processor starts running C code here.
+-// Allocate a real stack and switch to it, first
+-// doing some setup required for memory allocator to work.
+-int
+-main(void)
++static void
++init_early_allocator(void)
+@@ -21,9 +18,7 @@
+-  kinit1(end, P2V(4*1024*1024)); // phys page allocator
+-  kvmalloc();      // kernel page table
+-  mpinit();        // detect other processors
+-  lapicinit();     // interrupt controller
+-  seginit();       // segment descriptors
+-  picinit();       // disable pic
+-  ioapicinit();    // another interrupt controller
+-  consoleinit();   // console hardware
+-  uartinit();      // serial port
++  kinit1(end, P2V(4*1024*1024));
++}
++
++static void
++init_serial_and_check_kernel(void)
++{
++  uartinit();
+@@ -31,4 +26,5 @@
+-  pinit();         // process table
+-  tvinit();        // trap vectors
+-  binit();         // buffer cache
+-  fileinit();      // file table
++}
++
++static void
++init_boot_disk(void)
++{
+@@ -36,4 +32,23 @@
+-  startothers();   // start other processors
+-  kinit2(P2V(4*1024*1024), P2V(PHYSTOP)); // must come after startothers()
+-  userinit();      // first user process
+-  mpmain();        // finish this processor's setup
++}
++
++static void
++finish_allocator_setup(void)
++{
++  kinit2(P2V(4*1024*1024), P2V(PHYSTOP));
++}
++
++// Indices match BootStep in rust/kernel_start.rs.
++static void (*const bootstrap_steps[17])(void) = {
++  init_early_allocator, kvmalloc, mpinit, lapicinit, seginit, picinit,
++  ioapicinit, consoleinit, init_serial_and_check_kernel, pinit, tvinit,
++  binit, fileinit, init_boot_disk, startothers, finish_allocator_setup, userinit,
++};
++
++extern void xv6_rust_kernel_main(void (*const steps[17])(void));
++
++// Bootstrap processor starts running C code here.
++int
++main(void)
++{
++  xv6_rust_kernel_main(bootstrap_steps);
++  mpmain();

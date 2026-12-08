@@ -1,0 +1,76 @@
+--- a/main.c
++++ b/main.c
+@@ -61,39 +61,44 @@
+
+ pde_t entrypgdir[];  // For entry.S
+
++static void
++copy_ap_entry(void)
++{
++  extern uchar _binary_entryother_start[], _binary_entryother_size[];
++
++  memmove(P2V(0x7000), _binary_entryother_start, (uint)_binary_entryother_size);
++}
++
++static uchar
++prepare_ap(uint index)
++{
++  uchar *code = P2V(0x7000);
++  char *stack = kalloc();
++
++  // Use entrypgdir while the AP is still executing in low memory.
++  *(void**)(code-4) = stack + KSTACKSIZE;
++  *(void(**)(void))(code-8) = mpenter;
++  *(int**)(code-12) = (void *) V2P(entrypgdir);
++  return cpus[index].apicid;
++}
++
++static void
++wait_for_ap(uint index)
++{
++  while(cpus[index].started == 0)
++    ;
++}
++
++extern void xv6_rust_startothers(uint, uint, uint, void (*)(void),
++                                  uchar (*)(uint), void (*)(uchar, uint),
++                                  void (*)(uint));
++
+ // Start the non-boot (AP) processors.
+ static void
+ startothers(void)
+ {
+-  extern uchar _binary_entryother_start[], _binary_entryother_size[];
+-  uchar *code;
+-  struct cpu *c;
+-  char *stack;
+-
+-  // Write entry code to unused memory at 0x7000.
+-  // The linker has placed the image of entryother.S in
+-  // _binary_entryother_start.
+-  code = P2V(0x7000);
+-  memmove(code, _binary_entryother_start, (uint)_binary_entryother_size);
+-
+-  for(c = cpus; c < cpus+ncpu; c++){
+-    if(c == mycpu())  // We've started already.
+-      continue;
+-
+-    // Tell entryother.S what stack to use, where to enter, and what
+-    // pgdir to use. We cannot use kpgdir yet, because the AP processor
+-    // is running in low  memory, so we use entrypgdir for the APs too.
+-    stack = kalloc();
+-    *(void**)(code-4) = stack + KSTACKSIZE;
+-    *(void(**)(void))(code-8) = mpenter;
+-    *(int**)(code-12) = (void *) V2P(entrypgdir);
+-
+-    lapicstartap(c->apicid, V2P(code));
+-
+-    // wait for cpu to finish mpmain()
+-    while(c->started == 0)
+-      ;
+-  }
++  xv6_rust_startothers(ncpu, mycpu() - cpus, 0x7000, copy_ap_entry,
++                       prepare_ap, lapicstartap, wait_for_ap);
+ }
+
+ // The boot page table used in entry.S and entryother.S.

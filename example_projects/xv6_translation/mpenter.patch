@@ -1,0 +1,10 @@
+--- a/main.c
++++ b/main.c
+@@ -41,0 +42,2 @@
++extern void xv6_rust_mpenter(void (*)(void), void (*)(void), void (*)(void));
++
+@@ -46,3 +48 @@
+-  switchkvm();
+-  seginit();
+-  lapicinit();
++  xv6_rust_mpenter(switchkvm, seginit, lapicinit);

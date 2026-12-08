@@ -1,0 +1,32 @@
+--- a/mp.c
++++ b/mp.c
+@@ -46,23 +46,16 @@
+ // 1) in the first KB of the EBDA;
+ // 2) in the last KB of system base memory;
+ // 3) in the BIOS ROM between 0xE0000 and 0xFFFFF.
++extern struct mp* xv6_rust_mpsearch(ushort, ushort, struct mp *(*)(uint, int));
++
+ static struct mp*
+ mpsearch(void)
+ {
+-  uchar *bda;
+-  uint p;
+-  struct mp *mp;
++  const uchar *bda = P2V(0x400);
++  ushort ebda = (bda[0x0f] << 8) | bda[0x0e];
++  ushort base_kib = (bda[0x14] << 8) | bda[0x13];
+
+-  bda = (uchar *) P2V(0x400);
+-  if((p = ((bda[0x0F]<<8)| bda[0x0E]) << 4)){
+-    if((mp = mpsearch1(p, 1024)))
+-      return mp;
+-  } else {
+-    p = ((bda[0x14]<<8)|bda[0x13])*1024;
+-    if((mp = mpsearch1(p-1024, 1024)))
+-      return mp;
+-  }
+-  return mpsearch1(0xF0000, 0x10000);
++  return xv6_rust_mpsearch(ebda, base_kib, mpsearch1);
+ }
+
+ // Search for an MP configuration table.  For now,

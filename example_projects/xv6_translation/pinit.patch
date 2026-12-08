@@ -1,0 +1,16 @@
+--- a/proc.c
++++ b/proc.c
+@@ -20,10 +20,12 @@
+
+ static void wakeup1(void *chan);
+
++extern void xv6_rust_pinit(struct spinlock*, void (*)(struct spinlock*, char*));
++
+ void
+ pinit(void)
+ {
+-  initlock(&ptable.lock, "ptable");
++  xv6_rust_pinit(&ptable.lock, initlock);
+ }
+
+ // Must be called with interrupts disabled

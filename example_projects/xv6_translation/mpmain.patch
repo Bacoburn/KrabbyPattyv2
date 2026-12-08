@@ -1,0 +1,33 @@
+--- a/main.c
++++ b/main.c
+@@ -49,14 +49,26 @@
+   mpmain();
+ }
+
++static void
++announce_cpu_start(void)
++{
++  cprintf("cpu%d: starting %d\n", cpuid(), cpuid());
++}
++
++static void
++mark_cpu_started(void)
++{
++  xchg(&(mycpu()->started), 1);
++}
++
++extern void xv6_rust_mpmain(void (*)(void), void (*)(void), void (*)(void));
++
+ // Common CPU setup code.
+ static void
+ mpmain(void)
+ {
+-  cprintf("cpu%d: starting %d\n", cpuid(), cpuid());
+-  idtinit();       // load idt register
+-  xchg(&(mycpu()->started), 1); // tell startothers() we're up
+-  scheduler();     // start running processes
++  xv6_rust_mpmain(announce_cpu_start, idtinit, mark_cpu_started);
++  scheduler();
+ }
+
+ pde_t entrypgdir[];  // For entry.S

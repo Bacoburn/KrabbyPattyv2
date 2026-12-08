@@ -1,0 +1,86 @@
+--- a/mp.c
++++ b/mp.c
+@@ -96,52 +96,43 @@
+   return conf;
+ }
+
++static void
++record_mp_cpu(uchar apicid)
++{
++  cpus[ncpu++].apicid = apicid;
++}
++
++static void
++record_mp_ioapic(uchar apicid)
++{
++  ioapicid = apicid;
++}
++
++static void
++mask_external_interrupts(void)
++{
++  outb(0x22, 0x70);   // Select IMCR.
++  outb(0x23, inb(0x23) | 1);
++}
++
++extern int xv6_rust_mpinit(const uchar*, uint, uint, int,
++                          void (*)(uchar), void (*)(uchar), void (*)(void));
++
+ void
+ mpinit(void)
+ {
+-  uchar *p, *e;
+-  int ismp;
+   struct mp *mp;
+-  struct mpconf *conf;
+-  struct mpproc *proc;
+-  struct mpioapic *ioapic;
++  struct mpconf *conf = mpconfig(&mp);
+
+-  if((conf = mpconfig(&mp)) == 0)
++  if(conf == 0)
+     panic("Expect to run on an SMP");
+-  ismp = 1;
+   lapic = (uint*)conf->lapicaddr;
+-  for(p=(uchar*)(conf+1), e=(uchar*)conf+conf->length; p<e; ){
+-    switch(*p){
+-    case MPPROC:
+-      proc = (struct mpproc*)p;
+-      if(ncpu < NCPU) {
+-        cpus[ncpu].apicid = proc->apicid;  // apicid may differ from ncpu
+-        ncpu++;
+-      }
+-      p += sizeof(struct mpproc);
+-      continue;
+-    case MPIOAPIC:
+-      ioapic = (struct mpioapic*)p;
+-      ioapicid = ioapic->apicno;
+-      p += sizeof(struct mpioapic);
+-      continue;
+-    case MPBUS:
+-    case MPIOINTR:
+-    case MPLINTR:
+-      p += 8;
+-      continue;
+-    default:
+-      ismp = 0;
+-      break;
+-    }
+-  }
+-  if(!ismp)
++
++  _Static_assert(sizeof(struct mpproc) == 20 && sizeof(struct mpioapic) == 8,
++                 "MP entry layout");
++  if(conf->length < sizeof(*conf) ||
++     !xv6_rust_mpinit((uchar*)(conf + 1), conf->length - sizeof(*conf),
++                      NCPU - ncpu, mp->imcrp != 0,
++                      record_mp_cpu, record_mp_ioapic, mask_external_interrupts))
+     panic("Didn't find a suitable machine");
+-
+-  if(mp->imcrp){
+-    // Bochs doesn't support IMCR, so this doesn't run on Bochs.
+-    // But it would on real hardware.
+-    outb(0x22, 0x70);   // Select IMCR
+-    outb(0x23, inb(0x23) | 1);  // Mask external interrupts.
+-  }
+ }

@@ -1,0 +1,36 @@
+--- a/spinlock.c
++++ b/spinlock.c
+@@ -81,22 +81,21 @@
+     panic("release");
+ }
+
++static void
++read_stack_frame(uint address, uint *previous, uint *pc)
++{
++  uint *frame = (uint*)address;
++  *pc = frame[1];
++  *previous = frame[0];
++}
++
++extern void xv6_rust_getcallerpcs(uint, uint, uint*, void (*)(uint, uint*, uint*));
++
+ // Record the current call stack in pcs[] by following the %ebp chain.
+ void
+ getcallerpcs(void *v, uint pcs[])
+ {
+-  uint *ebp;
+-  int i;
+-
+-  ebp = (uint*)v - 2;
+-  for(i = 0; i < 10; i++){
+-    if(ebp == 0 || ebp < (uint*)KERNBASE || ebp == (uint*)0xffffffff)
+-      break;
+-    pcs[i] = ebp[1];     // saved %eip
+-    ebp = (uint*)ebp[0]; // saved %ebp
+-  }
+-  for(; i < 10; i++)
+-    pcs[i] = 0;
++  xv6_rust_getcallerpcs((uint)v - 2 * sizeof(uint), KERNBASE, pcs, read_stack_frame);
+ }
+
+ int

@@ -1,0 +1,41 @@
+--- a/mp.c
++++ b/mp.c
+@@ -66,0 +67,19 @@
++read_mp_header(uint address, int *signature_matches, uchar *version)
++{
++  struct mpconf *conf = P2V(address);
++
++  *signature_matches = memcmp(conf, "PCMP", 4) == 0;
++  *version = *signature_matches ? conf->version : 0;
++  return conf;
++}
++
++static uchar
++mp_table_checksum(struct mpconf *conf)
++{
++  return sum((uchar*)conf, conf->length);
++}
++
++extern struct mpconf* xv6_rust_mpconfig(uint,
++    struct mpconf *(*)(uint, int*, uchar*), uchar (*)(struct mpconf*));
++
++static struct mpconf*
+@@ -68,0 +88 @@
++  struct mp *mp = mpsearch();
+@@ -70 +89,0 @@
+-  struct mp *mp;
+@@ -72 +91 @@
+-  if((mp = mpsearch()) == 0 || mp->physaddr == 0)
++  if(mp == 0)
+@@ -74,8 +93,3 @@
+-  conf = (struct mpconf*) P2V((uint) mp->physaddr);
+-  if(memcmp(conf, "PCMP", 4) != 0)
+-    return 0;
+-  if(conf->version != 1 && conf->version != 4)
+-    return 0;
+-  if(sum((uchar*)conf, conf->length) != 0)
+-    return 0;
+-  *pmp = mp;
++  conf = xv6_rust_mpconfig((uint)mp->physaddr, read_mp_header, mp_table_checksum);
++  if(conf != 0)
++    *pmp = mp;

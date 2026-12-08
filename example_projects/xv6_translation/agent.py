@@ -1440,6 +1440,83 @@ exactly when they equal b\"_MP_\". Return the byte offset of the first
 matching record whose checksum is zero. Skip trailing partial records.
 Return None if no record qualifies. C supplies mapped bytes and converts
 the successful offset to the original firmware pointer.""",
+    "mpsearch": """Provide pub fn mpsearch<T>(
+    ebda_segment: u16, base_kib: u16,
+    probe: impl FnMut(u32, i32) -> Option<T>,
+) -> Option<T>.
+If the EBDA segment is nonzero, probe (u32::from(ebda_segment) << 4, 1024).
+Otherwise, if base_kib is nonzero, probe ((u32::from(base_kib) - 1) * 1024, 1024).
+Return a successful primary result without further probes. Otherwise probe
+(0xF0000, 0x10000) and return that result. Never probe both primary regions.
+If both input values are zero, only probe the ROM.""",
+    "mpconfig": """Provide pub fn mpconfig<T: Copy>(
+    address: u32, header: impl FnOnce(u32) -> (T, bool, u8),
+    checksum: impl FnOnce(T) -> u8,
+) -> Option<T>.
+Return None for address zero without calling anything. Otherwise read the
+header once at the original address. Reject a false signature or a version
+other than 1 or 4 without calling checksum. Return Some(header token) only
+when the checksum of that same token is zero. C locates the firmware table
+and sets the output pointer only on success.""",
+    "mpinit": """Provide pub fn mpinit(
+    entries: &[u8], capacity: usize, imcr_present: bool,
+    record_cpu: impl FnMut(u8), record_ioapic: impl FnMut(u8),
+    mask_external: impl FnOnce(),
+) -> bool.
+Walk the entire slice in record order. Type 0 is a 20-byte processor record,
+and types 1, 2, 3, and 4 are 8-byte records. Reject unknown types or a short
+record with false before reading its fields. For type 0, pass byte 1 to
+record_cpu until capacity is reached. Continue scanning even when full.
+For type 2, pass byte 1 to record_ioapic each time. Skip other record types.
+Only after the whole slice is valid, call mask_external once if imcr_present,
+then return true. C handles the table header, LAPIC mapping, and hardware I/O.""",
+    "getcallerpcs": """Provide pub fn getcallerpcs(
+    frame: u32, kernel_base: u32, read: impl FnMut(u32) -> (u32, u32),
+) -> [u32; 10].
+Start at the supplied frame. For each slot, stop before reading a zero
+frame, a frame below kernel_base, or u32::MAX. Otherwise read this frame,
+store the second tuple field (saved PC), and continue with the first field
+(previous frame). Read at most ten frames. Leave unused slots zero. C
+performs the trusted x86 frame reads and copies the ten words to its buffer.""",
+    "fileinit": """Provide pub fn fileinit<T>(
+    lock: T, init: impl FnOnce(T, &'static core::ffi::CStr),
+).
+Call init exactly once with the original lock token and the C string
+c\"ftable\". C owns the file table and supplies its spinlock initializer.""",
+    "pinit": """Provide pub fn pinit<T>(
+    lock: T, init: impl FnOnce(T, &'static core::ffi::CStr),
+).
+Call init exactly once with the original lock token and the C string
+c\"ptable\". C owns the process table and supplies its spinlock initializer.""",
+    "startothers": """Provide pub fn startothers(
+    count: usize, boot_cpu: usize, entry: u32, copy_entry: impl FnOnce(),
+    prepare: impl FnMut(usize) -> u8, start: impl FnMut(u8, u32),
+    wait: impl FnMut(usize),
+).
+Call copy_entry once, even if count is zero. For each index below count in
+ascending order, skip boot_cpu. Otherwise call prepare with that index,
+call start with the returned APIC ID and original entry address, then call
+wait with the same index before preparing another CPU. C supplies the
+physical entry address, stack and trampoline setup, and the AP ready flag.""",
+    "mpenter": """Provide pub fn mpenter(
+    switch_page_table: impl FnOnce(), init_segments: impl FnOnce(),
+    init_lapic: impl FnOnce(),
+).
+Call the three callbacks exactly once each in the listed order. C enters
+the common CPU startup routine after this returns.""",
+    "mpmain": """Provide pub fn mpmain(
+    announce: impl FnOnce(), load_idt: impl FnOnce(), mark_started: impl FnOnce(),
+).
+Call announce, load_idt, then mark_started, once each. C publishes the ready
+flag with an atomic exchange and enters the scheduler after this returns.""",
+    "kernel_main": """Provide pub fn kernel_main(run: impl FnMut(BootStep)).
+BootStep is supplied by the harness. Call run once for each variant below,
+in precisely this order, stopping after FirstProcess:
+EarlyAllocator, KernelPageTable, DiscoverProcessors, LocalApic, Segments,
+LegacyPic, IoApic, Console, Serial, ProcessTable, TrapVectors, BufferCache,
+FileTable, Disk, ApplicationProcessors, RemainingAllocator, FirstProcess.
+C supplies the real setup routines and enters common CPU setup afterward.
+Do not define BootStep yourself. The function is a Rust module item in a kernel.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1504,7 +1581,8 @@ def prompt_context(step):
                 "ideinit", "idestart", "ideintr", "iderw", "binit", "readsb", "bzero", "iinit",
                 "stati", "kinit1", "kinit2", "initsleeplock", "initlock", "acquire", "release",
                 "iunlock", "iunlockput", "namei", "nameiparent", "consoleinit", "mpchecksum",
-                "mpsearch1"):
+                "mpsearch1", "mpsearch", "mpconfig", "mpinit", "getcallerpcs", "fileinit",
+                "pinit", "startothers", "mpenter", "mpmain", "kernel_main"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1633,6 +1711,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_storage.rs", rust_dir / "kernel_storage.rs")
         if "initlock" in sources:
             shutil.copyfile(HERE / "kernel_setup.rs", rust_dir / "kernel_setup.rs")
+        if "mpsearch" in sources:
+            shutil.copyfile(HERE / "kernel_start.rs", rust_dir / "kernel_start.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

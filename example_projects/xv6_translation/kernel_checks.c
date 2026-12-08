@@ -660,6 +660,46 @@ extern void xv6_rust_mpchecksum_test(void);
 extern void xv6_rust_mpsearch1_test(void);
 #endif
 
+#ifdef XV6_RUST_MPSEARCH
+extern void xv6_rust_mpsearch_test(void);
+#endif
+
+#ifdef XV6_RUST_MPCONFIG
+extern void xv6_rust_mpconfig_test(void);
+#endif
+
+#ifdef XV6_RUST_MPINIT
+extern void xv6_rust_mpinit_test(void);
+#endif
+
+#ifdef XV6_RUST_GETCALLERPCS
+extern void xv6_rust_getcallerpcs_test(void);
+#endif
+
+#ifdef XV6_RUST_FILEINIT
+extern void xv6_rust_fileinit_test(void);
+#endif
+
+#ifdef XV6_RUST_PINIT
+extern void xv6_rust_pinit_test(void);
+#endif
+
+#ifdef XV6_RUST_STARTOTHERS
+extern void xv6_rust_startothers_test(void);
+#endif
+
+#ifdef XV6_RUST_MPENTER
+extern void xv6_rust_mpenter_test(void);
+#endif
+
+#ifdef XV6_RUST_MPMAIN
+extern void xv6_rust_mpmain_test(void);
+#endif
+
+#ifdef XV6_RUST_KERNEL_MAIN
+extern void xv6_rust_kernel_main_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -1319,6 +1359,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_MPSEARCH1
   xv6_rust_mpsearch1_test();
+#endif
+
+#ifdef XV6_RUST_MPSEARCH
+  xv6_rust_mpsearch_test();
+#endif
+
+#ifdef XV6_RUST_MPCONFIG
+  xv6_rust_mpconfig_test();
+#endif
+
+#ifdef XV6_RUST_MPINIT
+  xv6_rust_mpinit_test();
+#endif
+
+#ifdef XV6_RUST_GETCALLERPCS
+  xv6_rust_getcallerpcs_test();
+#endif
+
+#ifdef XV6_RUST_FILEINIT
+  xv6_rust_fileinit_test();
+#endif
+
+#ifdef XV6_RUST_PINIT
+  xv6_rust_pinit_test();
+#endif
+
+#ifdef XV6_RUST_STARTOTHERS
+  xv6_rust_startothers_test();
+#endif
+
+#ifdef XV6_RUST_MPENTER
+  xv6_rust_mpenter_test();
+#endif
+
+#ifdef XV6_RUST_MPMAIN
+  xv6_rust_mpmain_test();
+#endif
+
+#ifdef XV6_RUST_KERNEL_MAIN
+  xv6_rust_kernel_main_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");
