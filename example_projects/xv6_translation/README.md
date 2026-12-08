@@ -21,7 +21,8 @@ rustup target add i586-unknown-linux-gnu
 ./example_projects/translate-xv6.sh
 ```
 
-The runner uses `qwen4:35b-a3b` for both planning and Rust generation.
+The runner uses `qwen4:35b-a3b` for both planning and Rust generation and
+disables Qwen4's thinking mode to leave the token budget for the reply.
 It takes the server URL from `TRANSLATOR_ENDPOINT` or `OLLAMA_HOST`, with an
 explicit override available as `--endpoint http://127.0.0.1:11434/v1`.
 Use `--model` to set both stages to a different local tag. The default is
@@ -67,14 +68,14 @@ kernel. `--jobs` controls local Make parallelism.
 ## Resume a stalled translation
 
 If translation stalls at `kbdgetc.rs`, `consputc.rs`, `consoleintr.rs`,
-`trap.rs`, `lapicinit.rs`, `ioapicenable.rs`, or `iderw.rs`, use the
+`trap.rs`, `lapicinit.rs`, `ioapicenable.rs`, `iderw.rs`, or `mpsearch.rs`, use the
 checked-in recovery candidates from the same worker. Set `--through` to
 the last stage you want to run.
 
 ```bash
 ./example_projects/translate-xv6.sh --qemu "$qemu" \
   --draft-dir example_projects/xv6_translation/recovery \
-  --through iderw --usertests
+  --through mpsearch --usertests
 ```
 
 The runner resumes from the existing checkpoints, builds and tests each

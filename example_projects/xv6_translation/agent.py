@@ -1826,7 +1826,10 @@ def write_draft(args):
             print(f"{step} is requesting a draft from {args.model} ({attempt}/{args.attempts}).",
                   flush=True)
             try:
-                source = request_translation(args, messages, recover_fenced_truncation=True)
+                source = request_translation(
+                    args, messages, reasoning_effort=args.reasoning_effort,
+                    recover_fenced_truncation=True,
+                )
             except (ModelTimeoutError, ModelOutputError) as error:
                 print(f"{step}.rs draft failed on attempt {attempt}. {error}",
                       file=sys.stderr, flush=True)
@@ -1877,7 +1880,10 @@ def translate_step(args, qemu, step, sources):
             print(f"{step} is requesting Rust from {args.model} ({attempt}/{args.attempts}).",
                   flush=True)
             try:
-                source = request_translation(args, messages, recover_fenced_truncation=True)
+                source = request_translation(
+                    args, messages, reasoning_effort=args.reasoning_effort,
+                    recover_fenced_truncation=True,
+                )
             except ModelTimeoutError as error:
                 print(f"{step}.rs generation failed on attempt {attempt}. {error}",
                       file=sys.stderr, flush=True)
@@ -1983,8 +1989,11 @@ def main():
     args.output_dir = args.output_dir.resolve()
     if args.draft_dir is not None:
         args.draft_dir = args.draft_dir.resolve()
+    # Ollama maps "none" to think=false, leaving Qwen4's budget for its reply.
+    args.reasoning_effort = "none" if args.model.partition(":")[0] == "qwen4" else None
     args.planner_model = args.model
-    args.planner_reasoning_effort = args.planner_max_tokens = None
+    args.planner_reasoning_effort = args.reasoning_effort
+    args.planner_max_tokens = None
     exit_code = 1
     failed_step = None
     try:

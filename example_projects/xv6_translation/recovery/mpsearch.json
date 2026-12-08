@@ -1,0 +1,6 @@
+{
+  "model": "local",
+  "key": "f7439b70a2bd98cd4bbd1fa007cd9d3e578ac2676400bb92785c61bd5c6c9c65",
+  "plan": "1. Select the EBDA when its segment is nonzero. Otherwise select the last KiB of base memory when its size is nonzero.\n2. Probe that single primary region for 1024 bytes and keep any match.\n3. If there is no primary match, search the 64 KiB ROM region beginning at 0xF0000.",
+  "source": "pub fn mpsearch<T>(ebda_segment: u16, base_kib: u16,\n                       mut probe: impl FnMut(u32, i32) -> Option<T>) -> Option<T> {\n    let primary = if ebda_segment != 0 {\n        Some(u32::from(ebda_segment) << 4)\n    } else {\n        u32::from(base_kib).checked_sub(1).map(|kib| kib * 1024)\n    };\n    primary.and_then(|address| probe(address, 1024)).or_else(|| probe(0xf0000, 0x10000))\n}\n"
+}
