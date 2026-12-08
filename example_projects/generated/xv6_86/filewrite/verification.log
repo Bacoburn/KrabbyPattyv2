@@ -1,0 +1,43 @@
+xv6...
+XV6_RUST_CHECKS_OK
+cpu0: starting 0
+sb: size 1000 nblocks 941 ninodes 200 nlog 30 logstart 2 inodestart 32 bmap start 58
+init: starting sh
+$ mkdir rust-test
+$ mkdir /rust-test//nested
+$ echo XV6_BOOT_OK_7277f13f > /rust-test//nested/value
+$ cd rust-test/nested
+$ /cat value
+XV6_BOOT_OK_7277f13f
+$ /cat missing
+cat: cannot open missing
+$ /cat value/child
+cat: cannot open value/child
+$ /ln value kept
+$ /ls
+.              1 21 64
+..             1 20 48
+value          2 22 21
+kept           2 22 21
+$ /ln value kept
+link value kept: failed
+$ /rm value
+$ /rm /rust-test/nested
+rm: /rust-test/nested failed to delete
+$ /ln kept reused
+$ /ls
+.              1 21 64
+..             1 20 48
+reused         2 22 21
+kept           2 22 21
+$ /rm reused kept
+$ cd /
+$ rm rust-test/nested
+$ ls rust-test/nested
+ls: cannot open rust-test/nested
+$ rm rust-test
+$ linkcheck
+XV6_OPEN_CHECKS_OK
+XV6_IO_CHECKS_OK
+XV6_LINK_CHECKS_OK
+$ 

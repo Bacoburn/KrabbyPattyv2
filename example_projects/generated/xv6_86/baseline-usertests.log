@@ -1,0 +1,353 @@
+rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
+*.o *.d *.asm *.sym vectors.S bootblock entryother \
+initcode initcode.out kernel xv6.img fs.img kernelmemfs \
+xv6memfs.img mkfs .gdbinit \
+_cat _echo _forktest _grep _init _kill _ln _ls _mkdir _rm _sh _stressfs _usertests _wc _zombie 
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -O -nostdinc -I. -c bootmain.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o bio.o bio.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -nostdinc -I. -c bootasm.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o console.o console.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o exec.o exec.c
+ld -m    elf_i386 --build-id=none -N -e start -Ttext 0x7C00 -o bootblock.o bootasm.o bootmain.o
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o file.o file.c
+objdump -S bootblock.o > bootblock.asm
+objcopy -S -O binary -j .text bootblock.o bootblock
+./sign.pl bootblock
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o fs.o fs.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ide.o ide.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ioapic.o ioapic.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o kalloc.o kalloc.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o kbd.o kbd.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o lapic.o lapic.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o log.o log.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o main.o main.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o mp.o mp.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o picirq.o picirq.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o pipe.o pipe.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o proc.o proc.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o sleeplock.o sleeplock.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o spinlock.o spinlock.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o string.o string.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o swtch.o swtch.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o syscall.o syscall.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o sysfile.o sysfile.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o sysproc.o sysproc.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o trapasm.o trapasm.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o trap.o trap.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o uart.o uart.c
+./vectors.pl > vectors.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o vm.o vm.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o entry.o entry.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -nostdinc -I. -c entryother.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -nostdinc -I. -c initcode.S
+gcc -Werror -Wall -o mkfs mkfs.c
+ld -m    elf_i386 --build-id=none -N -e start -Ttext 0x7000 -o bootblockother.o entryother.o
+ld -m    elf_i386 --build-id=none -N -e start -Ttext 0 -o initcode.out initcode.o
+objcopy -S -O binary -j .text bootblockother.o entryother
+objcopy -S -O binary -j .text initcode.out initcode
+objdump -S bootblockother.o > entryother.asm
+objdump -S initcode.o > initcode.asm
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ulib.o ulib.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o usys.o usys.S
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o printf.o printf.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o umalloc.o umalloc.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o cat.o cat.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o echo.o echo.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o forktest.o forktest.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o grep.o grep.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o init.o init.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o kill.o kill.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ln.o ln.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ls.o ls.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o mkdir.o mkdir.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o rm.o rm.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o sh.o sh.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o stressfs.o stressfs.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o usertests.o usertests.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o wc.o wc.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o zombie.o zombie.c
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o vectors.o vectors.S
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _cat cat.o ulib.o usys.o printf.o umalloc.o
+objdump -S _cat > cat.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _echo echo.o ulib.o usys.o printf.o umalloc.o
+objdump -t _cat | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > cat.sym
+objdump -S _echo > echo.asm
+# forktest has less library code linked in - needs to be small
+# in order to be able to max out the proc table.
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _grep grep.o ulib.o usys.o printf.o umalloc.o
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _forktest forktest.o ulib.o usys.o
+objdump -S _grep > grep.asm
+objdump -S _forktest > forktest.asm
+objdump -t _echo | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > echo.sym
+objdump -t _grep | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > grep.sym
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _init init.o ulib.o usys.o printf.o umalloc.o
+objdump -S _init > init.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _kill kill.o ulib.o usys.o printf.o umalloc.o
+objdump -t _init | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > init.sym
+objdump -S _kill > kill.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _ln ln.o ulib.o usys.o printf.o umalloc.o
+objdump -t _kill | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > kill.sym
+objdump -S _ln > ln.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _ls ls.o ulib.o usys.o printf.o umalloc.o
+objdump -t _ln | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > ln.sym
+objdump -S _ls > ls.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _mkdir mkdir.o ulib.o usys.o printf.o umalloc.o
+objdump -t _ls | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > ls.sym
+objdump -S _mkdir > mkdir.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _rm rm.o ulib.o usys.o printf.o umalloc.o
+objdump -S _rm > rm.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _sh sh.o ulib.o usys.o printf.o umalloc.o
+objdump -t _mkdir | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > mkdir.sym
+objdump -S _sh > sh.asm
+objdump -t _rm | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > rm.sym
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _stressfs stressfs.o ulib.o usys.o printf.o umalloc.o
+objdump -t _sh | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > sh.sym
+objdump -S _stressfs > stressfs.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _usertests usertests.o ulib.o usys.o printf.o umalloc.o
+objdump -t _stressfs | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > stressfs.sym
+objdump -S _usertests > usertests.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _wc wc.o ulib.o usys.o printf.o umalloc.o
+objdump -S _wc > wc.asm
+ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _zombie zombie.o ulib.o usys.o printf.o umalloc.o
+objdump -t _usertests | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > usertests.sym
+objdump -S _zombie > zombie.asm
+objdump -t _wc | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > wc.sym
+objdump -t _zombie | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > zombie.sym
+ld -m    elf_i386 --build-id=none -T kernel.ld -o kernel entry.o bio.o console.o exec.o file.o fs.o ide.o ioapic.o kalloc.o kbd.o lapic.o log.o main.o mp.o picirq.o pipe.o proc.o sleeplock.o spinlock.o string.o swtch.o syscall.o sysfile.o sysproc.o trapasm.o trap.o uart.o vectors.o vm.o  -b binary initcode entryother
+./mkfs fs.img README _cat _echo _forktest _grep _init _kill _ln _ls _mkdir _rm _sh _stressfs _usertests _wc _zombie 
+objdump -S kernel > kernel.asm
+nmeta 59 (boot, super, log blocks 30 inode blocks 26, bitmap blocks 1) blocks 941 total 1000
+balloc: first 641 blocks have been allocated
+balloc: write bitmap block at sector 58
+objdump -t kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > kernel.sym
+dd if=/dev/zero of=xv6.img count=10000
+dd if=bootblock of=xv6.img conv=notrunc
+dd if=kernel of=xv6.img seek=1 conv=notrunc
+ld: warning: bootblock.o has a LOAD segment with RWX permissions
+boot block is 448 bytes (max 510)
+In function ‘mpconfig’,
+    inlined from ‘mpinit’ at mp.c:101:14:
+mp.c:83:10: warning: array subscript -48806446 is outside array bounds of ‘void[2147483647]’ [-Warray-bounds=]
+   83 |   if(conf->version != 1 && conf->version != 4)
+      |      ~~~~^~~~~~~~~
+mp.c:78:34: note: at offset -2147483648 into object ‘*<unknown>.physaddr’ of size [0, 2147483647]
+   78 |   if((mp = mpsearch()) == 0 || mp->physaddr == 0)
+      |                                ~~^~~~~~~~~~
+mp.c:85:28: warning: array subscript -48806446 is outside array bounds of ‘void[2147483647]’ [-Warray-bounds=]
+   85 |   if(sum((uchar*)conf, conf->length) != 0)
+      |                        ~~~~^~~~~~~~
+mp.c:78:34: note: at offset -2147483648 into object ‘*<unknown>.physaddr’ of size [0, 2147483647]
+   78 |   if((mp = mpsearch()) == 0 || mp->physaddr == 0)
+      |                                ~~^~~~~~~~~~
+mp.c: In function ‘mpinit’:
+mp.c:104:22: warning: array subscript -48806446 is outside array bounds of ‘struct mpconf[48806446]’ [-Warray-bounds=]
+  104 |   lapic = (uint*)conf->lapicaddr;
+      |                      ^~
+In function ‘mpconfig’,
+    inlined from ‘mpinit’ at mp.c:101:14:
+mp.c:78:34: note: at offset -2147483648 into object ‘*<unknown>.physaddr’ of size [0, 2147483647]
+   78 |   if((mp = mpsearch()) == 0 || mp->physaddr == 0)
+      |                                ~~^~~~~~~~~~
+mp.c: In function ‘mpinit’:
+mp.c:105:46: warning: array subscript -48806446 is outside array bounds of ‘struct mpconf[48806446]’ [-Warray-bounds=]
+  105 |   for(p=(uchar*)(conf+1), e=(uchar*)conf+conf->length; p<e; ){
+      |                                              ^~
+In function ‘mpconfig’,
+    inlined from ‘mpinit’ at mp.c:101:14:
+mp.c:78:34: note: at offset -2147483648 into object ‘*<unknown>.physaddr’ of size [0, 2147483647]
+   78 |   if((mp = mpsearch()) == 0 || mp->physaddr == 0)
+      |                                ~~^~~~~~~~~~
+In function ‘sum’,
+    inlined from ‘mpconfig’ at mp.c:85:6,
+    inlined from ‘mpinit’ at mp.c:101:14:
+mp.c:25:16: warning: array subscript [-2147483648, -2147418114] is outside array bounds of ‘void[2147483647]’ [-Warray-bounds=]
+   25 |     sum += addr[i];
+      |            ~~~~^~~
+In function ‘mpconfig’,
+    inlined from ‘mpinit’ at mp.c:101:14:
+mp.c:78:34: note: at offset [-2147483648, -2147418114] into object ‘*<unknown>.physaddr’ of size [0, 2147483647]
+   78 |   if((mp = mpsearch()) == 0 || mp->physaddr == 0)
+      |                                ~~^~~~~~~~~~
+ld: warning: bootblockother.o has a LOAD segment with RWX permissions
+ld: warning: initcode.out has a LOAD segment with RWX permissions
+sh.c: In function ‘runcmd’:
+sh.c:58:1: warning: infinite recursion detected [-Winfinite-recursion]
+   58 | runcmd(struct cmd *cmd)
+      | ^~~~~~
+sh.c:89:5: note: recursive call
+   89 |     runcmd(rcmd->cmd);
+      |     ^~~~~~~~~~~~~~~~~
+sh.c:109:7: note: recursive call
+  109 |       runcmd(pcmd->left);
+      |       ^~~~~~~~~~~~~~~~~~
+sh.c:116:7: note: recursive call
+  116 |       runcmd(pcmd->right);
+      |       ^~~~~~~~~~~~~~~~~~~
+sh.c:95:7: note: recursive call
+   95 |       runcmd(lcmd->left);
+      |       ^~~~~~~~~~~~~~~~~~
+sh.c:97:5: note: recursive call
+   97 |     runcmd(lcmd->right);
+      |     ^~~~~~~~~~~~~~~~~~~
+sh.c:127:7: note: recursive call
+  127 |       runcmd(bcmd->cmd);
+      |       ^~~~~~~~~~~~~~~~~
+ld: warning: _cat has a LOAD segment with RWX permissions
+ld: warning: _echo has a LOAD segment with RWX permissions
+ld: warning: _grep has a LOAD segment with RWX permissions
+ld: warning: _forktest has a LOAD segment with RWX permissions
+ld: warning: _init has a LOAD segment with RWX permissions
+ld: warning: _kill has a LOAD segment with RWX permissions
+ld: warning: _ln has a LOAD segment with RWX permissions
+ld: warning: _ls has a LOAD segment with RWX permissions
+ld: warning: _mkdir has a LOAD segment with RWX permissions
+ld: warning: _rm has a LOAD segment with RWX permissions
+ld: warning: _sh has a LOAD segment with RWX permissions
+ld: warning: _stressfs has a LOAD segment with RWX permissions
+ld: warning: _usertests has a LOAD segment with RWX permissions
+ld: warning: _wc has a LOAD segment with RWX permissions
+ld: warning: _zombie has a LOAD segment with RWX permissions
+10000+0 records in
+10000+0 records out
+5120000 bytes (5.1 MB, 4.9 MiB) copied, 0.00959492 s, 534 MB/s
+1+0 records in
+1+0 records out
+512 bytes copied, 2.3716e-05 s, 21.6 MB/s
+397+1 records in
+397+1 records out
+203612 bytes (204 kB, 199 KiB) copied, 0.000402804 s, 505 MB/s
+
+QEMU console
+xv6...
+cpu0: starting 0
+sb: size 1000 nblocks 941 ninodes 200 nlog 30 logstart 2 inodestart 32 bmap start 58
+init: starting sh
+$ mkdir rust-test
+$ echo XV6_BOOT_OK_e86f7b55 > rust-test/value
+$ cat rust-test/value
+XV6_BOOT_OK_e86f7b55
+$ rm rust-test/value
+$ rm rust-test
+$ usertests
+usertests starting
+arg test passed
+createdelete test
+createdelete ok
+linkunlink test
+linkunlink ok
+concreate test
+concreate ok
+fourfiles test
+fourfiles ok
+sharedfd test
+sharedfd ok
+bigarg test
+bigarg test ok
+bigwrite test
+bigwrite ok
+bigarg test
+bigarg test ok
+bss test
+bss test ok
+sbrk test
+pid 102 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80000000--kill proc
+pid 103 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8000c350--kill proc
+pid 104 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800186a0--kill proc
+pid 105 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800249f0--kill proc
+pid 106 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80030d40--kill proc
+pid 107 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8003d090--kill proc
+pid 108 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800493e0--kill proc
+pid 109 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80055730--kill proc
+pid 110 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80061a80--kill proc
+pid 111 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8006ddd0--kill proc
+pid 112 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8007a120--kill proc
+pid 113 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80086470--kill proc
+pid 114 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800927c0--kill proc
+pid 115 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8009eb10--kill proc
+pid 116 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800aae60--kill proc
+pid 117 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800b71b0--kill proc
+pid 118 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800c3500--kill proc
+pid 119 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800cf850--kill proc
+pid 120 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800dbba0--kill proc
+pid 121 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800e7ef0--kill proc
+pid 122 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x800f4240--kill proc
+pid 123 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80100590--kill proc
+pid 124 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8010c8e0--kill proc
+pid 125 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80118c30--kill proc
+pid 126 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80124f80--kill proc
+pid 127 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x801312d0--kill proc
+pid 128 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8013d620--kill proc
+pid 129 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80149970--kill proc
+pid 130 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80155cc0--kill proc
+pid 131 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80162010--kill proc
+pid 132 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8016e360--kill proc
+pid 133 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8017a6b0--kill proc
+pid 134 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80186a00--kill proc
+pid 135 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x80192d50--kill proc
+pid 136 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x8019f0a0--kill proc
+pid 137 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x801ab3f0--kill proc
+pid 138 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x801b7740--kill proc
+pid 139 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x801c3a90--kill proc
+pid 140 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x801cfde0--kill proc
+pid 141 usertests: trap 14 err 5 on cpu 0 eip 0x2f31 addr 0x801dc130--kill proc
+allocuvm out of memory
+allocuvm out of memory
+allocuvm out of memory
+allocuvm out of memory
+allocuvm out of memory
+allocuvm out of memory
+allocuvm out of memory
+allocuvm out of memory
+sbrk test OK
+validate test
+validate ok
+open test
+open test ok
+small file test
+creat small succeeded; ok
+writes ok
+open small succeeded ok
+read succeeded ok
+small file test ok
+big files test
+big files ok
+many creates, followed by unlink test
+many creates, followed by unlink; ok
+openiput test
+openiput test ok
+exitiput test
+exitiput test ok
+iput test
+iput test ok
+mem test
+allocuvm out of memory
+mem ok
+pipe1 ok
+preempt: kill... wait... preempt ok
+exitwait ok
+rmdot test
+rmdot ok
+fourteen test
+fourteen ok
+bigfile test
+bigfile test ok
+subdir test
+subdir ok
+linktest
+linktest ok
+unlinkread test
+unlinkread ok
+dir vs file
+dir vs file OK
+empty file name
+empty file name OK
+fork test
+fork test OK
+bigdir test
+bigdir ok
+uio test
+pid 596 usertests: trap 13 err 0 on cpu 0 eip 0x3491 addr 0x801dc130--kill proc
+uio test done
+exec test
+ALL TESTS PASSED
+$ 

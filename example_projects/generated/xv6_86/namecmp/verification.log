@@ -1,0 +1,12 @@
+xv6...
+XV6_RUST_CHECKS_OK
+cpu0: starting 0
+sb: size 1000 nblocks 941 ninodes 200 nlog 30 logstart 2 inodestart 32 bmap start 58
+init: starting sh
+$ mkdir rust-test
+$ echo XV6_BOOT_OK_de623478 > rust-test/value
+$ cat rust-test/value
+XV6_BOOT_OK_de623478
+$ rm rust-test/value
+$ rm rust-test
+$ 
