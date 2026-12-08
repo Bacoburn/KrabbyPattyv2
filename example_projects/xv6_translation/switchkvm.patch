@@ -1,0 +1,13 @@
+--- a/vm.c
++++ b/vm.c
+@@ -171,7 +171,9 @@
+ void
+ switchkvm(void)
+ {
+-  lcr3(V2P(kpgdir));   // switch to the kernel page table
++  extern uint xv6_rust_switchkvm(uint, uint);
++
++  lcr3(xv6_rust_switchkvm((uint)kpgdir, KERNBASE));
+ }
+
+ // Switch TSS and h/w page table to correspond to process p.

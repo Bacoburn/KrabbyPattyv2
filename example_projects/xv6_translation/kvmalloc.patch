@@ -1,0 +1,23 @@
+--- a/vm.c
++++ b/vm.c
+@@ -152,11 +152,18 @@
+
+ // Allocate one page table for the machine for the kernel address
+ // space for scheduler processes.
++static void
++set_kernel_page_directory(pde_t *pgdir)
++{
++  kpgdir = pgdir;
++}
++
++extern void xv6_rust_kvmalloc(pde_t *(*)(void), void (*)(pde_t*), void (*)(void));
++
+ void
+ kvmalloc(void)
+ {
+-  kpgdir = setupkvm();
+-  switchkvm();
++  xv6_rust_kvmalloc(setupkvm, set_kernel_page_directory, switchkvm);
+ }
+
+ // Switch h/w page table register to the kernel-only page table,

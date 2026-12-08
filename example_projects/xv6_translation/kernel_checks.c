@@ -500,6 +500,46 @@ extern void xv6_rust_sys_exec_test(void);
 extern void xv6_rust_exec_test(void);
 #endif
 
+#ifdef XV6_RUST_MYCPU
+extern void xv6_rust_mycpu_test(void);
+#endif
+
+#ifdef XV6_RUST_SEGINIT
+extern void xv6_rust_seginit_test(void);
+#endif
+
+#ifdef XV6_RUST_KVMALLOC
+extern void xv6_rust_kvmalloc_test(void);
+#endif
+
+#ifdef XV6_RUST_SWITCHKVM
+extern void xv6_rust_switchkvm_test(void);
+#endif
+
+#ifdef XV6_RUST_SWITCHUVM
+extern void xv6_rust_switchuvm_test(void);
+#endif
+
+#ifdef XV6_RUST_INITUVM
+extern void xv6_rust_inituvm_test(void);
+#endif
+
+#ifdef XV6_RUST_USERINIT
+extern void xv6_rust_userinit_test(void);
+#endif
+
+#ifdef XV6_RUST_FORKRET
+extern void xv6_rust_forkret_test(void);
+#endif
+
+#ifdef XV6_RUST_TVINIT
+extern void xv6_rust_tvinit_test(void);
+#endif
+
+#ifdef XV6_RUST_TRAP
+extern void xv6_rust_trap_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -999,6 +1039,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_EXEC
   xv6_rust_exec_test();
+#endif
+
+#ifdef XV6_RUST_MYCPU
+  xv6_rust_mycpu_test();
+#endif
+
+#ifdef XV6_RUST_SEGINIT
+  xv6_rust_seginit_test();
+#endif
+
+#ifdef XV6_RUST_KVMALLOC
+  xv6_rust_kvmalloc_test();
+#endif
+
+#ifdef XV6_RUST_SWITCHKVM
+  xv6_rust_switchkvm_test();
+#endif
+
+#ifdef XV6_RUST_SWITCHUVM
+  xv6_rust_switchuvm_test();
+#endif
+
+#ifdef XV6_RUST_INITUVM
+  xv6_rust_inituvm_test();
+#endif
+
+#ifdef XV6_RUST_USERINIT
+  xv6_rust_userinit_test();
+#endif
+
+#ifdef XV6_RUST_FORKRET
+  xv6_rust_forkret_test();
+#endif
+
+#ifdef XV6_RUST_TVINIT
+  xv6_rust_tvinit_test();
+#endif
+
+#ifdef XV6_RUST_TRAP
+  xv6_rust_trap_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

@@ -1,0 +1,25 @@
+--- a/proc.c
++++ b/proc.c
+@@ -34,2 +34,10 @@
+
++static uchar
++cpu_apic_id(uint index)
++{
++  return cpus[index].apicid;
++}
++
++extern int xv6_rust_mycpu(int, uint, uchar (*)(uint));
++
+ // Must be called with interrupts disabled to avoid the caller being
+@@ -45,8 +53,5 @@
+   apicid = lapicid();
+-  // APIC IDs are not guaranteed to be contiguous. Maybe we should have
+-  // a reverse map, or reserve a register to store &cpus[i].
+-  for (i = 0; i < ncpu; ++i) {
+-    if (cpus[i].apicid == apicid)
+-      return &cpus[i];
+-  }
++  i = xv6_rust_mycpu(apicid, ncpu, cpu_apic_id);
++  if(i >= 0)
++    return &cpus[i];
+   panic("unknown apicid\n");

@@ -1,0 +1,47 @@
+--- a/proc.c
++++ b/proc.c
+@@ -497,22 +497,31 @@
+ }
+
++static void
++unlock_first_process(void)
++{
++  release(&ptable.lock);
++}
++
++static int
++claim_filesystem_init(void)
++{
++  static int first = 1;
++  if(!first)
++    return 0;
++  first = 0;
++  return 1;
++}
++
++extern void xv6_rust_forkret(void (*)(void), int (*)(void),
++                             void (*)(int), void (*)(int), int);
++
+ // A fork child's very first scheduling by scheduler()
+ // will swtch here.  "Return" to user space.
+ void
+ forkret(void)
+ {
+-  static int first = 1;
+-  // Still holding ptable.lock from scheduler.
+-  release(&ptable.lock);
+-
+-  if (first) {
+-    // Some initialization functions must be run in the context
+-    // of a regular process (e.g., they call sleep), and thus cannot
+-    // be run from main().
+-    first = 0;
+-    iinit(ROOTDEV);
+-    initlog(ROOTDEV);
+-  }
+-
++  // Filesystem initialization may sleep and requires a regular process.
++  xv6_rust_forkret(unlock_first_process, claim_filesystem_init,
++                    iinit, initlog, ROOTDEV);
+   // Return to "caller", actually trapret (see allocproc).
+ }

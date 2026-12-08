@@ -327,6 +327,26 @@ remaining stages as usual.
      pointer. C fetches each string and invokes `exec` on success.
 120. **exec** skips non-loadable ELF headers and rejects inconsistent
      segment sizes or an overflowing virtual end address.
+121. **mycpu** finds the first CPU with the current APIC ID. C checks
+     interrupt state and reads the hardware ID.
+122. **seginit** selects the kernel and user segment types and privilege
+     levels. C encodes and loads the GDT.
+123. **kvmalloc** orders allocation, installation, and activation of the
+     scheduler's kernel page directory.
+124. **switchkvm** calculates the physical kernel page-directory address
+     that C writes to CR3.
+125. **switchuvm** checks the process, stack, and page directory in order,
+     then computes the values for the TSS stack and CR3.
+126. **inituvm** checks the bootstrap image size and orders allocation,
+     clearing, mapping, and copying the initial user page.
+127. **userinit** constructs the initial selectors, flags, and stack and
+     instruction pointers for the first user process.
+128. **forkret** releases the scheduler lock before running the one-time
+     inode and log initialization in process context.
+129. **tvinit** initializes the kernel interrupt gates and overwrites the
+     syscall slot with a user-accessible trap gate.
+130. **trap** checks for a killed user process before and after possible
+     timer preemption. C handles trap dispatch, yielding, and exit.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -386,21 +406,22 @@ argument handling, user-argument boundaries and dispatch slots, UART
 register order and polling limits, keyboard modifiers, display positioning,
 integer formatting, console editing and EOF behavior, byte fill and copy
 boundaries, string comparison and termination, and argument-vector and
-ELF segment checks.
+ELF segment checks, CPU selection, segment and address-space setup,
+first-process initialization, and interrupt-gate and trap decisions.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through exec
+./example_projects/translate-xv6.sh --through trap
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through exec --usertests` verifies and saves each pending
+Running `--through trap --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

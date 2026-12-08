@@ -1,0 +1,37 @@
+--- a/vm.c
++++ b/vm.c
+@@ -180,11 +180,18 @@
+ void
+ switchuvm(struct proc *p)
+ {
+-  if(p == 0)
++  extern int xv6_rust_switchuvm(int, uint, uint, uint, uint, uint*, uint*);
++  uint stacktop, page_directory;
++  int error;
++
++  error = xv6_rust_switchuvm(p != 0, p ? (uint)p->kstack : 0,
++                            p ? (uint)p->pgdir : 0, KSTACKSIZE, KERNBASE,
++                            &stacktop, &page_directory);
++  if(error == 1)
+     panic("switchuvm: no process");
+-  if(p->kstack == 0)
++  if(error == 2)
+     panic("switchuvm: no kstack");
+-  if(p->pgdir == 0)
++  if(error == 3)
+     panic("switchuvm: no pgdir");
+
+   pushcli();
+@@ -193,10 +200,10 @@
+   mycpu()->gdt[SEG_TSS].s = 0;
+   mycpu()->ts.ss0 = SEG_KDATA << 3;
+-  mycpu()->ts.esp0 = (uint)p->kstack + KSTACKSIZE;
++  mycpu()->ts.esp0 = stacktop;
+   // setting IOPL=0 in eflags *and* iomb beyond the tss segment limit
+   // forbids I/O instructions (e.g., inb and outb) from user space
+   mycpu()->ts.iomb = (ushort) 0xFFFF;
+   ltr(SEG_TSS << 3);
+-  lcr3(V2P(p->pgdir));  // switch to process's address space
++  lcr3(page_directory);  // switch to process's address space
+   popcli();
+ }

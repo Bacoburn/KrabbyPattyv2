@@ -1,0 +1,34 @@
+--- a/vm.c
++++ b/vm.c
+@@ -13,18 +13,20 @@
+ // Set up CPU's kernel segment descriptors.
+ // Run once on entry on each CPU.
++static void
++set_flat_segment(void *context, uint index, uchar type, uchar privilege)
++{
++  struct cpu *c = context;
++
++  c->gdt[index] = SEG(type, 0, 0xffffffff, privilege);
++}
++
++extern void xv6_rust_seginit(void*, void (*)(void*, uint, uchar, uchar));
++
+ void
+ seginit(void)
+ {
+-  struct cpu *c;
+-
+-  // Map "logical" addresses to virtual addresses using identity map.
+-  // Cannot share a CODE descriptor for both kernel and user
+-  // because it would have to have DPL_USR, but the CPU forbids
+-  // an interrupt from CPL=0 to DPL=3.
+-  c = &cpus[cpuid()];
+-  c->gdt[SEG_KCODE] = SEG(STA_X|STA_R, 0, 0xffffffff, 0);
+-  c->gdt[SEG_KDATA] = SEG(STA_W, 0, 0xffffffff, 0);
+-  c->gdt[SEG_UCODE] = SEG(STA_X|STA_R, 0, 0xffffffff, DPL_USER);
+-  c->gdt[SEG_UDATA] = SEG(STA_W, 0, 0xffffffff, DPL_USER);
++  struct cpu *c = &cpus[cpuid()];
++
++  xv6_rust_seginit(c, set_flat_segment);
+   lgdt(c->gdt, sizeof(c->gdt));
+ }

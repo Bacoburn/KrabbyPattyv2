@@ -43,6 +43,9 @@ mod kernel_console;
 #[cfg(xv6_rust_memset)]
 mod kernel_strings;
 
+#[cfg(xv6_rust_mycpu)]
+mod kernel_boot;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

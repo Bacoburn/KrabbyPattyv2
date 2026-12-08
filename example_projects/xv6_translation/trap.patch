@@ -1,0 +1,43 @@
+--- a/trap.c
++++ b/trap.c
+@@ -34,6 +34,18 @@
+ {
+   lidt(idt, sizeof(idt));
+ }
++
++static int
++trap_process_state(void)
++{
++  struct proc *p = myproc();
++
++  if(p == 0)
++    return -1;
++  return (p->killed != 0) | ((p->state == RUNNING) << 1);
++}
++
++extern void xv6_rust_trap(int, int, int (*)(void), void (*)(void), void (*)(void));
+
+ //PAGEBREAK: 41
+ void
+@@ -97,19 +109,6 @@
+     myproc()->killed = 1;
+   }
+
+-  // Force process exit if it has been killed and is in user space.
+-  // (If it is still executing in the kernel, let it keep running
+-  // until it gets to the regular system call return.)
+-  if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
+-    exit();
+-
+-  // Force process to give up CPU on clock tick.
+-  // If interrupts were on while locks held, would need to check nlock.
+-  if(myproc() && myproc()->state == RUNNING &&
+-     tf->trapno == T_IRQ0+IRQ_TIMER)
+-    yield();
+-
+-  // Check if the process has been killed since we yielded
+-  if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
+-    exit();
++  xv6_rust_trap((tf->cs&3) == DPL_USER, tf->trapno == T_IRQ0+IRQ_TIMER,
++                trap_process_state, exit, yield);
+ }

@@ -1,0 +1,25 @@
+--- a/trap.c
++++ b/trap.c
+@@ -15,13 +15,16 @@
+ uint ticks;
+
++static void
++write_trap_gate(uint vector, int trap_gate, uchar privilege)
++{
++  SETGATE(idt[vector], trap_gate, SEG_KCODE<<3, vectors[vector], privilege);
++}
++
++extern void xv6_rust_tvinit(uint, uint, void (*)(uint, int, uchar));
++
+ void
+ tvinit(void)
+ {
+-  int i;
+-
+-  for(i = 0; i < 256; i++)
+-    SETGATE(idt[i], 0, SEG_KCODE<<3, vectors[i], 0);
+-  SETGATE(idt[T_SYSCALL], 1, SEG_KCODE<<3, vectors[T_SYSCALL], DPL_USER);
+-
++  xv6_rust_tvinit(NELEM(idt), T_SYSCALL, write_trap_gate);
+   initlock(&tickslock, "time");
+ }

@@ -1132,6 +1132,84 @@ size is less than file size or if address + memory overflows u32.
 Return Err(()) for either. Otherwise return Ok(Some(end)), where end is
 address + memory. An unaligned address can pass this check. C allocates
 through end, then runs the original alignment check and file read.""",
+    "mycpu": """Provide pub fn mycpu(
+    apic_id: i32, count: usize, cpu_apic: impl FnMut(usize) -> u8,
+) -> Option<usize>.
+Scan from slot 0 up to but excluding count. Compare each u8 ID as i32
+with the full apic_id. Return Some(index) for the first match and stop.
+Return None if there is no match, including when count is zero. APIC IDs
+may be sparse. C checks interrupts and reads the current APIC ID first.""",
+    "seginit": """Provide pub fn seginit(write: impl FnMut(usize, u8, u8)).
+Call write(index, type_bits, privilege) for exactly these tuples in order:
+(1, 0x0a, 0), (2, 0x02, 0), (3, 0x0a, 3), (4, 0x02, 3).
+Indices 1 and 2 are kernel code and data, 3 and 4 are user code and data.
+C encodes flat segment descriptors and loads the per-CPU GDT.""",
+    "kvmalloc": """Provide pub fn kvmalloc<T>(
+    allocate: impl FnOnce() -> T, install: impl FnOnce(T),
+    activate: impl FnOnce(),
+).
+Call allocate once, pass its unchanged result to install, then call activate.
+Install and activate even if the opaque value represents null, preserving
+the original call order. C owns the kernel page-directory pointer and CR3.""",
+    "switchkvm": """Provide pub fn switchkvm(virtual_address: u32, kernel_base: u32) -> u32.
+Return virtual_address.wrapping_sub(kernel_base). Preserve every bit of the
+physical address handed to C. C writes CR3.""",
+    "switchuvm": """Provide pub fn switchuvm(
+    has_process: bool, kernel_stack: u32, page_directory: u32,
+    stack_size: u32, kernel_base: u32,
+) -> Result<(u32, u32), i32>.
+Check in order: if !has_process, return Err(1); if kernel_stack == 0,
+return Err(2); if page_directory == 0, return Err(3).
+Otherwise return (kernel_stack.wrapping_add(stack_size),
+page_directory.wrapping_sub(kernel_base)). The first is the stack top
+for the TSS and the second the physical page-directory address for CR3.
+C performs the interrupt, descriptor, and register operations.""",
+    "inituvm": """Provide pub fn inituvm<T: Copy>(
+    size: u32, allocate: impl FnOnce() -> T, clear: impl FnOnce(T),
+    map: impl FnOnce(T), copy: impl FnOnce(T, u32),
+) -> bool.
+Reject size >= 4096 with false before any callback. For every smaller size,
+including zero, call allocate, clear, map, and copy exactly once in order.
+Pass the same opaque allocation token to the last three and the original
+size to copy. Return true. C allocates a physical page, zeros it, maps it
+at user address zero, and copies the init program.""",
+    "userinit": """Provide pub fn userinit(
+    page_size: u32, user_code: u16, user_data: u16, privilege: u16,
+    interrupts: u32,
+) -> (u16, u16, u32, u32, u32).
+Return (cs, ds, eflags, esp, eip). Encode cs and ds as their given segment
+index shifted left three and OR'd with privilege. Return interrupts
+unchanged as eflags, page_size unchanged as esp, and zero as eip.
+The segment indexes are small. C zeroes the trap frame and uses ds for
+the es and ss fields too. C creates and publishes the first process.""",
+    "forkret": """Provide pub fn forkret(
+    unlock: impl FnOnce(), first: impl FnOnce() -> bool,
+    init_inodes: impl FnOnce(), init_log: impl FnOnce(),
+).
+Call unlock once before calling first once. If first returns true, call
+init_inodes then init_log once each. If false, call neither. The first
+callback consumes the one-time flag before either initializer. C provides
+the lock and filesystem routines and retains the trap return frame.""",
+    "tvinit": """Provide pub fn tvinit(
+    vectors: usize, syscall: usize, write: impl FnMut(usize, bool, u8),
+).
+Write every index from zero through vectors - 1 as (index, false, 0),
+in ascending order. These are kernel interrupt gates. Then overwrite the
+syscall index as (syscall, true, 3) if it is within the table. This is a
+user-accessible trap gate. For an empty table call write zero times.
+C writes the original handlers and initializes the tick lock afterwards.""",
+    "trap": """Provide pub fn trap(
+    user: bool, timer: bool, state: impl FnMut() -> Option<(bool, bool)>,
+    terminate: impl FnOnce(), give_up: impl FnOnce(),
+).
+This is the tail of a trap after C has handled its vector. Each call to
+state reports no process, or (killed, running) for the current process.
+Read state once. If in user mode and killed, call terminate and finish.
+Otherwise read state again. If it reports running and this was a timer
+interrupt, call give_up once. Then read state a third time, even when
+give_up was not called. If in user mode and the third state is killed,
+call terminate. Ignore absent processes, and never terminate a kernel-mode
+process in this tail. C supplies the current process state, exit, and yield.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1189,7 +1267,9 @@ def prompt_context(step):
                 "argptr", "fetchstr", "argstr", "syscall", "uartgetc", "uartputc",
                 "uartinit", "kbdgetc", "cgaputc", "consputc", "printint", "consolewrite",
                 "consoleread", "consoleintr", "memset", "memmove", "memcpy", "strlen",
-                "memcmp", "strncmp", "strncpy", "safestrcpy", "sys_exec", "exec"):
+                "memcmp", "strncmp", "strncpy", "safestrcpy", "sys_exec", "exec",
+                "mycpu", "seginit", "kvmalloc", "switchkvm", "switchuvm", "inituvm",
+                "userinit", "forkret", "tvinit", "trap"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1310,6 +1390,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_console.rs", rust_dir / "kernel_console.rs")
         if "memset" in sources:
             shutil.copyfile(HERE / "kernel_strings.rs", rust_dir / "kernel_strings.rs")
+        if "mycpu" in sources:
+            shutil.copyfile(HERE / "kernel_boot.rs", rust_dir / "kernel_boot.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

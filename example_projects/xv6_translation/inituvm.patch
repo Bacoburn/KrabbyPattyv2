@@ -1,0 +1,46 @@
+--- a/vm.c
++++ b/vm.c
+@@ -208,19 +208,36 @@
+   popcli();
+ }
+
++static void
++clear_initial_page(char *mem)
++{
++  memset(mem, 0, PGSIZE);
++}
++
++static void
++map_initial_page(pde_t *pgdir, char *mem)
++{
++  mappages(pgdir, 0, PGSIZE, V2P(mem), PTE_W|PTE_U);
++}
++
++static void
++copy_initial_image(char *mem, char *image, uint size)
++{
++  memmove(mem, image, size);
++}
++
++extern int xv6_rust_inituvm(uint, pde_t*, char*, char *(*)(void),
++                            void (*)(char*), void (*)(pde_t*, char*),
++                            void (*)(char*, char*, uint));
++
+ // Load the initcode into address 0 of pgdir.
+ // sz must be less than a page.
+ void
+ inituvm(pde_t *pgdir, char *init, uint sz)
+ {
+-  char *mem;
+-
+-  if(sz >= PGSIZE)
++  if(!xv6_rust_inituvm(sz, pgdir, init, kalloc, clear_initial_page,
++                       map_initial_page, copy_initial_image))
+     panic("inituvm: more than a page");
+-  mem = kalloc();
+-  memset(mem, 0, PGSIZE);
+-  mappages(pgdir, 0, PGSIZE, V2P(mem), PTE_W|PTE_U);
+-  memmove(mem, init, sz);
+ }
+
+ extern int xv6_rust_loaduvm(uint, uint, uint*, uint*);
