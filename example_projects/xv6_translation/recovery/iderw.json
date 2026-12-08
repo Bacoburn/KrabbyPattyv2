@@ -1,0 +1,6 @@
+{
+  "model": "qwen3-coder-next",
+  "key": "1afad2d7d559a6d96e8a50d9eb20c73fa508a11efcfbc3ac912306ee4d3c8497",
+  "plan": "1. Reject a buffer without its sleep lock.\n2. Mask off unrelated flags and reject a valid, clean buffer.\n3. Reject a nonzero device if the second disk is absent. Otherwise accept the request.",
+  "source": "pub fn iderw(locked: bool, flags: u32, device: u32, has_second_disk: bool) -> i32 {\n    const VALID: u32 = 0x2;\n    const DIRTY: u32 = 0x4;\n\n    if !locked {\n        return 1;\n    }\n    if flags & (VALID | DIRTY) == VALID {\n        return 2;\n    }\n    if device != 0 && !has_second_disk {\n        return 3;\n    }\n    0\n}\n"
+}

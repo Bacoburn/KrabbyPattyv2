@@ -67,14 +67,14 @@ kernel. `--jobs` controls local Make parallelism.
 ## Resume a stalled translation
 
 If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs`, `consputc.rs`,
-`consoleintr.rs`, `trap.rs`, `lapicinit.rs`, or `ioapicenable.rs`, use the
+`consoleintr.rs`, `trap.rs`, `lapicinit.rs`, `ioapicenable.rs`, or `iderw.rs`, use the
 checked-in recovery candidates from the same worker. Set `--through` to
 the last stage you want to run.
 
 ```bash
 ./example_projects/translate-xv6.sh --qemu "$qemu" \
   --draft-dir example_projects/xv6_translation/recovery \
-  --through idestart --usertests
+  --through iderw --usertests
 ```
 
 The runner resumes from the existing checkpoints, builds and tests each
