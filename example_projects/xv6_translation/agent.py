@@ -1230,16 +1230,21 @@ otherwise. C acknowledges the interrupt by writing zero to EOI.""",
     "lapicinit": """Provide pub fn lapicinit(
     present: bool, read: impl FnMut(u32) -> u32, write: impl FnMut(u32, u32),
 ).
-These offsets are word indices, not byte offsets. If absent return without
-callbacks. Otherwise perform the following in exact order:
+Implement only the initialization logic using the supplied read and write
+callbacks. No extern declarations, MMIO addresses, unsafe, or no_mangle
+are needed. The numbers passed to the callbacks are word register indices.
+Return immediately if present is false. Otherwise follow this exact order:
 1. Write (60, 0x13f) to enable the APIC with spurious vector 63. Then
    write (248, 0x0b), (200, 0x20020), (224, 10_000_000) for the timer.
 2. Write (212, 0x10000), (216, 0x10000) to mask LINT0 and LINT1.
-3. Read index 12. If ((version >> 16) & 0xff) >= 4, write (208, 0x10000).
+3. Set version = read(12). Write (208, 0x10000) only if
+   ((version >> 16) & 0xff) >= 4. For example, 0xff03_ff14 skips the write
+   and 0x0004_ab12 performs it.
 4. Write (220, 51), (160, 0), (160, 0), (44, 0) in order to set the
    error vector, clear errors with two writes, and acknowledge interrupts.
-5. Write (196, 0) then (192, 0x88500). Read 192 repeatedly until bit
-   0x1000 is clear. Then write (32, 0) and return.
+5. Write (196, 0) then (192, 0x88500). Poll with
+   while read(192) & 0x1000 != 0 {}. A value of 0x1001 requires another
+   read. A value of 1 ends polling. Then write (32, 0) and return.
 C performs all volatile hardware access and flushes posted writes.""",
     "lapicstartap": """Provide pub fn lapicstartap(
     apic_id: u8, address: u32,

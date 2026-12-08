@@ -1,0 +1,6 @@
+{
+  "model": "qwen3-coder-next",
+  "key": "5232f86336ac6fa3173045f4549b6304efa325a351a675d65f2fa1c5a6cf6fbd",
+  "plan": "1. Return immediately if there is no local APIC.\n2. Use the callbacks to enable the APIC, configure the timer, and mask LINT0 and LINT1.\n3. Read the version once and mask PCINT only when the version field in bits 16 through 23 is at least four.\n4. Program the error vector, clear ESR twice, acknowledge outstanding interrupts, and send INIT level deassert. Poll delivery before setting the task priority to zero.",
+  "source": "pub fn lapicinit(present: bool, mut read: impl FnMut(u32) -> u32, mut write: impl FnMut(u32, u32)) {\n    if !present {\n        return;\n    }\n    for (index, value) in [\n        (60, 0x13f),\n        (248, 0x0b),\n        (200, 0x20020),\n        (224, 10_000_000),\n        (212, 0x10000),\n        (216, 0x10000),\n    ] {\n        write(index, value);\n    }\n    if ((read(12) >> 16) & 0xff) >= 4 {\n        write(208, 0x10000);\n    }\n    for (index, value) in [\n        (220, 51),\n        (160, 0),\n        (160, 0),\n        (44, 0),\n        (196, 0),\n        (192, 0x88500),\n    ] {\n        write(index, value);\n    }\n    while read(192) & 0x1000 != 0 {}\n    write(32, 0);\n}\n"
+}

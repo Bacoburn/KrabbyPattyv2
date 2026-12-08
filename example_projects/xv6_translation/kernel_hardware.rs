@@ -285,8 +285,11 @@ pub extern "C" fn xv6_rust_lapicinit_test() {
     use core::cell::RefCell;
     use ApicOperation::{Read, Write};
 
-    let failure =
-        c"lapicinit check: preserve APIC write order, version probe, and delivery polling";
+    extern "C" {
+        fn cprintf(format: *const core::ffi::c_char, ...);
+    }
+
+    let failure = c"lapicinit check: wrong register operation or order";
     let operations = [
         Write(60, 0x13f),
         Write(248, 0x0b),
@@ -314,11 +317,51 @@ pub extern "C" fn xv6_rust_lapicinit_test() {
         let expected = RefCell::new(operations.into_iter().filter(|operation| {
             present && (performance_counter || *operation != Write(208, 0x10000))
         }));
+        let step = Cell::new(1);
+        let expect = |actual| {
+            let next = expected.borrow_mut().next();
+            if next != actual {
+                let print = |label: &core::ffi::CStr, op| {
+                    // SAFETY: The format and label are NUL-terminated. %d and %x take 32-bit arguments.
+                    unsafe {
+                        match op {
+                            Some(Read(index)) => {
+                                cprintf(c"%s read(%d)\n".as_ptr(), label.as_ptr(), index)
+                            }
+                            Some(Write(index, value)) => cprintf(
+                                c"%s write(%d, 0x%x)\n".as_ptr(),
+                                label.as_ptr(),
+                                index,
+                                value,
+                            ),
+                            #[cfg(xv6_rust_lapicstartap)]
+                            Some(ApicOperation::Delay(us)) => {
+                                cprintf(c"%s delay(%d)\n".as_ptr(), label.as_ptr(), us)
+                            }
+                            None => cprintf(c"%s return\n".as_ptr(), label.as_ptr()),
+                        }
+                    }
+                };
+                // SAFETY: The format is NUL-terminated and all arguments are 32 bits.
+                unsafe {
+                    cprintf(
+                        c"lapicinit present=%d version=0x%x operation %d\n".as_ptr(),
+                        i32::from(present),
+                        version,
+                        step.get(),
+                    );
+                }
+                print(c"expected", next);
+                print(c"got", actual);
+                require(false, failure);
+            }
+            step.set(step.get() + 1);
+        };
         let busy = Cell::new(true);
         generated_lapicinit::lapicinit(
             present,
             |index| {
-                require(expected.borrow_mut().next() == Some(Read(index)), failure);
+                expect(Some(Read(index)));
                 if index == 12 {
                     version
                 } else if busy.replace(false) {
@@ -327,14 +370,9 @@ pub extern "C" fn xv6_rust_lapicinit_test() {
                     1
                 }
             },
-            |index, value| {
-                require(
-                    expected.borrow_mut().next() == Some(Write(index, value)),
-                    failure,
-                )
-            },
+            |index, value| expect(Some(Write(index, value))),
         );
-        require(expected.borrow_mut().next().is_none(), failure);
+        expect(None);
     }
 }
 
