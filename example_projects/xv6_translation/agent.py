@@ -1699,7 +1699,9 @@ def read_draft(args, step, context):
     path = args.draft_dir / f"{step}.json"
     try:
         draft = json.loads(path.read_text(encoding="utf-8"))
-        if (isinstance(draft, dict) and draft.get("model") == args.model
+        # Checked-in recovery candidates are validated independently of the active model.
+        if (isinstance(draft, dict)
+                and (args.draft_dir == HERE / "recovery" or draft.get("model") == args.model)
                 and draft.get("key") == draft_key(context)
                 and all(isinstance(draft.get(key), str) and draft[key].strip()
                         for key in ("plan", "source"))):
@@ -1814,7 +1816,8 @@ def main():
     mode.add_argument("--check-only", action="store_true", help="rebuild and retest accepted slices")
     mode.add_argument("--through", choices=tuple(STEPS), help="translate all pending slices up to this step")
     mode.add_argument("--draft", choices=tuple(STEPS), help="generate an unverified draft for one stage")
-    parser.add_argument("--model", default="qwen3-coder-next", help="model for both planning and code")
+    parser.add_argument("--model", default="qwen4:35b-a3b",
+                        help="model for both planning and code (default: %(default)s)")
     parser.add_argument("--endpoint", default=default_endpoint(), help="OpenAI-compatible Ollama base URL")
     parser.add_argument("--output-dir", type=Path, default=OUTPUT)
     parser.add_argument("--draft-dir", type=Path, help="shared directory for writing or reading worker drafts")

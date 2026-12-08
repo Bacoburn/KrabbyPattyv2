@@ -11,17 +11,17 @@ Perl, patch, a recent Rust compiler, and QEMU x86. The runner uses QEMU
 software emulation. If QEMU or Rust is installed outside PATH, pass
 `--qemu /path/to/qemu-system-i386` or `--rustc /path/to/rustc`.
 
-With your Ollama server running on the worker, run these from the repository root.
+With Ollama 0.40.21 or newer running on the worker, run these from the repository root.
 
 ```bash
-ollama pull qwen3-coder-next
+ollama pull qwen4:35b-a3b
 rustup target add i586-unknown-linux-gnu
 
 ./example_projects/translate-xv6.sh --list-steps
 ./example_projects/translate-xv6.sh
 ```
 
-The runner uses `qwen3-coder-next` for both instructions and Rust generation.
+The runner uses `qwen4:35b-a3b` for both planning and Rust generation.
 It takes the server URL from `TRANSLATOR_ENDPOINT` or `OLLAMA_HOST`, with an
 explicit override available as `--endpoint http://127.0.0.1:11434/v1`.
 Use `--model` to set both stages to a different local tag. The default is
@@ -66,8 +66,8 @@ kernel. `--jobs` controls local Make parallelism.
 
 ## Resume a stalled translation
 
-If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs`, `consputc.rs`,
-`consoleintr.rs`, `trap.rs`, `lapicinit.rs`, `ioapicenable.rs`, or `iderw.rs`, use the
+If translation stalls at `kbdgetc.rs`, `consputc.rs`, `consoleintr.rs`,
+`trap.rs`, `lapicinit.rs`, `ioapicenable.rs`, or `iderw.rs`, use the
 checked-in recovery candidates from the same worker. Set `--through` to
 the last stage you want to run.
 
@@ -78,8 +78,9 @@ the last stage you want to run.
 ```
 
 The runner resumes from the existing checkpoints, builds and tests each
-pending recovery candidate before saving it, and asks Ollama for the
-remaining stages as usual.
+pending recovery candidate before saving it, and asks the selected Ollama
+model for the remaining stages. Checked-in recovery candidates work with
+any selected model, and worker drafts still require a matching model tag.
 
 ## Steps and verification
 
