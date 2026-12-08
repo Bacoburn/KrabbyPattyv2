@@ -1202,14 +1202,23 @@ C writes the original handlers and initializes the tick lock afterwards.""",
     user: bool, timer: bool, state: impl FnMut() -> Option<(bool, bool)>,
     terminate: impl FnOnce(), give_up: impl FnOnce(),
 ).
-This is the tail of a trap after C has handled its vector. Each call to
-state reports no process, or (killed, running) for the current process.
-Read state once. If in user mode and killed, call terminate and finish.
-Otherwise read state again. If it reports running and this was a timer
-interrupt, call give_up once. Then read state a third time, even when
-give_up was not called. If in user mode and the third state is killed,
-call terminate. Ignore absent processes, and never terminate a kernel-mode
-process in this tail. C supplies the current process state, exit, and yield.""",
+This runs after C has handled the interrupt or exception. Each state()
+returns None for no process or Some((killed, running)). Make these calls
+in exactly this order:
+1. Call state(). If user is true and the first snapshot is killed, call
+   terminate() and return immediately. This case reads state only once.
+2. Call state() again. Use only this second snapshot's running flag.
+   Call give_up() if and only if timer is true and it reports running.
+3. Always call state() a third time after step 2. This call is required in
+   both branches of the give_up decision. Use only the third snapshot's
+   killed flag and call terminate() if user is true and it reports killed.
+A missing process has both flags false. Even for a non-timer trap, kernel
+mode, or an absent process, make all three reads unless step 1 terminates.
+For a user timer with a running process that is killed during give_up,
+the calls are state(), state(), give_up(), state(), terminate(). For a
+user timer with a running first snapshot but a sleeping second snapshot
+and no kill, the calls are state(), state(), state(). C handles the
+actual exit and context switch.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a

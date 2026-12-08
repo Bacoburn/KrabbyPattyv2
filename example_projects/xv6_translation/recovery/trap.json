@@ -1,0 +1,6 @@
+{
+  "model": "qwen3-coder-next",
+  "key": "b78aa3f476f703df4e606baa855d430318f8d73adcdb4c21b18fcf33ae9155de",
+  "plan": "1. Read the first state and terminate immediately for a killed user process.\n2. Read the second state and yield only when a timer interrupted a running process.\n3. After that decision always read the state again. Terminate a killed user process.",
+  "source": "pub fn trap(\n    user: bool,\n    timer: bool,\n    mut state: impl FnMut() -> Option<(bool, bool)>,\n    terminate: impl FnOnce(),\n    give_up: impl FnOnce(),\n) {\n    let before = state();\n    if user && before.is_some_and(|(killed, _)| killed) {\n        terminate();\n        return;\n    }\n    let scheduled = state();\n    if timer && scheduled.is_some_and(|(_, running)| running) {\n        give_up();\n    }\n    let after = state();\n    if user && after.is_some_and(|(killed, _)| killed) {\n        terminate();\n    }\n}\n"
+}

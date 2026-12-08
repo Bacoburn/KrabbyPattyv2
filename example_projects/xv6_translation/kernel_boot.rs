@@ -451,22 +451,91 @@ pub extern "C" fn xv6_rust_tvinit_test() {
 #[cfg(xv6_rust_trap)]
 #[no_mangle]
 pub extern "C" fn xv6_rust_trap_test() {
-    let failure = c"trap check: exit killed user processes before and after yielding on a timer";
+    extern "C" {
+        fn cprintf(format: *const core::ffi::c_char, ...);
+    }
+
+    let failure = c"trap check: wrong state, terminate, or give_up callback order";
     let killed = Some((true, true));
     let running = Some((false, true));
     let sleeping = Some((false, false));
-    for (user, timer, states, events) in [
-        (true, true, [killed, running, running], &[0, 1][..]),
-        (true, true, [running, running, killed], &[0, 0, 2, 0, 1][..]),
-        (false, true, [killed, running, killed], &[0, 0, 2, 0][..]),
-        (true, true, [sleeping, sleeping, running], &[0, 0, 0][..]),
-        (true, false, [running, running, killed], &[0, 0, 0, 1][..]),
-        (true, true, [None, None, None], &[0, 0, 0][..]),
+    let event_names = [c"state", c"terminate", c"give_up"];
+    for (case, user, timer, states, events) in [
+        (
+            c"user already killed",
+            true,
+            true,
+            [killed, running, running],
+            &[0, 1][..],
+        ),
+        (
+            c"user killed during yield",
+            true,
+            true,
+            [running, running, killed],
+            &[0, 0, 2, 0, 1][..],
+        ),
+        (
+            c"kernel-mode timer",
+            false,
+            true,
+            [killed, running, killed],
+            &[0, 0, 2, 0][..],
+        ),
+        (
+            c"running becomes sleeping",
+            true,
+            true,
+            [running, sleeping, running],
+            &[0, 0, 0][..],
+        ),
+        (
+            c"sleeping becomes running",
+            true,
+            true,
+            [sleeping, running, running],
+            &[0, 0, 2, 0][..],
+        ),
+        (
+            c"non-timer user trap",
+            true,
+            false,
+            [running, running, killed],
+            &[0, 0, 0, 1][..],
+        ),
+        (
+            c"non-timer kernel trap",
+            false,
+            false,
+            [killed, running, killed],
+            &[0, 0, 0][..],
+        ),
+        (
+            c"no process",
+            true,
+            true,
+            [None, None, None],
+            &[0, 0, 0][..],
+        ),
     ] {
         let next_event = Cell::new(0);
-        let event = |code| {
+        let event = |code: Option<usize>| {
             let index = next_event.get();
-            require(events.get(index) == Some(&code), failure);
+            let expected = events.get(index).copied();
+            if expected != code {
+                let name = |event: Option<usize>| event.map_or(c"return", |id| event_names[id]);
+                // SAFETY: All strings are NUL-terminated, and %d takes an i32.
+                unsafe {
+                    cprintf(
+                        c"trap %s, callback %d: expected %s, got %s\n".as_ptr(),
+                        case.as_ptr(),
+                        index as i32 + 1,
+                        name(expected).as_ptr(),
+                        name(code).as_ptr(),
+                    );
+                }
+                require(false, failure);
+            }
             next_event.set(index + 1);
         };
         let mut next_state = 0;
@@ -474,14 +543,14 @@ pub extern "C" fn xv6_rust_trap_test() {
             user,
             timer,
             || {
-                event(0);
+                event(Some(0));
                 let state = states[next_state];
                 next_state += 1;
                 state
             },
-            || event(1),
-            || event(2),
+            || event(Some(1)),
+            || event(Some(2)),
         );
-        require(next_event.get() == events.len(), failure);
+        event(None);
     }
 }

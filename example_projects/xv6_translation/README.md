@@ -64,16 +64,16 @@ focused kernel and QEMU checks for each candidate. Then run
 `--check-only --usertests` to require the full suite on the combined
 kernel. `--jobs` controls local Make parallelism.
 
-## Resume a stalled console translation
+## Resume a stalled translation
 
 If `qwen3-coder-next` exhausts its attempts on `kbdgetc.rs`, `consputc.rs`,
-or `consoleintr.rs`, use the checked-in recovery candidates from the same
-worker:
+`consoleintr.rs`, or `trap.rs`, use the checked-in recovery candidates from
+the same worker. Set `--through` to the last stage you want to run.
 
 ```bash
 ./example_projects/translate-xv6.sh --qemu "$qemu" \
   --draft-dir example_projects/xv6_translation/recovery \
-  --through consoleintr --usertests
+  --through trap --usertests
 ```
 
 The runner resumes from the existing checkpoints, builds and tests each
