@@ -1,0 +1,14 @@
+--- a/trap.c
++++ b/trap.c
+@@ -31,0 +32,8 @@
++static void
++load_idt_descriptor(const uchar *descriptor)
++{
++  asm volatile("lidt (%0)" : : "r" (descriptor) : "memory");
++}
++
++extern void xv6_rust_idtinit(uint, uint, void (*)(const uchar*));
++
+@@ -35 +43 @@
+-  lidt(idt, sizeof(idt));
++  xv6_rust_idtinit((uint)idt, sizeof(idt), load_idt_descriptor);

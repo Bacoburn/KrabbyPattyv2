@@ -1,0 +1,12 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -147,0 +148,3 @@
++extern uint xv6_rust_cmos_read(uint, void (*)(ushort, uchar),
++                               void (*)(int), uchar (*)(ushort));
++
+@@ -151,4 +154 @@
+-  outb(CMOS_PORT,  reg);
+-  microdelay(200);
+-
+-  return inb(CMOS_RETURN);
++  return xv6_rust_cmos_read(reg, outb, microdelay, inb);

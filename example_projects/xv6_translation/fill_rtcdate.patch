@@ -1,0 +1,14 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -156,0 +157,2 @@
++extern void xv6_rust_fill_rtcdate(struct rtcdate*, uint (*)(uint));
++
+@@ -160,6 +162,2 @@
+-  r->second = cmos_read(SECS);
+-  r->minute = cmos_read(MINS);
+-  r->hour   = cmos_read(HOURS);
+-  r->day    = cmos_read(DAY);
+-  r->month  = cmos_read(MONTH);
+-  r->year   = cmos_read(YEAR);
++  _Static_assert(sizeof(*r) == 6 * sizeof(uint), "RTC field layout");
++  xv6_rust_fill_rtcdate(r, cmos_read);

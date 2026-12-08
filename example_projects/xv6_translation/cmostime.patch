@@ -1,0 +1,40 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -166 +166,3 @@
+-// qemu seems to use 24-hour GWT and the values are BCD encoded
++extern void xv6_rust_cmostime(struct rtcdate*, uint (*)(uint),
++                              void (*)(struct rtcdate*));
++
+@@ -170,31 +172 @@
+-  struct rtcdate t1, t2;
+-  int sb, bcd;
+-
+-  sb = cmos_read(CMOS_STATB);
+-
+-  bcd = (sb & (1 << 2)) == 0;
+-
+-  // make sure CMOS doesn't modify time while we read it
+-  for(;;) {
+-    fill_rtcdate(&t1);
+-    if(cmos_read(CMOS_STATA) & CMOS_UIP)
+-        continue;
+-    fill_rtcdate(&t2);
+-    if(memcmp(&t1, &t2, sizeof(t1)) == 0)
+-      break;
+-  }
+-
+-  // convert
+-  if(bcd) {
+-#define    CONV(x)     (t1.x = ((t1.x >> 4) * 10) + (t1.x & 0xf))
+-    CONV(second);
+-    CONV(minute);
+-    CONV(hour  );
+-    CONV(day   );
+-    CONV(month );
+-    CONV(year  );
+-#undef     CONV
+-  }
+-
+-  *r = t1;
+-  r->year += 2000;
++  xv6_rust_cmostime(r, cmos_read, fill_rtcdate);

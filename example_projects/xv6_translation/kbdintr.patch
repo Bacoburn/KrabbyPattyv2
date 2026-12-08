@@ -1,0 +1,8 @@
+--- a/kbd.c
++++ b/kbd.c
+@@ -26,0 +27,2 @@
++extern void xv6_rust_kbdintr(int (*)(void), void (*)(int (*)(void)));
++
+@@ -30 +32 @@
+-  consoleintr(kbdgetc);
++  xv6_rust_kbdintr(kbdgetc, consoleintr);

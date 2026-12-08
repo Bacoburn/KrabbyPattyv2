@@ -1,0 +1,13 @@
+--- a/proc.c
++++ b/proc.c
+@@ -31 +31,3 @@
+-// Must be called with interrupts disabled
++extern int xv6_rust_cpuid(uint, uint, uint);
++
++// Must be called with interrupts disabled.
+@@ -33,2 +35,3 @@
+-cpuid() {
+-  return mycpu()-cpus;
++cpuid(void)
++{
++  return xv6_rust_cpuid((uint)mycpu(), (uint)cpus, sizeof(cpus[0]));

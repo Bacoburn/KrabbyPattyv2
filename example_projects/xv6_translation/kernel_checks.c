@@ -700,6 +700,46 @@ extern void xv6_rust_mpmain_test(void);
 extern void xv6_rust_kernel_main_test(void);
 #endif
 
+#ifdef XV6_RUST_LAPICW
+extern void xv6_rust_lapicw_test(void);
+#endif
+
+#ifdef XV6_RUST_IOAPICREAD
+extern void xv6_rust_ioapicread_test(void);
+#endif
+
+#ifdef XV6_RUST_IOAPICWRITE
+extern void xv6_rust_ioapicwrite_test(void);
+#endif
+
+#ifdef XV6_RUST_CMOS_READ
+extern void xv6_rust_cmos_read_test(void);
+#endif
+
+#ifdef XV6_RUST_FILL_RTCDATE
+extern void xv6_rust_fill_rtcdate_test(void);
+#endif
+
+#ifdef XV6_RUST_CMOSTIME
+extern void xv6_rust_cmostime_test(void);
+#endif
+
+#ifdef XV6_RUST_IDTINIT
+extern void xv6_rust_idtinit_test(void);
+#endif
+
+#ifdef XV6_RUST_KBDINTR
+extern void xv6_rust_kbdintr_test(void);
+#endif
+
+#ifdef XV6_RUST_UARTINTR
+extern void xv6_rust_uartintr_test(void);
+#endif
+
+#ifdef XV6_RUST_CPUID
+extern void xv6_rust_cpuid_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -1399,6 +1439,46 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_KERNEL_MAIN
   xv6_rust_kernel_main_test();
+#endif
+
+#ifdef XV6_RUST_LAPICW
+  xv6_rust_lapicw_test();
+#endif
+
+#ifdef XV6_RUST_IOAPICREAD
+  xv6_rust_ioapicread_test();
+#endif
+
+#ifdef XV6_RUST_IOAPICWRITE
+  xv6_rust_ioapicwrite_test();
+#endif
+
+#ifdef XV6_RUST_CMOS_READ
+  xv6_rust_cmos_read_test();
+#endif
+
+#ifdef XV6_RUST_FILL_RTCDATE
+  xv6_rust_fill_rtcdate_test();
+#endif
+
+#ifdef XV6_RUST_CMOSTIME
+  xv6_rust_cmostime_test();
+#endif
+
+#ifdef XV6_RUST_IDTINIT
+  xv6_rust_idtinit_test();
+#endif
+
+#ifdef XV6_RUST_KBDINTR
+  xv6_rust_kbdintr_test();
+#endif
+
+#ifdef XV6_RUST_UARTINTR
+  xv6_rust_uartintr_test();
+#endif
+
+#ifdef XV6_RUST_CPUID
+  xv6_rust_cpuid_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

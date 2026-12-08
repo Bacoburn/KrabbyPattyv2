@@ -1,0 +1,17 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -46,0 +47,10 @@
++static uint lapic_read_register(uint index);
++
++static void
++lapic_write_register(uint index, uint value)
++{
++  lapic[index] = value;
++}
++
++extern void xv6_rust_lapicw(uint, uint, void (*)(uint, uint), uint (*)(uint));
++
+@@ -50,2 +60 @@
+-  lapic[index] = value;
+-  lapic[ID];  // wait for write to finish, by reading
++  xv6_rust_lapicw(index, value, lapic_write_register, lapic_read_register);

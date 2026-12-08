@@ -1,0 +1,8 @@
+--- a/uart.c
++++ b/uart.c
+@@ -89,0 +90,2 @@
++extern void xv6_rust_uartintr(int (*)(void), void (*)(int (*)(void)));
++
+@@ -93 +95 @@
+-  consoleintr(uartgetc);
++  xv6_rust_uartintr(uartgetc, consoleintr);

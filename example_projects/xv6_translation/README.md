@@ -415,6 +415,18 @@ any selected model, and worker drafts still require a matching model tag.
      CPU readiness.
 170. **kernel_main** orders bootstrap processor initialization through
      creation of the first user process.
+171. **lapicw** writes the local APIC register and reads its ID to flush
+     the write.
+172. **ioapicread** selects a register before reading its data word.
+173. **ioapicwrite** selects a register before writing its data word.
+174. **cmos_read** selects the CMOS register, delays, and reads its byte.
+175. **fill_rtcdate** reads the six clock fields in register order.
+176. **cmostime** waits for matching clock snapshots and normalizes binary
+     and BCD date values.
+177. **idtinit** encodes the x86 IDTR limit and base for `lidt`.
+178. **kbdintr** passes the keyboard input reader to the console handler.
+179. **uartintr** passes the serial input reader to the console handler.
+180. **cpuid** converts the current CPU's address to its array index.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -479,21 +491,23 @@ first-process initialization, interrupt-gate and trap decisions, interrupt
 controller register order, IDE polling, commands, and completion, and
 filesystem and allocator initialization and metadata, spinlock operation order,
 inode unlock and lookup modes, console setup, MP firmware discovery, stack
-frame traversal, and bootstrap and application processor startup order.
+frame traversal, bootstrap and application processor startup order, APIC
+register access, RTC snapshot and conversion behavior, IDTR encoding,
+interrupt input dispatch, and CPU indexes.
 Compiler errors and QEMU failures go back to the model for repair.
 
 By default, each invocation translates the next pending step. To finish the
 current batch or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through kernel_main
+./example_projects/translate-xv6.sh --through cpuid
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through kernel_main --usertests` verifies and saves each pending
+Running `--through cpuid --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.

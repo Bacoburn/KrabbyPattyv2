@@ -58,6 +58,9 @@ mod kernel_setup;
 #[cfg(xv6_rust_mpsearch)]
 mod kernel_start;
 
+#[cfg(xv6_rust_lapicw)]
+mod kernel_interrupts;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

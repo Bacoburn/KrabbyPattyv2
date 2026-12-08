@@ -1517,6 +1517,59 @@ LegacyPic, IoApic, Console, Serial, ProcessTable, TrapVectors, BufferCache,
 FileTable, Disk, ApplicationProcessors, RemainingAllocator, FirstProcess.
 C supplies the real setup routines and enters common CPU setup afterward.
 Do not define BootStep yourself. The function is a Rust module item in a kernel.""",
+    "lapicw": """Provide pub fn lapicw(
+    index: u32, value: u32, write: impl FnOnce(u32, u32), read: impl FnOnce(u32) -> u32,
+).
+Call write(index, value), then call read(8) to flush the posted write.
+Ignore the read result. Call each operation exactly once. The index is
+already a u32 word index, and the C adapter supplies the volatile MMIO.""",
+    "ioapicread": """Provide pub fn ioapicread(
+    register: u32, select: impl FnOnce(u32), read_data: impl FnOnce() -> u32,
+) -> u32.
+Select the original register once, then read the data once. Return every
+bit of the data unchanged. C supplies the volatile register accesses.""",
+    "ioapicwrite": """Provide pub fn ioapicwrite(
+    register: u32, value: u32, select: impl FnOnce(u32), write_data: impl FnOnce(u32),
+).
+Select the original register, then write the original value. Each callback
+runs exactly once. C supplies the volatile accesses.""",
+    "cmos_read": """Provide pub fn cmos_read(
+    register: u32, out: impl FnOnce(u16, u8), delay: impl FnOnce(i32),
+    input: impl FnOnce(u16) -> u8,
+) -> u32.
+Write the low byte of register to port 0x70. Then call delay(200), then
+read port 0x71. Return the byte from input widened without sign extension.
+Call each operation once and in that order.""",
+    "fill_rtcdate": """Provide pub fn fill_rtcdate(read: impl FnMut(u32) -> u32) -> [u32; 6].
+Read registers 0x00, 0x02, 0x04, 0x07, 0x08, and 0x09 once each in this
+order. Return the raw results in the same order, representing second,
+minute, hour, day, month, and year. Do not convert the values here.""",
+    "cmostime": """Provide pub fn cmostime(
+    read: impl FnMut(u32) -> u32, snapshot: impl FnMut() -> [u32; 6],
+) -> [u32; 6].
+Read status B (0x0b) once. BCD mode is active when bit 0x04 is clear.
+Then repeatedly take a first snapshot and read status A (0x0a). If its
+update bit (0x80) is set, restart without taking a second snapshot.
+Otherwise take a second snapshot. Restart unless all six fields match.
+On matching snapshots, convert each field in BCD mode as
+((field >> 4) * 10) + (field & 0x0f). Leave binary fields unchanged.
+Fields are RTC bytes represented as u32. Then add 2000 to the year in
+the final slot. Return the six fields in their original order.""",
+    "idtinit": """Provide pub fn idtinit(base: u32, size: u32) -> [u8; 6].
+Return the exact x86 IDTR bytes. First encode size.wrapping_sub(1)
+truncated to a u16 in little-endian order. Then encode all four bytes of
+base, also little-endian. C supplies the IDT and executes lidt.""",
+    "kbdintr": """Provide pub fn kbdintr<T>(getter: T, dispatch: impl FnOnce(T)).
+Call dispatch once with the original keyboard reader token. C drains the
+device through its console interrupt handler.""",
+    "uartintr": """Provide pub fn uartintr<T>(getter: T, dispatch: impl FnOnce(T)).
+Call dispatch once with the original serial reader token. C drains the
+device through its console interrupt handler.""",
+    "cpuid": """Provide pub fn cpuid(current: u32, base: u32, stride: u32) -> i32.
+Return ((current - base) / stride) as i32, using unsigned byte-address
+arithmetic. The current CPU and base are within the same C array, with
+current >= base, a nonzero stride, and an aligned offset. Return the
+array index. C identifies the current CPU with interrupts disabled.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1582,7 +1635,9 @@ def prompt_context(step):
                 "stati", "kinit1", "kinit2", "initsleeplock", "initlock", "acquire", "release",
                 "iunlock", "iunlockput", "namei", "nameiparent", "consoleinit", "mpchecksum",
                 "mpsearch1", "mpsearch", "mpconfig", "mpinit", "getcallerpcs", "fileinit",
-                "pinit", "startothers", "mpenter", "mpmain", "kernel_main"):
+                "pinit", "startothers", "mpenter", "mpmain", "kernel_main", "lapicw", "ioapicread",
+                "ioapicwrite", "cmos_read", "fill_rtcdate", "cmostime", "idtinit", "kbdintr",
+                "uartintr", "cpuid"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1713,6 +1768,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_setup.rs", rust_dir / "kernel_setup.rs")
         if "mpsearch" in sources:
             shutil.copyfile(HERE / "kernel_start.rs", rust_dir / "kernel_start.rs")
+        if "lapicw" in sources:
+            shutil.copyfile(HERE / "kernel_interrupts.rs", rust_dir / "kernel_interrupts.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

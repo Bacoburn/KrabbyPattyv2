@@ -1,0 +1,15 @@
+--- a/ioapic.c
++++ b/ioapic.c
+@@ -54,0 +55,8 @@
++write_ioapic_data(uint data)
++{
++  ioapic->data = data;
++}
++
++extern void xv6_rust_ioapicwrite(uint, uint, void (*)(uint), void (*)(uint));
++
++static void
+@@ -57,2 +65 @@
+-  ioapic->reg = reg;
+-  ioapic->data = data;
++  xv6_rust_ioapicwrite(reg, data, select_ioapic_register, write_ioapic_data);

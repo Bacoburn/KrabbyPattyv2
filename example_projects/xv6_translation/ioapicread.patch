@@ -1,0 +1,21 @@
+--- a/ioapic.c
++++ b/ioapic.c
+@@ -33,0 +34,14 @@
++static void
++select_ioapic_register(uint reg)
++{
++  ioapic->reg = reg;
++}
++
++static uint
++read_ioapic_data(void)
++{
++  return ioapic->data;
++}
++
++extern uint xv6_rust_ioapicread(uint, void (*)(uint), uint (*)(void));
++
+@@ -37,2 +51 @@
+-  ioapic->reg = reg;
+-  return ioapic->data;
++  return xv6_rust_ioapicread(reg, select_ioapic_register, read_ioapic_data);
