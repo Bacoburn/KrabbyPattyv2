@@ -79,6 +79,6 @@ The integration suite uses a local stub model server to exercise requests, repai
 
 ## xv6 x86
 
-The upstream source lives in [example_projects/original_xv6_86](example_projects/original_xv6_86/).
+The upstream source lives in [example_projects/xv6_OS/original_xv6_86](example_projects/xv6_OS/original_xv6_86/).
 The [xv6 translation guide](example_projects/xv6_OS/xv6_translation/README.md)
 covers the Qwen4 workflow, QEMU checks, and saved-kernel launcher.

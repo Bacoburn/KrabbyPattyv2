@@ -1,6 +1,6 @@
 # xv6 x86 translation
 
-The [original_xv6_86 source tree](../../original_xv6_86/) contains the full tracked snapshot of
+The [original_xv6_86 source tree](../original_xv6_86/) contains the full tracked snapshot of
 [MIT's xv6-public at eeb7b41](https://github.com/mit-pdos/xv6-public/tree/eeb7b415dbcb12cc362d0783e41c3d1f44066b17),
 including its license, build files, kernel, boot code, and user programs.
 

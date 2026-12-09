@@ -19,7 +19,7 @@ from translator import (
 from .qemu import SmokeFailure, find_qemu, smoke
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parents[1] / "original_xv6_86"
+SOURCE = HERE.parent / "original_xv6_86"
 OUTPUT = HERE.parent / "generated"
 TARGET = "i586-unknown-linux-gnu"
 GUEST_CFLAGS = "-march=i586"
