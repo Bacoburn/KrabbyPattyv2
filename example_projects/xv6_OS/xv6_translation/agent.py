@@ -23,6 +23,7 @@ SOURCE = HERE.parent / "original_xv6_86"
 OUTPUT = HERE.parent / "generated"
 TARGET = "i586-unknown-linux-gnu"
 GUEST_CFLAGS = "-march=i586"
+DISK_IMAGES = ("xv6.img", "fs.img")
 STEPS = {
     "namecmp": """Provide pub fn namecmp(left: &[u8; 14], right: &[u8; 14]) -> i32.
 Match xv6 strncmp exactly for up to 14 unsigned bytes. At the first difference,
@@ -1896,7 +1897,7 @@ def publish(output, step, source, plan, build_dir, build_log, console):
         (checkpoint / "translation-plan.md").write_text(plan + "\n", encoding="utf-8")
         (checkpoint / "build.log").write_bytes(build_log)
         (checkpoint / "verification.log").write_bytes(console)
-        for image in ("xv6.img", "fs.img"):
+        for image in DISK_IMAGES:
             shutil.copyfile(build_dir / image, checkpoint / image)
         checkpoint.rename(output / step)
 
@@ -2028,12 +2029,44 @@ def translate_step(args, qemu, step, sources):
     raise TranslationError(f"{step} exhausted {args.attempts} translation attempts")
 
 
+def restore_images(args, sources):
+    step = args.restore_images
+    if step not in sources:
+        raise TranslationError(f"no verified checkpoint for {step}. Translate through {step} first.")
+    checkpoint = args.output_dir / step
+    image_paths = [checkpoint / name for name in DISK_IMAGES]
+    missing = [path for path in image_paths if not path.is_file() or not path.stat().st_size]
+    if not missing:
+        print(f"The disk images for {step} are already available.")
+        return
+
+    qemu = find_qemu(args.qemu)
+    check_rust_target(args)
+    steps = tuple(sources)
+    accepted = {name: sources[name] for name in steps[:steps.index(step) + 1]}
+    print(f"Rebuilding missing disk images from the verified {step} checkpoint.", flush=True)
+    with tempfile.TemporaryDirectory(prefix="xv6-restore-") as directory:
+        build_dir = Path(directory) / "build"
+        build_and_test(args, qemu, build_dir, accepted)
+        with tempfile.TemporaryDirectory(prefix=".xv6-images-", dir=checkpoint) as staging:
+            staged = Path(staging)
+            for path in missing:
+                shutil.copyfile(build_dir / path.name, staged / path.name)
+            for path in missing:
+                (staged / path.name).replace(path)
+    print(f"Restored xv6 disk images in {checkpoint}.", flush=True)
+
+
 def run_stages(args):
     sources = dict(iter_saved_sources(args.output_dir))
     steps = tuple(STEPS)
     if args.list_steps:
         for step in steps:
             print(f"{step:10} {'verified' if step in sources else 'pending'}")
+        return
+
+    if args.restore_images is not None:
+        restore_images(args, sources)
         return
 
     if args.check_only and not sources:
@@ -2076,6 +2109,8 @@ def main():
     mode.add_argument("--list-steps", action="store_true", help="show checkpoint status and exit")
     mode.add_argument("--baseline", action="store_true", help="boot and test the original C kernel")
     mode.add_argument("--check-only", action="store_true", help="rebuild and retest accepted slices")
+    mode.add_argument("--restore-images", choices=tuple(STEPS),
+                      help="rebuild missing disk images from a verified checkpoint")
     mode.add_argument("--through", choices=tuple(STEPS), help="translate all pending slices up to this step")
     mode.add_argument("--draft", choices=tuple(STEPS), help="generate an unverified draft for one stage")
     parser.add_argument("--model", default="qwen4:35b-a3b",

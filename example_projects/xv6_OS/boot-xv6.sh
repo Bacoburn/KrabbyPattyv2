@@ -12,19 +12,17 @@ fi
 
 xv6_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 images="$xv6_dir/generated/sys_exit"
-for image in xv6.img fs.img; do
-  if [[ ! -r "$images/$image" ]]; then
-    printf 'Missing xv6 checkpoint image %s. Restore the saved sys_exit disk images before booting.\n' \
-      "$images/$image" >&2
-    exit 1
-  fi
-done
 
 if ! qemu=$(command -v -- "${1:-qemu-system-i386}"); then
   if [[ -n ${1:-} ]] || ! qemu=$(command -v qemu-system-x86_64); then
     printf 'QEMU executable unavailable. Pass the path to your QEMU binary or wrapper.\n' >&2
     exit 1
   fi
+fi
+
+if [[ ! -s "$images/xv6.img" || ! -s "$images/fs.img" ]]; then
+  # The translation launcher resolves relative arguments from the repository root.
+  "$xv6_dir/translate-xv6.sh" --qemu "$(realpath -s -- "$qemu")" --restore-images sys_exit
 fi
 
 # QEMU uses a doubled comma to escape a comma in a drive option value.

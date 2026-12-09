@@ -37,8 +37,11 @@ Pass a QEMU path or wrapper when QEMU is installed outside `PATH`.
 ./example_projects/xv6_OS/boot-xv6.sh "$qemu"
 ```
 
-The launcher disables networking and keeps guest disk writes temporary.
-Press **Ctrl+A**, then **X**, to exit QEMU.
+If a disk image is missing, the launcher rebuilds and tests the verified
+`sys_exit` checkpoint using the local C and Rust build tools. This uses the
+saved Rust sources without sending model requests. The launcher disables
+networking and keeps guest disk writes temporary. Press **Ctrl+A**, then
+**X**, to exit QEMU.
 
 ## Carry over local checkpoints
 
