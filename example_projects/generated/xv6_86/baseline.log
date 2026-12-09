@@ -6,14 +6,14 @@ _cat _echo _forktest _grep _init _kill _ln _ls _mkdir _rm _sh _stressfs _usertes
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -O -nostdinc -I. -c bootmain.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o bio.o bio.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o console.o console.c
-gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -nostdinc -I. -c bootasm.S
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o exec.o exec.c
-ld -m    elf_i386 --build-id=none -N -e start -Ttext 0x7C00 -o bootblock.o bootasm.o bootmain.o
-objdump -S bootblock.o > bootblock.asm
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -nostdinc -I. -c bootasm.S
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o file.o file.c
+ld -m    elf_i386 --build-id=none -N -e start -Ttext 0x7C00 -o bootblock.o bootasm.o bootmain.o
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o fs.o fs.c
+objdump -S bootblock.o > bootblock.asm
 objcopy -S -O binary -j .text bootblock.o bootblock
 ./sign.pl bootblock
-gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o fs.o fs.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ide.o ide.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ioapic.o ioapic.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o kalloc.o kalloc.c
@@ -40,14 +40,14 @@ gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o entry.o entry.S
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -fno-pic -nostdinc -I. -c entryother.S
 ld -m    elf_i386 --build-id=none -N -e start -Ttext 0x7000 -o bootblockother.o entryother.o
-gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -nostdinc -I. -c initcode.S
 objcopy -S -O binary -j .text bootblockother.o entryother
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no -nostdinc -I. -c initcode.S
 objdump -S bootblockother.o > entryother.asm
-gcc -Werror -Wall -o mkfs mkfs.c
 ld -m    elf_i386 --build-id=none -N -e start -Ttext 0 -o initcode.out initcode.o
 objcopy -S -O binary -j .text initcode.out initcode
-gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ulib.o ulib.c
+gcc -Werror -Wall -o mkfs mkfs.c
 objdump -S initcode.o > initcode.asm
+gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o ulib.o ulib.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -m32 -gdwarf-2 -Wa,-divide   -c -o usys.o usys.S
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o printf.o printf.c
 gcc -Wno-error=array-bounds -Wno-error=infinite-recursion -fno-pic -static -fno-builtin -fno-strict-aliasing -O2 -Wall -MD -ggdb -m32 -Werror -fno-omit-frame-pointer -fno-stack-protector -fno-pie -no-pie -march=i586 -Wa,-mx86-used-note=no   -c -o umalloc.o umalloc.c
@@ -75,8 +75,8 @@ ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _echo echo.o ulib.o usy
 objdump -S _echo > echo.asm
 # forktest has less library code linked in - needs to be small
 # in order to be able to max out the proc table.
-objdump -t _echo | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > echo.sym
 ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _forktest forktest.o ulib.o usys.o
+objdump -t _echo | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$/d' > echo.sym
 objdump -S _forktest > forktest.asm
 ld -m    elf_i386 --build-id=none -N -e main -Ttext 0 -o _grep grep.o ulib.o usys.o printf.o umalloc.o
 objdump -S _grep > grep.asm
@@ -213,13 +213,13 @@ ld: warning: _zombie has a LOAD segment with RWX permissions
 ld: warning: _linkcheck has a LOAD segment with RWX permissions
 10000+0 records in
 10000+0 records out
-5120000 bytes (5.1 MB, 4.9 MiB) copied, 0.0098865 s, 518 MB/s
+5120000 bytes (5.1 MB, 4.9 MiB) copied, 0.00982836 s, 521 MB/s
 1+0 records in
 1+0 records out
-512 bytes copied, 2.4348e-05 s, 21.0 MB/s
+512 bytes copied, 2.5369e-05 s, 20.2 MB/s
 397+1 records in
 397+1 records out
-203612 bytes (204 kB, 199 KiB) copied, 0.00055526 s, 367 MB/s
+203612 bytes (204 kB, 199 KiB) copied, 0.000435628 s, 467 MB/s
 ld: warning: _usertests has a LOAD segment with RWX permissions
 
 QEMU console
@@ -229,10 +229,10 @@ sb: size 1000 nblocks 941 ninodes 200 nlog 30 logstart 2 inodestart 32 bmap star
 init: starting sh
 $ mkdir rust-test
 $ mkdir /rust-test//nested
-$ echo XV6_BOOT_OK_53735678 > /rust-test//nested/value
+$ echo XV6_BOOT_OK_42de3dfb > /rust-test//nested/value
 $ cd rust-test/nested
 $ /cat value
-XV6_BOOT_OK_53735678
+XV6_BOOT_OK_42de3dfb
 $ /cat missing
 cat: cannot open missing
 $ /cat value/child

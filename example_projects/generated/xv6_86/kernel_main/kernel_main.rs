@@ -1,0 +1,19 @@
+pub fn kernel_main(mut run: impl FnMut(BootStep)) {
+    run(BootStep::EarlyAllocator);
+    run(BootStep::KernelPageTable);
+    run(BootStep::DiscoverProcessors);
+    run(BootStep::LocalApic);
+    run(BootStep::Segments);
+    run(BootStep::LegacyPic);
+    run(BootStep::IoApic);
+    run(BootStep::Console);
+    run(BootStep::Serial);
+    run(BootStep::ProcessTable);
+    run(BootStep::TrapVectors);
+    run(BootStep::BufferCache);
+    run(BootStep::FileTable);
+    run(BootStep::Disk);
+    run(BootStep::ApplicationProcessors);
+    run(BootStep::RemainingAllocator);
+    run(BootStep::FirstProcess);
+}
