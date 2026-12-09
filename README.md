@@ -1,10 +1,54 @@
 # KrabbyPattyv2
 
-KrabbyPattyv2 translates standalone C11 command-line programs to Rust 2021. Its hardening workflow uses two model stages, checks that the generated Rust compiles as safe Rust, and requires a passing Kani proof. For new C examples, it can draft the contract and harness before translation.
+KrabbyPattyv2 translates C to Rust and verifies the results with tests or proof
+harnesses. The repository includes a bootable mixed C/Rust xv6 kernel, standalone
+and multithreaded C examples, and an OpenTTD binary reconstruction experiment.
+
+## Boot the translated xv6 kernel
+
+The repository contains **188 verified Rust translation checkpoints** covering
+the default xv6 x86 kernel's C routines. The final `sys_exit` checkpoint passed
+the upstream QEMU `usertests` suite. The bootable image uses the original xv6
+bootloader and assembly alongside the kernel's C adapters. The bundled xv6 user
+programs still build from C. [Final verification log](example_projects/xv6_OS/generated/sys_exit/verification.log)
+
+From the repository root, run:
+
+```sh
+./example_projects/xv6_OS/boot-xv6.sh
+```
+
+Pass a QEMU executable or wrapper as the first argument when it is installed
+outside `PATH`. If the disk images are missing, the launcher rebuilds and tests
+them from the saved checkpoints. That first build needs Python, Make, GCC and
+binutils with 32-bit x86 support, Perl, `patch`, and Rust with the
+`i586-unknown-linux-gnu` target. Booting and rebuilding from the saved checkpoints
+work without Ollama.
+
+At the xv6 `$` prompt, try `ls` or `echo hello`. Press **Ctrl+A**, then **X**, to
+exit QEMU. Guest writes are temporary, so the saved images stay reusable.
+
+The xv6 project lives under `example_projects/xv6_OS/`:
+
+| Path | Contents |
+| --- | --- |
+| `original_xv6_86/` | Vendored MIT xv6 x86 source tree |
+| `xv6_translation/` | Translation runner, C integration patches, and QEMU checks |
+| `generated/` | Accepted Rust sources, translation plans, and verification logs |
+| `translate-xv6.sh` | Generate stages, recheck checkpoints, or restore disk images |
+| `boot-xv6.sh` | Launch the final checkpoint in QEMU |
+
+The launcher stores local images in `example_projects/xv6_OS/generated/sys_exit/`.
+For the Qwen4 workflow and full verification commands, see the [xv6 translation guide](example_projects/xv6_OS/xv6_translation/README.md).
 
 ## Run a hardening example
 
-With Ollama, Rust, Clippy, and Kani installed, translate the atomic worker example from the [C corpus](examples/C_source_files/README.md).
+The standalone hardening workflow uses one model pass for the translation brief
+and another for Rust generation. Candidates proceed through Clippy with unsafe
+code forbidden and must pass the example's Kani proof harness. For new C examples,
+the runner can draft the contract and harness before translation. [C hardening examples](examples/C_source_files/README.md)
+
+With Ollama, Rust, Clippy, and Kani installed, translate the atomic worker example:
 
 ```sh
 ./translate.sh --kani atomic_work_index
@@ -32,21 +76,21 @@ The [pthreads corpus](examples/multi_thread/README.md) includes 15 examples
 with Loom and Shuttle harnesses. Use `./translate-multi.sh atomic_counter`
 to translate one with Loom, or add `--checker both` to run both checkers.
 
-## Project translation targets
+## OpenTTD save-container experiment
 
-The [Mister Queen project workflow](example_projects/misterqueen_port/README.md)
-translates the C chess engine one Rust module at a time. It checks bitboards,
-legal move counts, and UCI behavior against the C reference.
-
-The [TinyXXD target](example_projects/tinyxxd/README.md) translates a
-single-threaded hex-dump CLI and compares its output and file changes
-byte for byte with the C reference.
+The OpenTTD target investigates binary-to-Rust reconstruction for a bounded
+save-container and chunk-directory scanner. The target includes a stripped
+reference binary build, a Rust control implementation, differential fixtures,
+and a Kani harness. [OpenTTD target guide](targets/openttd_save/README.md)
 
 ## Run the standalone translator with your own cases
 
 Use Linux with Python 3.10+, a C compiler with UBSan support such as GCC, and a recent stable Rust compiler. No Python packages are required.
 
-Start an OpenAI-compatible chat-completions server with the model you want to use. Set `TRANSLATOR_ENDPOINT` to its API base, including `/v1` if required. It defaults to `http://127.0.0.1:11434/v1`. If the provider requires authentication, set `TRANSLATOR_API_KEY` securely in your shell. Use the model ID advertised by your server for the model you called `orithn9B`.
+Start an OpenAI-compatible chat-completions server. Set `TRANSLATOR_ENDPOINT`
+to its API base if it differs from `http://127.0.0.1:11434/v1`. If the provider
+requires authentication, set `TRANSLATOR_API_KEY` in your shell. Pass the exact
+model ID advertised by the server.
 
 ```sh
 python3 translator.py input.c \
@@ -69,16 +113,11 @@ Start with deterministic standalone programs whose observable behavior is stdin,
 
 Safe Rust gives future translations ownership and lifetime checking, bounds-checked indexing, and type-checked sharing across threads. Types such as `Option` and `Result` can make missing values and failure handling explicit. Those are useful translation goals alongside data-race prevention. This version measures behavioral correctness. Concurrency-specific validation and performance benchmarks are future work.
 
-Run the local integration tests with the compilers on your PATH:
+Run the standalone translator tests with the C and Rust compilers on `PATH`:
 
 ```sh
-python3 -m unittest discover -v
+python3 -m unittest -v tests.test_translator
 ```
 
-The integration suite uses a local stub model server to exercise requests, repairs, and rejection of a candidate that fails seeded testing.
-
-## xv6 x86
-
-The upstream source lives in [example_projects/xv6_OS/original_xv6_86](example_projects/xv6_OS/original_xv6_86/).
-The [xv6 translation guide](example_projects/xv6_OS/xv6_translation/README.md)
-covers the Qwen4 workflow, QEMU checks, and saved-kernel launcher.
+The tests use a local stub model server to exercise requests, candidate repairs,
+and rejection of candidates that fail seeded testing.

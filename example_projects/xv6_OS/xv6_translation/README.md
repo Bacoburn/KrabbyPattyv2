@@ -30,18 +30,27 @@ ten Rust attempts per step with a 20-minute timeout per model request.
 
 ## Boot the saved kernel
 
-After `sys_exit` verifies, launch the saved images from the repository root.
-Pass a QEMU path or wrapper when QEMU is installed outside `PATH`.
+The repository includes all 188 verified checkpoints through `sys_exit`.
+From the repository root, launch the saved kernel with QEMU on `PATH`:
 
 ```bash
-./example_projects/xv6_OS/boot-xv6.sh "$qemu"
+./example_projects/xv6_OS/boot-xv6.sh
 ```
+
+Pass a QEMU executable or wrapper as the first argument when it is installed
+outside `PATH`.
 
 If a disk image is missing, the launcher rebuilds and tests the verified
 `sys_exit` checkpoint using the local C and Rust build tools. This uses the
 saved Rust sources without sending model requests. The launcher disables
 networking and keeps guest disk writes temporary. Press **Ctrl+A**, then
 **X**, to exit QEMU.
+
+To restore missing images without opening an interactive QEMU console, run:
+
+```bash
+./example_projects/xv6_OS/translate-xv6.sh --restore-images sys_exit
+```
 
 ## Carry over local checkpoints
 
@@ -561,11 +570,11 @@ count and the next pending stage. A translation or draft failure also
 prints the target Rust filename, such as `Failed file: sys_chdir.rs.`
 Drafts do not count until a checkpoint passes verification and is saved.
 
-Checkpoints live in `example_projects/xv6_OS/generated/`. Each accepted step
-contains the Rust function, translation plan, build and verification logs,
-and both bootable disk images. The runner reuses the accepted Rust functions
-on the next step and applies its integration patches in a temporary copy of
-the upstream source. Use `--output-dir` for a separate run.
+Checkpoints live in `example_projects/xv6_OS/generated/`. Git tracks each
+accepted step's Rust function, translation plan, and build and verification
+logs. The runner saves the two bootable disk images locally. It reuses the
+accepted Rust functions on the next step and applies its integration patches
+in a temporary copy of the upstream source. Use `--output-dir` for a separate run.
 
 The 188 stages cover routines in the C source files linked into the default
 disk-backed kernel. The result is a mixed C and Rust kernel. It keeps C
