@@ -1,11 +1,11 @@
 __pycache__/
 
 /target/
-# Keep xv6 translation results available for review.
 /example_projects/generated/*
-!/example_projects/generated/xv6_86/
-/example_projects/generated/xv6_86/.*
-/example_projects/generated/xv6_86/**/*.img
+/example_projects/xv6_OS/drafts/
+# Keep xv6 translation results available for review.
+/example_projects/xv6_OS/generated/.*
+/example_projects/xv6_OS/generated/**/*.img
 /targets/openttd_save/results.jsonl
 /targets/openttd_save/results-*.jsonl
 /targets/openttd_save/build/

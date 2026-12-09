@@ -10,11 +10,11 @@ if [[ $# -gt 1 ]]; then
   exit 2
 fi
 
-projects=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-images="$projects/generated/xv6_86/sys_exit"
+xv6_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+images="$xv6_dir/generated/sys_exit"
 for image in xv6.img fs.img; do
   if [[ ! -r "$images/$image" ]]; then
-    printf 'Missing xv6 checkpoint image %s. Run translate-xv6.sh --through sys_exit first.\n' \
+    printf 'Missing xv6 checkpoint image %s. Restore the saved sys_exit disk images before booting.\n' \
       "$images/$image" >&2
     exit 1
   fi

@@ -11,15 +11,16 @@ import shutil
 import sys
 import tempfile
 
-from example_projects.xv6_translation.qemu import SmokeFailure, find_qemu, smoke
 from translator import (
     ModelOutputError, ModelTimeoutError, TranslationError, positive,
     request_translation, run, translation_plan,
 )
 
+from .qemu import SmokeFailure, find_qemu, smoke
+
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parent / "xv6_86"
-OUTPUT = HERE.parent / "generated" / "xv6_86"
+SOURCE = HERE.parents[1] / "original_xv6_86"
+OUTPUT = HERE.parent / "generated"
 TARGET = "i586-unknown-linux-gnu"
 GUEST_CFLAGS = "-march=i586"
 STEPS = {

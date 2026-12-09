@@ -1,6 +1,6 @@
 # xv6 x86 translation
 
-The [xv6_86 source tree](../xv6_86/) contains the full tracked snapshot of
+The [original_xv6_86 source tree](../../original_xv6_86/) contains the full tracked snapshot of
 [MIT's xv6-public at eeb7b41](https://github.com/mit-pdos/xv6-public/tree/eeb7b415dbcb12cc362d0783e41c3d1f44066b17),
 including its license, build files, kernel, boot code, and user programs.
 
@@ -17,8 +17,8 @@ With Ollama 0.40.21 or newer running on the worker, run these from the repositor
 ollama pull qwen4:35b-a3b
 rustup target add i586-unknown-linux-gnu
 
-./example_projects/translate-xv6.sh --list-steps
-./example_projects/translate-xv6.sh
+./example_projects/xv6_OS/translate-xv6.sh --list-steps
+./example_projects/xv6_OS/translate-xv6.sh
 ```
 
 The runner uses `qwen4:35b-a3b` for both planning and Rust generation and
@@ -34,11 +34,27 @@ After `sys_exit` verifies, launch the saved images from the repository root.
 Pass a QEMU path or wrapper when QEMU is installed outside `PATH`.
 
 ```bash
-./example_projects/boot-xv6.sh "$qemu"
+./example_projects/xv6_OS/boot-xv6.sh "$qemu"
 ```
 
 The launcher disables networking and keeps guest disk writes temporary.
 Press **Ctrl+A**, then **X**, to exit QEMU.
+
+## Carry over local checkpoints
+
+On a worker that used the previous layout, copy its local checkpoint files
+into the new directory once the active translation has finished. Git moves
+tracked sources and logs. The saved disk images stay on the worker.
+
+```bash
+old=example_projects/generated/xv6_86
+new=example_projects/xv6_OS/generated
+if [[ -d "$old" ]]; then
+  cp -an -- "$old/." "$new/"
+fi
+```
+
+Existing files in the new directory take precedence during the copy.
 
 ## Use multiple GPU workers
 
@@ -48,12 +64,12 @@ From the shared repository checkout, run one command per extra worker.
 
 ```bash
 # Worker 1
-./example_projects/translate-xv6.sh --draft filedup \
-  --draft-dir "$PWD/example_projects/generated/xv6-drafts"
+./example_projects/xv6_OS/translate-xv6.sh --draft filedup \
+  --draft-dir "$PWD/example_projects/xv6_OS/drafts"
 
 # Worker 2
-./example_projects/translate-xv6.sh --draft fileclose \
-  --draft-dir "$PWD/example_projects/generated/xv6-drafts"
+./example_projects/xv6_OS/translate-xv6.sh --draft fileclose \
+  --draft-dir "$PWD/example_projects/xv6_OS/drafts"
 ```
 
 A draft contains a plan and an unverified Rust candidate. Draft workers
@@ -62,8 +78,8 @@ They publish drafts atomically to the shared directory. The main worker
 can translate earlier stages while the draft workers are running.
 
 ```bash
-./example_projects/translate-xv6.sh --qemu "$qemu" \
-  --draft-dir "$PWD/example_projects/generated/xv6-drafts" \
+./example_projects/xv6_OS/translate-xv6.sh --qemu "$qemu" \
+  --draft-dir "$PWD/example_projects/xv6_OS/drafts" \
   --through fileclose --usertests
 ```
 
@@ -85,8 +101,8 @@ If translation stalls at `kbdgetc.rs`, `consputc.rs`, `consoleintr.rs`,
 worker. Set `--through` to the last stage you want to run.
 
 ```bash
-./example_projects/translate-xv6.sh --qemu "$qemu" \
-  --draft-dir example_projects/xv6_translation/recovery \
+./example_projects/xv6_OS/translate-xv6.sh --qemu "$qemu" \
+  --draft-dir example_projects/xv6_OS/xv6_translation/recovery \
   --through ioapicwrite --usertests
 ```
 
@@ -524,9 +540,9 @@ By default, each invocation translates the next pending step. To finish all
 configured stages or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through sys_exit
-./example_projects/translate-xv6.sh --check-only
-./example_projects/translate-xv6.sh --baseline
+./example_projects/xv6_OS/translate-xv6.sh --through sys_exit
+./example_projects/xv6_OS/translate-xv6.sh --check-only
+./example_projects/xv6_OS/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
@@ -542,7 +558,7 @@ count and the next pending stage. A translation or draft failure also
 prints the target Rust filename, such as `Failed file: sys_chdir.rs.`
 Drafts do not count until a checkpoint passes verification and is saved.
 
-Checkpoints live in `example_projects/generated/xv6_86/`. Each accepted step
+Checkpoints live in `example_projects/xv6_OS/generated/`. Each accepted step
 contains the Rust function, translation plan, build and verification logs,
 and both bootable disk images. The runner reuses the accepted Rust functions
 on the next step and applies its integration patches in a temporary copy of
