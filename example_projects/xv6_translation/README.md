@@ -28,6 +28,18 @@ explicit override available as `--endpoint http://127.0.0.1:11434/v1`.
 Use `--model` to set both stages to a different local tag. The default is
 ten Rust attempts per step with a 20-minute timeout per model request.
 
+## Boot the saved kernel
+
+After `sys_exit` verifies, launch the saved images from the repository root.
+Pass a QEMU path or wrapper when QEMU is installed outside `PATH`.
+
+```bash
+./example_projects/boot-xv6.sh "$qemu"
+```
+
+The launcher disables networking and keeps guest disk writes temporary.
+Press **Ctrl+A**, then **X**, to exit QEMU.
+
 ## Use multiple GPU workers
 
 Use the same checkout revision and model tag on each worker. Run Ollama
