@@ -61,6 +61,9 @@ mod kernel_start;
 #[cfg(xv6_rust_lapicw)]
 mod kernel_interrupts;
 
+#[cfg(xv6_rust_microdelay)]
+mod kernel_diagnostics;
+
 #[path = "namecmp.rs"]
 #[forbid(unsafe_code)]
 mod generated_namecmp;

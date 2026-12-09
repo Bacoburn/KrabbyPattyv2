@@ -1,4 +1,4 @@
-"""Translate and boot-test successive filesystem slices of xv6 x86."""
+"""Translate and boot-test the default xv6 x86 kernel one routine at a time."""
 
 import argparse
 import fcntl
@@ -1571,6 +1571,52 @@ Return ((current - base) / stride) as i32, using unsigned byte-address
 arithmetic. The current CPU and base are within the same C array, with
 current >= base, a nonzero stride, and an aligned offset. Return the
 array index. C identifies the current CPU with interrupts disabled.""",
+    "microdelay": """Provide pub fn microdelay(us: i32).
+Preserve the empty xv6 implementation for all inputs. Return immediately
+without doing I/O, looping, sleeping, or inspecting the argument.""",
+    "cprintf": """Provide pub fn cprintf(
+    read: impl FnMut() -> u8, put: impl FnMut(u8),
+    print_integer: impl FnMut(u32, bool), print_string: impl FnMut(),
+).
+Call read for each format byte until its terminating zero. Send ordinary
+bytes unchanged to put. A percent byte consumes the next byte. For d call
+print_integer(10, true). For x or p call print_integer(16, false). For s
+call print_string. For a second percent call put once with percent. For
+any other nonzero byte emit percent and that byte in order. If the byte
+after percent is zero, stop without emitting or reading anything else.
+C owns the console lock, argument decoding, and actual output.""",
+    "panic": """Provide pub fn panic(
+    disable_interrupts: impl FnOnce(), disable_console_locking: impl FnOnce(),
+    print_message: impl FnOnce(), capture_stack: impl FnOnce() -> [u32; 10],
+    print_pc: impl FnMut(u32), freeze_console: impl FnOnce(),
+).
+Disable interrupts and then console locking. Print the message, capture
+the original caller stack, and print all ten PCs in order including any
+zero entries. Freeze console output after the last PC and return to C.
+C prints the message and halts indefinitely after the Rust call.""",
+    "procdump": """Provide pub fn procdump(
+    count: usize, read_state: impl FnMut(usize) -> i32,
+    print_process: impl FnMut(usize, &'static core::ffi::CStr),
+    read_stack: impl FnMut(usize) -> [u32; 10], print_pc: impl FnMut(u32),
+    end_line: impl FnMut(),
+).
+Visit indexes 0 through count - 1 in order and read each slot state once.
+State 0 is unused and produces no output. The labels for states 1 through
+5 are c\"embryo\", c\"sleep \", c\"runble\", c\"run   \", and c\"zombie\"
+respectively. Other values use c\"???\". Print each occupied slot with
+its exact label. Only for state 2, read its trace and print saved PCs until
+the first zero or the end of the ten-word array. Call end_line once for
+each printed slot. C reads the process table without acquiring its lock.""",
+    "sys_fork": """Provide pub fn sys_fork(fork: impl FnOnce() -> i32) -> i32.
+Call fork once and return the exact signed result. C supplies fork.""",
+    "sys_wait": """Provide pub fn sys_wait(wait: impl FnOnce() -> i32) -> i32.
+Call wait once and return the exact signed result. C supplies wait.""",
+    "sys_getpid": """Provide pub fn sys_getpid(read_pid: impl FnOnce() -> i32) -> i32.
+Call read_pid once and return the result unchanged. C supplies the
+current process and reads its PID.""",
+    "sys_exit": """Provide pub fn sys_exit(exit: impl FnOnce()) -> i32.
+Call exit exactly once. Return zero in the event the callback returns.
+In the kernel the exit operation does not return.""",
 }
 PLANNER_PROMPT = """Plan a small C-to-Rust translation for the xv6 x86 kernel.
 Write a numbered translation brief that the same model can follow in a
@@ -1638,7 +1684,8 @@ def prompt_context(step):
                 "mpsearch1", "mpsearch", "mpconfig", "mpinit", "getcallerpcs", "fileinit",
                 "pinit", "startothers", "mpenter", "mpmain", "kernel_main", "lapicw", "ioapicread",
                 "ioapicwrite", "cmos_read", "fill_rtcdate", "cmostime", "idtinit", "kbdintr",
-                "uartintr", "cpuid"):
+                "uartintr", "cpuid", "microdelay", "cprintf", "panic", "procdump", "sys_fork",
+                "sys_wait", "sys_getpid", "sys_exit"):
         # These contracts expose only the part delegated to Rust by the C adapter.
         return instructions
     sysfile_steps = ("isdirempty", "sys_unlink", "sys_link", "create", "sys_open",
@@ -1771,6 +1818,8 @@ def build_and_test(args, qemu, directory, sources):
             shutil.copyfile(HERE / "kernel_start.rs", rust_dir / "kernel_start.rs")
         if "lapicw" in sources:
             shutil.copyfile(HERE / "kernel_interrupts.rs", rust_dir / "kernel_interrupts.rs")
+        if "microdelay" in sources:
+            shutil.copyfile(HERE / "kernel_diagnostics.rs", rust_dir / "kernel_diagnostics.rs")
         for step, source in sources.items():
             (rust_dir / f"{step}.rs").write_text(source, encoding="utf-8")
         flags = [step for step in sources if step != "namecmp"]

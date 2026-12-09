@@ -1,0 +1,9 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -17,0 +18,2 @@
++extern int xv6_rust_sys_exit(void (*)(void));
++
+@@ -21,2 +23 @@
+-  exit();
+-  return 0;  // not reached
++  return xv6_rust_sys_exit(exit);

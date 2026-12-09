@@ -740,6 +740,38 @@ extern void xv6_rust_uartintr_test(void);
 extern void xv6_rust_cpuid_test(void);
 #endif
 
+#ifdef XV6_RUST_MICRODELAY
+extern void xv6_rust_microdelay_test(void);
+#endif
+
+#ifdef XV6_RUST_CPRINTF
+extern void xv6_rust_cprintf_test(void);
+#endif
+
+#ifdef XV6_RUST_PANIC
+extern void xv6_rust_panic_test(void);
+#endif
+
+#ifdef XV6_RUST_PROCDUMP
+extern void xv6_rust_procdump_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_FORK
+extern void xv6_rust_sys_fork_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_WAIT
+extern void xv6_rust_sys_wait_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_GETPID
+extern void xv6_rust_sys_getpid_test(void);
+#endif
+
+#ifdef XV6_RUST_SYS_EXIT
+extern void xv6_rust_sys_exit_test(void);
+#endif
+
 void
 xv6_rust_checks(void)
 {
@@ -1479,6 +1511,38 @@ xv6_rust_checks(void)
 
 #ifdef XV6_RUST_CPUID
   xv6_rust_cpuid_test();
+#endif
+
+#ifdef XV6_RUST_MICRODELAY
+  xv6_rust_microdelay_test();
+#endif
+
+#ifdef XV6_RUST_CPRINTF
+  xv6_rust_cprintf_test();
+#endif
+
+#ifdef XV6_RUST_PANIC
+  xv6_rust_panic_test();
+#endif
+
+#ifdef XV6_RUST_PROCDUMP
+  xv6_rust_procdump_test();
+#endif
+
+#ifdef XV6_RUST_SYS_FORK
+  xv6_rust_sys_fork_test();
+#endif
+
+#ifdef XV6_RUST_SYS_WAIT
+  xv6_rust_sys_wait_test();
+#endif
+
+#ifdef XV6_RUST_SYS_GETPID
+  xv6_rust_sys_getpid_test();
+#endif
+
+#ifdef XV6_RUST_SYS_EXIT
+  xv6_rust_sys_exit_test();
 #endif
 
   cprintf("XV6_RUST_CHECKS_OK\n");

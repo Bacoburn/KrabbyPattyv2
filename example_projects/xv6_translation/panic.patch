@@ -1,0 +1,49 @@
+--- a/console.c
++++ b/console.c
+@@ -90,7 +90,3 @@
+-void
+-panic(char *s)
+-{
+-  int i;
+-  uint pcs[10];
+-
+-  cli();
++static void
++stop_console_locking(void)
++{
+@@ -98 +94,6 @@
+-  // use lapiccpunum so that we can call panic from mycpu()
++}
++
++static void
++print_panic_message(char *s)
++{
++  // Read LAPIC directly so panic can also report failures from mycpu().
+@@ -102,4 +103,23 @@
+-  getcallerpcs(&s, pcs);
+-  for(i=0; i<10; i++)
+-    cprintf(" %p", pcs[i]);
+-  panicked = 1; // freeze other CPU
++}
++
++static void
++print_panic_pc(uint pc)
++{
++  cprintf(" %p", pc);
++}
++
++static void
++freeze_console(void)
++{
++  panicked = 1;
++}
++
++extern void xv6_rust_panic(char*, void*, void (*)(void), void (*)(void),
++                           void (*)(char*), void (*)(void*, uint*),
++                           void (*)(uint), void (*)(void));
++
++void
++panic(char *s)
++{
++  xv6_rust_panic(s, &s, cli, stop_console_locking, print_panic_message,
++                 getcallerpcs, print_panic_pc, freeze_console);

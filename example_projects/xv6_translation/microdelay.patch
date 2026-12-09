@@ -1,0 +1,7 @@
+--- a/lapic.c
++++ b/lapic.c
+@@ -107,0 +108,2 @@
++extern void xv6_rust_microdelay(int);
++
+@@ -110,0 +113 @@
++  xv6_rust_microdelay(us);

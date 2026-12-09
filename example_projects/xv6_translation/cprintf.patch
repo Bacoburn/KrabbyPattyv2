@@ -1,0 +1,89 @@
+--- a/console.c
++++ b/console.c
+@@ -36 +36,33 @@
+-// Print to the console. only understands %d, %x, %p, %s.
++struct console_format {
++  const uchar *next;
++  uint *args;
++};
++
++static uchar
++read_format_byte(struct console_format *format)
++{
++  return *format->next++;
++}
++
++static void
++print_format_integer(struct console_format *format, uint base, int sign)
++{
++  printint(*format->args++, base, sign);
++}
++
++static void
++print_format_string(struct console_format *format)
++{
++  char *s = (char*)*format->args++;
++
++  if(s == 0)
++    s = "(null)";
++  for(; *s; s++)
++    consputc(*s);
++}
++
++extern void xv6_rust_cprintf(struct console_format*, uchar (*)(struct console_format*),
++                             void (*)(int), void (*)(struct console_format*, uint, int),
++                             void (*)(struct console_format*));
++
++// Print to the console. Only understands %d, %x, %p, %s and %%.
+@@ -40,5 +72,3 @@
+-  int i, c, locking;
+-  uint *argp;
+-  char *s;
+-
+-  locking = cons.locking;
++  int locking = cons.locking;
++  struct console_format format;
++
+@@ -47,2 +77 @@
+-
+-  if (fmt == 0)
++  if(fmt == 0)
+@@ -51,33 +80,5 @@
+-  argp = (uint*)(void*)(&fmt + 1);
+-  for(i = 0; (c = fmt[i] & 0xff) != 0; i++){
+-    if(c != '%'){
+-      consputc(c);
+-      continue;
+-    }
+-    c = fmt[++i] & 0xff;
+-    if(c == 0)
+-      break;
+-    switch(c){
+-    case 'd':
+-      printint(*argp++, 10, 1);
+-      break;
+-    case 'x':
+-    case 'p':
+-      printint(*argp++, 16, 0);
+-      break;
+-    case 's':
+-      if((s = (char*)*argp++) == 0)
+-        s = "(null)";
+-      for(; *s; s++)
+-        consputc(*s);
+-      break;
+-    case '%':
+-      consputc('%');
+-      break;
+-    default:
+-      // Print unknown % sequence to draw attention.
+-      consputc('%');
+-      consputc(c);
+-      break;
+-    }
+-  }
++  // Read the original 32-bit cdecl argument words in the C frame.
++  format.next = (const uchar*)fmt;
++  format.args = (uint*)(void*)(&fmt + 1);
++  xv6_rust_cprintf(&format, read_format_byte, consputc,
++                   print_format_integer, print_format_string);

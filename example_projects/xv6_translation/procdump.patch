@@ -1,0 +1,83 @@
+--- a/proc.c
++++ b/proc.c
+@@ -650,3 +650,41 @@
+-// Print a process listing to console.  For debugging.
+-// Runs when user types ^P on console.
+-// No lock to avoid wedging a stuck machine further.
++static int
++read_dump_state(uint index)
++{
++  return ptable.proc[index].state;
++}
++
++static void
++print_dump_process(uint index, const char *state)
++{
++  struct proc *p = &ptable.proc[index];
++  cprintf("%d %s %s", p->pid, state, p->name);
++}
++
++static void
++read_dump_stack(uint index, uint *pc)
++{
++  struct context *context = ptable.proc[index].context;
++
++  if(context == 0){
++    memset(pc, 0, 10 * sizeof(*pc));
++    return;
++  }
++  getcallerpcs((void*)(context->ebp + 2 * sizeof(uint)), pc);
++}
++
++static void
++print_dump_pc(uint pc)
++{
++  cprintf(" %p", pc);
++}
++
++static void
++end_dump_line(void)
++{
++  cprintf("\n");
++}
++
++extern void xv6_rust_procdump(uint, int (*)(uint), void (*)(uint, const char*),
++                              void (*)(uint, uint*), void (*)(uint), void (*)(void));
++
++// Print the process listing for Ctrl-P without taking the process table lock.
+@@ -656,29 +694,6 @@
+-  static char *states[] = {
+-  [UNUSED]    "unused",
+-  [EMBRYO]    "embryo",
+-  [SLEEPING]  "sleep ",
+-  [RUNNABLE]  "runble",
+-  [RUNNING]   "run   ",
+-  [ZOMBIE]    "zombie"
+-  };
+-  int i;
+-  struct proc *p;
+-  char *state;
+-  uint pc[10];
+-
+-  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+-    if(p->state == UNUSED)
+-      continue;
+-    if(p->state >= 0 && p->state < NELEM(states) && states[p->state])
+-      state = states[p->state];
+-    else
+-      state = "???";
+-    cprintf("%d %s %s", p->pid, state, p->name);
+-    if(p->state == SLEEPING){
+-      getcallerpcs((uint*)p->context->ebp+2, pc);
+-      for(i=0; i<10 && pc[i] != 0; i++)
+-        cprintf(" %p", pc[i]);
+-    }
+-    cprintf("\n");
+-  }
+-}
++  _Static_assert(UNUSED == 0 && EMBRYO == 1 && SLEEPING == 2 &&
++                 RUNNABLE == 3 && RUNNING == 4 && ZOMBIE == 5,
++                 "process state numbering");
++  xv6_rust_procdump(NPROC, read_dump_state, print_dump_process,
++                    read_dump_stack, print_dump_pc, end_dump_line);
++}

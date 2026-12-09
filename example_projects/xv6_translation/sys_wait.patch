@@ -1,0 +1,8 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -24,0 +25,2 @@
++extern int xv6_rust_sys_wait(int (*)(void));
++
+@@ -28 +30 @@
+-  return wait();
++  return xv6_rust_sys_wait(wait);

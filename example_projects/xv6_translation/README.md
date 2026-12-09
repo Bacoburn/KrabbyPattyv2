@@ -427,6 +427,17 @@ any selected model, and worker drafts still require a matching model tag.
 178. **kbdintr** passes the keyboard input reader to the console handler.
 179. **uartintr** passes the serial input reader to the console handler.
 180. **cpuid** converts the current CPU's address to its array index.
+181. **microdelay** preserves xv6's no-op delay stub.
+182. **cprintf** parses the console's format bytes while C reads the
+     variadic arguments and holds the console lock.
+183. **panic** orders emergency output and prints the original stack trace.
+     C supplies the stack frame and halts after printing.
+184. **procdump** reads each process state once, selects the original label,
+     and prints saved PCs for sleeping processes without locking the table.
+185. **sys_fork** returns the fork operation's result.
+186. **sys_wait** returns the wait operation's result.
+187. **sys_getpid** returns the current process ID.
+188. **sys_exit** invokes the kernel's process exit operation.
 
 For stages 36–38, Rust returns the action sequence and C
 executes it using the existing kernel I/O and locks.
@@ -493,21 +504,22 @@ filesystem and allocator initialization and metadata, spinlock operation order,
 inode unlock and lookup modes, console setup, MP firmware discovery, stack
 frame traversal, bootstrap and application processor startup order, APIC
 register access, RTC snapshot and conversion behavior, IDTR encoding,
-interrupt input dispatch, and CPU indexes.
+interrupt input dispatch, CPU indexes, console format parsing, panic and
+process diagnostics, and the remaining process syscall wrappers.
 Compiler errors and QEMU failures go back to the model for repair.
 
-By default, each invocation translates the next pending step. To finish the
-current batch or run checks without a model request, use:
+By default, each invocation translates the next pending step. To finish all
+configured stages or run checks without a model request, use:
 
 ```bash
-./example_projects/translate-xv6.sh --through cpuid
+./example_projects/translate-xv6.sh --through sys_exit
 ./example_projects/translate-xv6.sh --check-only
 ./example_projects/translate-xv6.sh --baseline
 ```
 
 Add `--usertests` to require `ALL TESTS PASSED` from the full upstream
 suite. Use `--check-only --usertests` to run it on the latest checkpoint.
-Running `--through cpuid --usertests` verifies and saves each pending
+Running `--through sys_exit --usertests` verifies and saves each pending
 stage in order.
 The archived C kernel can hang in the concurrent `linkunlink` test,
 so the default gate uses the focused checks above.
@@ -524,5 +536,8 @@ and both bootable disk images. The runner reuses the accepted Rust functions
 on the next step and applies its integration patches in a temporary copy of
 the upstream source. Use `--output-dir` for a separate run.
 
-Later slices can add contracts, integration patches, and targeted checks to
-the same mixed-kernel workflow.
+The 188 stages cover routines in the C source files linked into the default
+disk-backed kernel. The result is a mixed C and Rust kernel. It keeps C
+adapters, inline hardware operations, and the existing assembly. The bootloader,
+user programs, host tools, and alternate memory-backed IDE driver are outside
+this stage count.

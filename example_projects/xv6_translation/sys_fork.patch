@@ -1,0 +1,8 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -9,0 +10,2 @@
++extern int xv6_rust_sys_fork(int (*)(void));
++
+@@ -13 +15 @@
+-  return fork();
++  return xv6_rust_sys_fork(fork);

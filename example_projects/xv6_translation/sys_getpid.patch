@@ -1,0 +1,14 @@
+--- a/sysproc.c
++++ b/sysproc.c
+@@ -40,0 +41,8 @@
++static int
++read_current_pid(void)
++{
++  return myproc()->pid;
++}
++
++extern int xv6_rust_sys_getpid(int (*)(void));
++
+@@ -44 +52 @@
+-  return myproc()->pid;
++  return xv6_rust_sys_getpid(read_current_pid);
