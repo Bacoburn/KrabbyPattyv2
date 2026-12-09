@@ -1,0 +1,6 @@
+{
+  "model": "local",
+  "key": "9a1481124cb50c307aad355234a2ee2430d2ecfcbf80575198eb378a6c939489",
+  "plan": "1. Select the supplied register exactly once.\n2. Write the original value to the selected register exactly once.",
+  "source": "pub fn ioapicwrite(\n    register: u32,\n    value: u32,\n    select: impl FnOnce(u32),\n    write_data: impl FnOnce(u32),\n) {\n    select(register);\n    write_data(value);\n}\n"
+}

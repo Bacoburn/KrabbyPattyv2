@@ -1532,7 +1532,8 @@ bit of the data unchanged. C supplies the volatile register accesses.""",
     register: u32, value: u32, select: impl FnOnce(u32), write_data: impl FnOnce(u32),
 ).
 Select the original register, then write the original value. Each callback
-runs exactly once. C supplies the volatile accesses.""",
+runs exactly once. Pass both u32 arguments through unchanged, without
+range checks, masks, or panics. C supplies the volatile accesses.""",
     "cmos_read": """Provide pub fn cmos_read(
     register: u32, out: impl FnOnce(u16, u8), delay: impl FnOnce(i32),
     input: impl FnOnce(u16) -> u8,
