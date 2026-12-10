@@ -1,14 +1,8 @@
 # KrabbyPattyv2
 
-**LLM-assisted C-to-Rust translation and verification with automated repair.**
-
 ## About
 
-KrabbyPattyv2 is a CS 487 project. It generates Rust candidates from C code,
-checks them with compilers, tests, or proof harnesses, and sends failures back to
-the model for a bounded number of repair attempts. The repository includes
-standalone and multithreaded examples, a bootable mixed C/Rust xv6 kernel, and
-an experiment in reconstructing an OpenTTD save scanner from binary evidence.
+KrabbyPattyv2 is a closed-loop translator from standalone C11 command-line programs to safe Rust 2021. A local model drafts the Rust; the build gate rejects unsafe code; differential tests compare stdout, stderr, and exit status byte for byte against the C reference; and each mismatch is returned to the model as a concrete failing input for a bounded repair attempt. Hardening targets add a Kani proof over the translated function. For new C examples, the pipeline can draft the contract and proof harness before translation.
 
 ## Boot the translated xv6 kernel
 
