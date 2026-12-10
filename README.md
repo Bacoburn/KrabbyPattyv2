@@ -4,13 +4,21 @@
 
 KrabbyPattyv2 is a closed-loop translator from standalone C11 command-line programs to safe Rust 2021. A local model drafts the Rust; the build gate rejects unsafe code; differential tests compare stdout, stderr, and exit status byte for byte against the C reference; and each mismatch is returned to the model as a concrete failing input for a bounded repair attempt. Hardening targets add a Kani proof over the translated function. For new C examples, the pipeline can draft the contract and proof harness before translation.
 
-## Boot the translated xv6 kernel
+## Translating C projects
 
-The repository contains **188 verified Rust translation checkpoints** covering
-the default xv6 x86 kernel's C routines. The final `sys_exit` checkpoint passed
-the upstream QEMU `usertests` suite. The bootable image uses the original xv6
-bootloader and assembly alongside the kernel's C adapters. The bundled xv6 user
-programs still build from C. [Final verification log](example_projects/xv6_OS/generated/sys_exit/verification.log)
+A multi-file C project needs a runner that can integrate Rust with the existing
+code, build the project, and run its tests. The runner can translate selected
+routines in stages and save each passing build as a checkpoint. For a single
+self-contained C file, see the [standalone translation workflow](#run-the-standalone-translator-with-your-own-cases).
+
+### Runnable xv6 example
+
+The repository includes a bootable mixed C/Rust xv6 kernel so you can try the
+result of a project-level translation. It includes **188 verified Rust
+translation checkpoints** covering the default xv6 x86 kernel's C routines.
+The final `sys_exit` checkpoint passed the upstream xv6 `usertests` suite in
+QEMU. The image uses the original xv6 bootloader and assembly, the kernel's C
+adapters, and the bundled C user programs. [Final verification log](example_projects/xv6_OS/generated/sys_exit/verification.log)
 
 From the repository root, run:
 
