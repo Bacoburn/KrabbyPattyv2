@@ -1,8 +1,14 @@
 # KrabbyPattyv2
 
-KrabbyPattyv2 translates C to Rust and verifies the results with tests or proof
-harnesses. The repository includes a bootable mixed C/Rust xv6 kernel, standalone
-and multithreaded C examples, and an OpenTTD binary reconstruction experiment.
+**LLM-assisted C-to-Rust translation and verification with automated repair.**
+
+## About
+
+KrabbyPattyv2 is a CS 487 project. It generates Rust candidates from C code,
+checks them with compilers, tests, or proof harnesses, and sends failures back to
+the model for a bounded number of repair attempts. The repository includes
+standalone and multithreaded examples, a bootable mixed C/Rust xv6 kernel, and
+an experiment in reconstructing an OpenTTD save scanner from binary evidence.
 
 ## Boot the translated xv6 kernel
 
