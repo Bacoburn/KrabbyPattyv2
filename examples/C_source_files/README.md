@@ -66,8 +66,9 @@ or commas. To run the whole corpus except for specific examples, use `--exclude`
 ./translate.sh --exclude range_window,atomic_work_index
 ```
 
-The script defaults to `qwen3.6:35b-a3b` for the brief and `qwen3-coder:30b` for the Rust.
-Override them with `--planner-model` and `--model`.
+The script defaults to `qwen4:35b-a3b` for both the translation brief and
+Rust generation. When using Ollama, this model requires version 0.40.21 or
+newer. Override the models with `--planner-model` and `--model`.
 
 The planner writes a step-by-step implementation brief. It covers the Rust
 interface, exact command-line behavior, C control flow, ownership and safety
