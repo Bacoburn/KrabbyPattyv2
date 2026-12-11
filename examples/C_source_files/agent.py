@@ -10,7 +10,7 @@ import tempfile
 
 from examples.C_source_files.check import (
     DRAFT_PROOF_HEADER, KANI_REPORT_NAME, RustCompileError, add_verification_args, build_rust, check_kani,
-    proof_path, recheck_example, verification_examples,
+    has_passing_report, lock_output, proof_path, recheck_example, verification_examples,
 )
 from translator import (
     CandidateError, ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError, positive,
@@ -283,7 +283,7 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, requ
             return rust
 
 
-def save(planned, rust, output_dir, cwd, *, report_name=KANI_REPORT_NAME):
+def save(planned, rust, output_dir, cwd, *, report_name=KANI_REPORT_NAME, replace_existing=False):
     output_dir.mkdir(parents=True, exist_ok=True)
     destination = output_dir / planned.name
     # Publish the artifacts together after the checks pass.
@@ -293,42 +293,79 @@ def save(planned, rust, output_dir, cwd, *, report_name=KANI_REPORT_NAME):
         (bundle / f"{planned.name}.rs").write_text(rust)
         (bundle / "translation-brief.md").write_text(planned.brief + "\n")
         shutil.copyfile(cwd / report_name, bundle / report_name)
-        bundle.rename(destination)
+        previous = None
+        try:
+            if replace_existing and os.path.lexists(destination):
+                archive = output_dir / ".previous"
+                archive.mkdir(exist_ok=True)
+                previous = Path(tempfile.mkdtemp(prefix=f"{planned.name}-", dir=archive)) / planned.name
+                destination.rename(previous)
+            bundle.rename(destination)
+        except BaseException:
+            if previous is not None and os.path.lexists(previous) and not os.path.lexists(destination):
+                previous.rename(destination)
+            raise
+    if previous is not None:
+        print(f"{planned.name}: saved previous files in {previous}.", flush=True)
     return destination
+
+
+def saved_candidate(example, output_dir):
+    destination = output_dir / example.name
+    candidate = destination / f"{example.name}.rs"
+    brief = destination / "translation-brief.md"
+    proof = proof_path(example)
+    if proof is not None and all(path.is_file() and path.stat().st_size for path in (candidate, brief, proof)):
+        return candidate, proof
+    return None
 
 
 def run_batch(examples, args):
     plans = []
     passed = 0
-    for example in examples:
-        destination = args.output_dir / example.name
-        try:
-            if os.path.lexists(destination):
-                candidate = destination / f"{example.name}.rs"
-                proof = proof_path(example)
-                if proof is None:
-                    raise TranslationError("saved translation needs a Kani harness. Use a fresh --output-dir to draft one.")
-                recheck_example(example, candidate, args.rustc, proof)
-                print(f"{example.name}: existing candidate passed the Kani proof.", flush=True)
-                passed += 1
-            else:
+    skipped = 0
+    failed = []
+    with lock_output(args.output_dir):
+        for example in examples:
+            try:
+                saved = saved_candidate(example, args.output_dir)
+                if saved is not None:
+                    candidate, proof = saved
+                    if has_passing_report(candidate, proof):
+                        print(f"{example.name}: already verified. Skipping.", flush=True)
+                        skipped += 1
+                        passed += 1
+                        continue
+                    try:
+                        recheck_example(example, candidate, args.rustc, proof)
+                    except CandidateError as error:
+                        print(f"{example.name}: saved candidate failed. Retrying translation.\n{error}",
+                              file=sys.stderr, flush=True)
+                    else:
+                        print(f"{example.name}: existing candidate passed the Kani proof.", flush=True)
+                        passed += 1
+                        continue
                 plans.append(plan(example, args))
-        except (OSError, TranslationError, ValueError) as error:
-            print(f"{example.name}: {error}", file=sys.stderr)
+            except (OSError, TranslationError, ValueError) as error:
+                print(f"{example.name}: {error}", file=sys.stderr)
+                failed.append(example.name)
 
-    # Request all briefs before switching to the translation model.
-    for planned in plans:
-        try:
-            with tempfile.TemporaryDirectory(prefix="hardening-rust-") as directory:
-                cwd = Path(directory)
-                rust = translate(planned, args, cwd)
-                destination = save(planned, rust, args.output_dir, cwd)
-        except (OSError, TranslationError, ValueError) as error:
-            print(f"{planned.name}: {error}", file=sys.stderr)
-            continue
-        print(f"{planned.name}: passed the Kani proof. Saved {destination}.", flush=True)
-        passed += 1
-    print(f"Completed {passed}/{len(examples)} Rust translations with Kani proofs.")
+        # Request all briefs before switching to the translation model.
+        for planned in plans:
+            try:
+                with tempfile.TemporaryDirectory(prefix="hardening-rust-") as directory:
+                    cwd = Path(directory)
+                    rust = translate(planned, args, cwd)
+                    destination = save(planned, rust, args.output_dir, cwd, replace_existing=True)
+            except (OSError, TranslationError, ValueError) as error:
+                print(f"{planned.name}: {error}", file=sys.stderr)
+                failed.append(planned.name)
+                continue
+            print(f"{planned.name}: passed the Kani proof. Saved {destination}.", flush=True)
+            passed += 1
+    print(f"Completed {passed}/{len(examples)} Rust translations with Kani proofs. Skipped {skipped} already verified.")
+    if failed:
+        print(f"Failed or incomplete: {', '.join(failed)}.", file=sys.stderr)
     return int(passed != len(examples))
 
 
@@ -360,6 +397,9 @@ def main():
     except KeyboardInterrupt:
         print("Hardening generation interrupted.", file=sys.stderr)
         return 130
+    except (OSError, TranslationError) as error:
+        print(error, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 __pycache__/
 
 /target/
+/examples/*/generated-kani/.lock
+/examples/*/generated-kani/.previous/
 /example_projects/generated/*
 /example_projects/xv6_OS/drafts/
 # Keep xv6 translation results available for review.

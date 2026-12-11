@@ -66,7 +66,7 @@ Run from the repository root with Ollama, Clippy, and Kani available.
 
 Passing translations, briefs, and Kani reports go under
 `examples/mem_ownership_lifetimes/generated-kani/<example>/`. Rerun the same
-command to recheck a saved translation. Use `--attempts 10` for ten attempts
+command to continue failed or incomplete examples. Use `--attempts 10` for ten attempts
 per example, or `--output-dir` to select a fresh destination.
 
 ## Demonstrate one example

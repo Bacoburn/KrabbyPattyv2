@@ -62,7 +62,7 @@ With Ollama, Rust, Clippy, and Kani installed, translate the atomic worker examp
 ./translate.sh --kani atomic_work_index
 ```
 
-The translation, brief, and Kani report are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Run the same command again to recheck a saved translation.
+The translation, brief, and Kani report are saved under `examples/C_source_files/generated-kani/atomic_work_index/`. Rerun the same command to continue failed or incomplete work. The runner skips verified candidates.
 
 The [memory ownership and lifetimes corpus](examples/mem_ownership_lifetimes/README.md)
 contains 40 C examples of use-after-free, double-free, dangling stack pointers,

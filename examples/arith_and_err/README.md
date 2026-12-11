@@ -65,8 +65,8 @@ For slides, translate one example from each topic.
 ```
 
 Passing Rust files, plans, and Kani reports go under
-`examples/arith_and_err/generated-kani/<example>/`. Rerun to recheck a saved
-translation. Use a fresh `--output-dir` to ask the models for new candidates.
+`examples/arith_and_err/generated-kani/<example>/`. Rerun to continue failed
+or incomplete examples. Use a fresh `--output-dir` to generate new candidates.
 
 ## Demonstrate an example
 

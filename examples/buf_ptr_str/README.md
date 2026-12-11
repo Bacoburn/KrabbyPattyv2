@@ -64,7 +64,7 @@ Run from the repository root with Ollama, Clippy, and Kani available.
 
 Passing translations, plans, and Kani reports go under
 `examples/buf_ptr_str/generated-kani/<example>/`. Use `--attempts 10` to allow
-ten attempts per example. A rerun rechecks any saved translation.
+ten attempts per example. A rerun skips verified examples and resumes pending work.
 
 ## Demonstrate an example
 

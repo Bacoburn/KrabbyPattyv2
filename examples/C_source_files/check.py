@@ -1,6 +1,9 @@
 """Recheck generated hardening examples with Kani and save their reports."""
 
 import argparse
+from contextlib import contextmanager
+import fcntl
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -15,6 +18,19 @@ DEFAULT_CORPUS = "C_source_files"
 CORPORA = (DEFAULT_CORPUS, "mem_ownership_lifetimes", "buf_ptr_str", "arith_and_err")
 KANI_REPORT_NAME = "kani-report.log"
 DRAFT_PROOF_HEADER = "// Drafted by the planning model from the C source and contract.\n"
+KANI_SUCCESS = b"VERIFICATION:- SUCCESSFUL"
+KANI_INPUTS = b"Verified Rust and proof SHA-256: "
+
+
+@contextmanager
+def lock_output(output_dir):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with (output_dir / ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise TranslationError(f"another run is using {output_dir}") from error
+        yield
 
 
 def split_example_names(values):
@@ -159,14 +175,34 @@ def build_rust(candidate, rustc, cwd, *, binary=None, timeout=60, optimize=False
                                suggested_source(suggestions_for or candidate, errors), compiler_feedback(errors))
 
 
+def proof_fingerprint(candidate_source, proof_source):
+    return b" ".join(hashlib.sha256(source).hexdigest().encode("ascii")
+                     for source in (candidate_source, proof_source))
+
+
+def has_passing_report(candidate, proof):
+    report = candidate.with_name(KANI_REPORT_NAME)
+    if not report.is_file():
+        return False
+    lines = report.read_bytes().splitlines()
+    if KANI_SUCCESS not in lines:
+        return False
+    for line in lines:
+        if line.startswith(KANI_INPUTS):
+            return line == KANI_INPUTS + proof_fingerprint(candidate.read_bytes(), proof.read_bytes())
+    # Reports produced before fingerprints were added still record the verdict.
+    return True
+
+
 def check_kani(candidate, proof, cwd):
     report = cwd / KANI_REPORT_NAME
+    candidate_source = candidate.read_bytes()
     proof_source = proof.read_bytes()
     provenance = (b"Proof harness drafted by the planning model.\n\n"
                   if proof_source.startswith(DRAFT_PROOF_HEADER.encode("utf-8")) else b"")
     with tempfile.TemporaryDirectory(prefix="kani-", dir=cwd) as directory:
         workspace = Path(directory)
-        shutil.copyfile(candidate, workspace / "candidate.rs")
+        (workspace / "candidate.rs").write_bytes(candidate_source)
         (workspace / "proof.rs").write_bytes(proof_source)
         try:
             # Match the edition used to build the standalone translation.
@@ -179,8 +215,11 @@ def check_kani(candidate, proof, cwd):
         except TranslationError as error:
             report.write_bytes(provenance + f"Kani: {error}\n".encode("utf-8"))
             raise CandidateError(f"Kani: {error}") from error
+    passed = result.exit_code == 0 and KANI_SUCCESS in result.stdout.splitlines()
+    if passed:
+        provenance += KANI_INPUTS + proof_fingerprint(candidate_source, proof_source) + b"\n\n"
     report.write_bytes(provenance + result.stdout + result.stderr)
-    if result.exit_code == 0 and b"VERIFICATION:- SUCCESSFUL" in result.stdout.splitlines():
+    if passed:
         return
 
     failure = (f"Kani exited with status {result.exit_code}." if result.exit_code
@@ -260,15 +299,20 @@ def main():
 
     passed = 0
     output_dir = args.output_dir.resolve()
-    for example in examples:
-        candidate = output_dir / example.name / f"{example.name}.rs"
-        try:
-            recheck_example(example, candidate, args.rustc, example / "proof.rs")
-        except (OSError, TranslationError, ValueError) as error:
-            print(f"{example.name}: {error}", file=sys.stderr)
-            continue
-        print(f"{example.name}: Kani proof passed.")
-        passed += 1
+    try:
+        with lock_output(output_dir):
+            for example in examples:
+                candidate = output_dir / example.name / f"{example.name}.rs"
+                try:
+                    recheck_example(example, candidate, args.rustc, example / "proof.rs")
+                except (OSError, TranslationError, ValueError) as error:
+                    print(f"{example.name}: {error}", file=sys.stderr)
+                    continue
+                print(f"{example.name}: Kani proof passed.")
+                passed += 1
+    except (OSError, TranslationError) as error:
+        print(error, file=sys.stderr)
+        return 1
     print(f"Verified {passed}/{len(examples)} examples with Kani.")
     return int(passed != len(examples))
 

@@ -87,7 +87,7 @@ class HardeningAgentTest(unittest.TestCase):
             bundle = Path(directory) / "range_window"
             self.assertEqual((bundle / "range_window.rs").read_text(), WINDOW)
             self.assertEqual((bundle / "translation-brief.md").read_text(), "Use checked slice bounds.\n")
-            self.assertEqual((bundle / "kani-report.log").read_bytes(), PASSED.stdout)
+            self.assertTrue((bundle / "kani-report.log").read_bytes().endswith(PASSED.stdout))
 
     def test_missing_io_trait_import_is_fixed_before_verification(self):
         source = WINDOW.replace("fn main() {}", r"""fn main() {
@@ -148,7 +148,7 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertIn("Kani: timed out after 120s", requests[2]["messages"][-1]["content"])
             self.assertIn("Kani finished without a successful proof verdict", requests[3]["messages"][-1]["content"])
             report = Path(directory) / "range_window" / "kani-report.log"
-            self.assertEqual(report.read_bytes(), PASSED.stdout)
+            self.assertTrue(report.read_bytes().endswith(PASSED.stdout))
 
     def test_recheck_updates_existing_reports(self):
         examples = {"atomic_work_index": ATOMIC_CLAIM, "range_window": WINDOW}
@@ -163,7 +163,7 @@ class HardeningAgentTest(unittest.TestCase):
                 self.assertEqual(check.main(), 0)
             for name in examples:
                 report = Path(directory) / name / "kani-report.log"
-                self.assertEqual(report.read_bytes(), PASSED.stdout)
+                self.assertTrue(report.read_bytes().endswith(PASSED.stdout))
 
     def test_atomic_work_index_accepts_kani_and_supplies_the_contract(self):
         self.kani_results = [PASSED]
@@ -189,7 +189,7 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertIn("Use the Rust contract for exact public signatures", translator["messages"][0]["content"])
             self.assertEqual(self.kani_sources, [ATOMIC_CLAIM])
             report = Path(directory) / "atomic_work_index" / "kani-report.log"
-            self.assertEqual(report.read_bytes(), PASSED.stdout)
+            self.assertTrue(report.read_bytes().endswith(PASSED.stdout))
 
     def test_all_bundled_c_examples_have_proofs_and_contracts(self):
         for example in check.select_examples([]):
@@ -261,7 +261,7 @@ fn verify() {
     assert_eq!(candidate::identity(value), value);
 }
 """
-        self.kani_results = [PASSED, PASSED]
+        self.kani_results = [PASSED]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             example = root / "identity"
@@ -294,8 +294,66 @@ fn verify() {
                 patch("sys.stdout", new_callable=StringIO) as stdout,
             ):
                 self.assertEqual(agent.main(), 0)
+            self.assertIn("already verified. Skipping.", stdout.getvalue())
+            self.assertEqual(self.kani_sources, [source])
+
+            (example / "proof.rs").write_text(proof + "\n")
+            self.kani_results = [PASSED]
+            with (
+                patch("sys.argv", argv),
+                patch.object(check, "ROOT", root),
+                patch("translator.urlopen", side_effect=AssertionError("unexpected model request")),
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
             self.assertIn("existing candidate passed the Kani proof", stdout.getvalue())
             self.assertEqual(self.kani_sources, [source, source])
+
+    def test_batch_resumes_failed_and_incomplete_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            complete = output / "atomic_work_index"
+            complete.mkdir()
+            (complete / "atomic_work_index.rs").write_text(ATOMIC_CLAIM)
+            (complete / "translation-brief.md").write_text("Claim one slot.\n")
+            (complete / "kani-report.log").write_bytes(PASSED.stdout)
+
+            failed = output / "range_window"
+            failed.mkdir()
+            (failed / "range_window.rs").write_text("fn main() {}\n")
+            (failed / "translation-brief.md").write_text("Use slice bounds.\n")
+            (failed / "kani-report.log").write_bytes(FAILED.stdout)
+            incomplete = output / "parallel_sum"
+            incomplete.mkdir()
+            (incomplete / "translation-brief.md").write_text("Previous brief.\n")
+
+            self.kani_results = [FAILED, PASSED, PASSED]
+            argv = ["agent", "atomic_work_index", "range_window", "parallel_sum",
+                    "--output-dir", directory]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan window.", "Plan sum.", WINDOW, WINDOW)) as send,
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+                patch("sys.stderr", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertEqual(send.call_count, 4)
+            self.assertIn("atomic_work_index: already verified. Skipping.", stdout.getvalue())
+            self.assertEqual((complete / "kani-report.log").read_bytes(), PASSED.stdout)
+            self.assertEqual((failed / "range_window.rs").read_text(), WINDOW)
+            self.assertEqual((incomplete / "parallel_sum.rs").read_text(), WINDOW)
+            previous = next((output / ".previous").glob("range_window-*/range_window/range_window.rs"))
+            self.assertEqual(previous.read_text(), "fn main() {}\n")
+
+            verified_sources = list(self.kani_sources)
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=AssertionError("unexpected model request")),
+                patch("sys.stdout", new_callable=StringIO) as stdout,
+            ):
+                self.assertEqual(agent.main(), 0)
+            self.assertIn("Skipped 3 already verified.", stdout.getvalue())
+            self.assertEqual(self.kani_sources, verified_sources)
 
     def test_translation_with_harness_still_rejects_unsafe_rust(self):
         with tempfile.TemporaryDirectory() as directory:

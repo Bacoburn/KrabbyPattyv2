@@ -86,9 +86,12 @@ The script uses `clippy-driver` to compile and lint each Rust translation with
 unsafe code forbidden. Candidates that pass compilation and lint checks proceed
 to Kani. A blocking lint on a new candidate uses one translation attempt.
 A passing translation saves the source, brief, and report
-under `examples/C_source_files/generated-kani/<example>/`. Run the same command
-again to recheck an existing candidate locally. Use `--output-dir` to select
-another location.
+under `examples/C_source_files/generated-kani/<example>/`. Rerun the same
+command to skip verified examples and continue failed or incomplete ones.
+The runner rechecks saved candidates with missing, stale, or failed reports
+before requesting a new translation. If a replacement passes, the previous
+output is saved under `.previous/` inside the output directory. Use
+`--output-dir` to select another location.
 
 ## Static verification with Kani
 
@@ -141,9 +144,14 @@ After a successful proof, the agent saves `kani-report.log` beside the Rust
 source and brief. The report includes each check's status and Kani's final
 verdict.
 
-Rechecking a saved translation refreshes `kani-report.log`. A failed recheck
-also saves its report, including any counterexamples Kani produces, and
-exits with a nonzero status.
+To recheck a saved translation explicitly, run:
+
+```sh
+python3 -m examples.C_source_files.check --rustc clippy-driver atomic_work_index
+```
+
+Rechecking refreshes `kani-report.log`. A failed recheck saves any
+counterexamples Kani produces and exits with a nonzero status.
 
 ## Add a C example
 
