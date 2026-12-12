@@ -26,6 +26,10 @@ class CandidateError(TranslationError):
     pass
 
 
+class CommandTimeoutError(TranslationError):
+    pass
+
+
 class ModelTimeoutError(TranslationError):
     pass
 
@@ -101,7 +105,7 @@ def run(command, cwd, *, stdin=b"", timeout):
             except ProcessLookupError:
                 pass
             process.communicate()
-            raise TranslationError(f"timed out after {timeout}s") from None
+            raise CommandTimeoutError(f"timed out after {timeout}s") from None
         return Result(process.returncode, stdout, stderr)
 
 

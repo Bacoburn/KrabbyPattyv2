@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 from examples.C_source_files import agent, check
-from translator import Result, TranslationError, run
+from translator import CommandTimeoutError, Result, TranslationError, run
 
 
 WINDOW = """pub fn sample_window(start: i64, count: i64) -> Option<&'static [i32]> {
@@ -128,25 +128,57 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertIn("window differs from specification", stderr.getvalue())
             self.assertFalse((Path(directory) / "range_window").exists())
 
-    def test_kani_timeout_and_missing_success_verdict_consume_attempts(self):
+    def test_kani_timeout_saves_pending_candidate_for_rerun(self):
+        self.kani_results = [CommandTimeoutError("timed out after 1s"), PASSED]
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["agent", "range_window", "--output-dir", directory, "--kani-timeout", "1"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW)) as send,
+                patch("sys.stdout", new_callable=StringIO),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+            ):
+                self.assertEqual(agent.main(), 1)
+            self.assertEqual(send.call_count, 2)
+            self.assertIn("Kani timed out after 1s", stderr.getvalue())
+            self.assertNotIn("Requesting a repair", stderr.getvalue())
+            output = Path(directory)
+            pending = output / ".pending" / "range_window"
+            self.assertEqual((pending / "range_window.rs").read_text(), WINDOW)
+            self.assertEqual((pending / "kani-report.log").read_text(), "Kani: timed out after 1s\n")
+            self.assertFalse((output / "range_window").exists())
+
+            argv[-1:] = ["300", "--kani-solver", "z3"]
+            with (
+                patch("sys.argv", argv),
+                patch("translator.urlopen") as send,
+                patch("sys.stdout", new_callable=StringIO),
+            ):
+                self.assertEqual(agent.main(), 0)
+            send.assert_not_called()
+            self.assertFalse(pending.exists())
+            self.assertEqual(self.kani_sources, [WINDOW, WINDOW])
+            report = (output / "range_window" / "kani-report.log").read_bytes()
+            self.assertIn(b"Kani solver: z3", report)
+            self.assertTrue(report.endswith(PASSED.stdout))
+
+    def test_kani_missing_success_verdict_consumes_an_attempt(self):
         self.kani_results = [
-            TranslationError("timed out after 120s"),
             Result(0, b"No proof harnesses found.\n", b""),
             PASSED,
         ]
         with tempfile.TemporaryDirectory() as directory:
-            argv = ["agent", "--kani", "range_window", "--output-dir", directory, "--attempts", "3"]
+            argv = ["agent", "--kani", "range_window", "--output-dir", directory, "--attempts", "2"]
             with (
                 patch("sys.argv", argv),
-                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW, WINDOW, WINDOW)) as send,
+                patch("translator.urlopen", side_effect=model_replies("Plan.", WINDOW, WINDOW)) as send,
                 patch("sys.stdout", new_callable=StringIO),
                 patch("sys.stderr", new_callable=StringIO),
             ):
                 self.assertEqual(agent.main(), 0)
-            self.assertEqual(self.kani_sources, [WINDOW, WINDOW, WINDOW])
+            self.assertEqual(self.kani_sources, [WINDOW, WINDOW])
             requests = [json.loads(call.args[0].data) for call in send.call_args_list]
-            self.assertIn("Kani: timed out after 120s", requests[2]["messages"][-1]["content"])
-            self.assertIn("Kani finished without a successful proof verdict", requests[3]["messages"][-1]["content"])
+            self.assertIn("Kani finished without a successful proof verdict", requests[2]["messages"][-1]["content"])
             report = Path(directory) / "range_window" / "kani-report.log"
             self.assertTrue(report.read_bytes().endswith(PASSED.stdout))
 
@@ -236,7 +268,7 @@ class HardeningAgentTest(unittest.TestCase):
             self.assertEqual(check.main(), 0)
         recheck.assert_called_once_with(
             corpus / name, corpus / "generated-kani" / name / f"{name}.rs",
-            "rustc", corpus / name / "proof.rs",
+            "rustc", corpus / name / "proof.rs", timeout=check.KANI_TIMEOUT, solver=None,
         )
 
     def test_batch_selection_rejects_empty_or_unknown_names(self):

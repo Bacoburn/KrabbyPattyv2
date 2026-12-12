@@ -10,13 +10,14 @@ import shutil
 import sys
 import tempfile
 
-from translator import CandidateError, TranslationError, run
+from translator import CandidateError, CommandTimeoutError, TranslationError, positive, run
 
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_CORPUS = "C_source_files"
 CORPORA = (DEFAULT_CORPUS, "mem_ownership_lifetimes", "buf_ptr_str", "arith_and_err")
 KANI_REPORT_NAME = "kani-report.log"
+KANI_TIMEOUT = 120
 DRAFT_PROOF_HEADER = "// Drafted by the planning model from the C source and contract.\n"
 KANI_SUCCESS = b"VERIFICATION:- SUCCESSFUL"
 KANI_INPUTS = b"Verified Rust and proof SHA-256: "
@@ -72,6 +73,10 @@ class RustCompileError(CandidateError):
         super().__init__(message)
         self.suggested_source = suggested_source
         self.feedback = feedback
+
+
+class KaniTimeoutError(TranslationError):
+    pass
 
 
 def rust_diagnostics(stderr):
@@ -194,12 +199,15 @@ def has_passing_report(candidate, proof):
     return True
 
 
-def check_kani(candidate, proof, cwd):
+def check_kani(candidate, proof, cwd, *, timeout=KANI_TIMEOUT, solver=None):
     report = cwd / KANI_REPORT_NAME
     candidate_source = candidate.read_bytes()
     proof_source = proof.read_bytes()
     provenance = (b"Proof harness drafted by the planning model.\n\n"
                   if proof_source.startswith(DRAFT_PROOF_HEADER.encode("utf-8")) else b"")
+    solver_args = ["--solver", solver] if solver else []
+    if solver:
+        provenance += f"Kani solver: {solver}\n\n".encode("utf-8")
     with tempfile.TemporaryDirectory(prefix="kani-", dir=cwd) as directory:
         workspace = Path(directory)
         (workspace / "candidate.rs").write_bytes(candidate_source)
@@ -209,9 +217,14 @@ def check_kani(candidate, proof, cwd):
             result = run(
                 ["env", "RUSTFLAGS=--edition=2021", "kani", "proof.rs", "--harness", "verify",
                  "--exact", "--output-format=regular",
-                 "-Z", "concrete-playback", "--concrete-playback=print"],
-                workspace, timeout=120,
+                 "-Z", "concrete-playback", "--concrete-playback=print", *solver_args],
+                workspace, timeout=timeout,
             )
+        except CommandTimeoutError as error:
+            report.write_bytes(provenance + f"Kani: {error}\n".encode("utf-8"))
+            raise KaniTimeoutError(
+                f"Kani {error}. The proof is pending. Try a larger --kani-timeout or a different --kani-solver."
+            ) from error
         except TranslationError as error:
             report.write_bytes(provenance + f"Kani: {error}\n".encode("utf-8"))
             raise CandidateError(f"Kani: {error}") from error
@@ -231,7 +244,7 @@ def check_kani(candidate, proof, cwd):
     raise CandidateError(f"{failure}\n{diagnostics[-4000:]}{stderr[-2000:]}")
 
 
-def recheck_example(example, candidate, rustc, proof):
+def recheck_example(example, candidate, rustc, proof, *, timeout=KANI_TIMEOUT, solver=None):
     if not candidate.is_file():
         raise TranslationError(f"missing {candidate}. Generate it with ./translate.sh {example.name}")
     with tempfile.TemporaryDirectory(prefix=".kani-", dir=candidate.parent) as directory:
@@ -243,7 +256,7 @@ def recheck_example(example, candidate, rustc, proof):
             report.write_text(f"Rust compilation failed before Kani ran.\n{error}\n", encoding="utf-8")
             raise
         else:
-            check_kani(candidate, proof, cwd)
+            check_kani(candidate, proof, cwd, timeout=timeout, solver=solver)
         finally:
             if report.is_file():
                 saved_report = report.replace(candidate.with_name(KANI_REPORT_NAME))
@@ -265,6 +278,10 @@ def add_verification_args(parser, *, require_proof=False):
     add_example_args(parser, output_dir=None, default=default)
     parser.add_argument("--corpus", choices=CORPORA, default=DEFAULT_CORPUS,
                         help="source corpus (default: %(default)s)")
+    parser.add_argument("--kani-timeout", type=positive, default=KANI_TIMEOUT,
+                        help="seconds allowed per Kani proof (default: %(default)s)")
+    parser.add_argument("--kani-solver", choices=("cadical", "kissat", "minisat", "z3", "cvc5", "bitwuzla"),
+                        help="override Kani's solver")
     parser.add_argument("--hardening", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--kani", action="store_true", help=argparse.SUPPRESS)
 
@@ -286,6 +303,8 @@ def verification_examples(parser, args, *, require_proof=False):
         if not shutil.which("kani"):
             raise ValueError("Kani is required. "
                              "Run cargo install --locked kani-verifier and cargo kani setup.")
+        if args.kani_solver in ("z3", "cvc5", "bitwuzla") and not shutil.which(args.kani_solver):
+            raise ValueError(f"Kani needs the {args.kani_solver} executable on PATH for --kani-solver {args.kani_solver}.")
         return examples
     except ValueError as error:
         parser.error(str(error))
@@ -304,7 +323,8 @@ def main():
             for example in examples:
                 candidate = output_dir / example.name / f"{example.name}.rs"
                 try:
-                    recheck_example(example, candidate, args.rustc, example / "proof.rs")
+                    recheck_example(example, candidate, args.rustc, example / "proof.rs",
+                                    timeout=args.kani_timeout, solver=args.kani_solver)
                 except (OSError, TranslationError, ValueError) as error:
                     print(f"{example.name}: {error}", file=sys.stderr)
                     continue

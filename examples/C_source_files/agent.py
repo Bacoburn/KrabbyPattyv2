@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from functools import partial
 import os
 from pathlib import Path
 import shutil
@@ -9,8 +10,8 @@ import sys
 import tempfile
 
 from examples.C_source_files.check import (
-    DRAFT_PROOF_HEADER, KANI_REPORT_NAME, RustCompileError, add_verification_args, build_rust, check_kani,
-    has_passing_report, lock_output, proof_path, recheck_example, verification_examples,
+    DRAFT_PROOF_HEADER, KANI_REPORT_NAME, KaniTimeoutError, RustCompileError, add_verification_args,
+    build_rust, check_kani, has_passing_report, lock_output, proof_path, recheck_example, verification_examples,
 )
 from translator import (
     CandidateError, ModelOutputError, ModelTimeoutError, ModelTokenLimitError, TranslationError, positive,
@@ -194,7 +195,8 @@ def plan(example, args):
 
 
 def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, require_rust_fence=False):
-    verify = check_kani if verify is None else verify
+    if verify is None:
+        verify = partial(check_kani, timeout=args.kani_timeout, solver=args.kani_solver)
     user_input = (f"{translation_inputs(planned.source, planned.contract)}"
                   f"\n\n## Translation brief\n{planned.brief}")
     initial_messages = [
@@ -283,30 +285,34 @@ def translate(planned, args, cwd, *, prompt=TRANSLATOR_PROMPT, verify=None, requ
             return rust
 
 
+def publish_bundle(bundle, destination, *, replace_existing):
+    previous = None
+    try:
+        if replace_existing and os.path.lexists(destination):
+            archive = destination.parent / ".previous"
+            archive.mkdir(exist_ok=True)
+            previous = Path(tempfile.mkdtemp(prefix=f"{destination.name}-", dir=archive)) / destination.name
+            destination.rename(previous)
+        bundle.rename(destination)
+    except BaseException:
+        if previous is not None and os.path.lexists(previous) and not os.path.lexists(destination):
+            previous.rename(destination)
+        raise
+    if previous is not None:
+        print(f"{destination.name}: saved previous files in {previous}.", flush=True)
+
+
 def save(planned, rust, output_dir, cwd, *, report_name=KANI_REPORT_NAME, replace_existing=False):
     output_dir.mkdir(parents=True, exist_ok=True)
     destination = output_dir / planned.name
-    # Publish the artifacts together after the checks pass.
+    # Publish the artifacts together.
     with tempfile.TemporaryDirectory(prefix=f".{planned.name}-", dir=output_dir) as directory:
         bundle = Path(directory) / "bundle"
         bundle.mkdir()
         (bundle / f"{planned.name}.rs").write_text(rust)
         (bundle / "translation-brief.md").write_text(planned.brief + "\n")
         shutil.copyfile(cwd / report_name, bundle / report_name)
-        previous = None
-        try:
-            if replace_existing and os.path.lexists(destination):
-                archive = output_dir / ".previous"
-                archive.mkdir(exist_ok=True)
-                previous = Path(tempfile.mkdtemp(prefix=f"{planned.name}-", dir=archive)) / planned.name
-                destination.rename(previous)
-            bundle.rename(destination)
-        except BaseException:
-            if previous is not None and os.path.lexists(previous) and not os.path.lexists(destination):
-                previous.rename(destination)
-            raise
-    if previous is not None:
-        print(f"{planned.name}: saved previous files in {previous}.", flush=True)
+        publish_bundle(bundle, destination, replace_existing=replace_existing)
     return destination
 
 
@@ -325,23 +331,29 @@ def run_batch(examples, args):
     passed = 0
     skipped = 0
     failed = []
+    pending_dir = args.output_dir / ".pending"
     with lock_output(args.output_dir):
         for example in examples:
             try:
                 saved = saved_candidate(example, args.output_dir)
-                if saved is not None:
-                    candidate, proof = saved
-                    if has_passing_report(candidate, proof):
-                        print(f"{example.name}: already verified. Skipping.", flush=True)
-                        skipped += 1
-                        passed += 1
-                        continue
+                if saved is not None and has_passing_report(*saved):
+                    print(f"{example.name}: already verified. Skipping.", flush=True)
+                    skipped += 1
+                    passed += 1
+                    continue
+                pending = saved_candidate(example, pending_dir)
+                existing = pending or saved
+                if existing is not None:
+                    candidate, proof = existing
                     try:
-                        recheck_example(example, candidate, args.rustc, proof)
+                        recheck_example(example, candidate, args.rustc, proof,
+                                        timeout=args.kani_timeout, solver=args.kani_solver)
                     except CandidateError as error:
                         print(f"{example.name}: saved candidate failed. Retrying translation.\n{error}",
                               file=sys.stderr, flush=True)
                     else:
+                        if pending is not None:
+                            publish_bundle(candidate.parent, args.output_dir / example.name, replace_existing=True)
                         print(f"{example.name}: existing candidate passed the Kani proof.", flush=True)
                         passed += 1
                         continue
@@ -355,7 +367,13 @@ def run_batch(examples, args):
             try:
                 with tempfile.TemporaryDirectory(prefix="hardening-rust-") as directory:
                     cwd = Path(directory)
-                    rust = translate(planned, args, cwd)
+                    try:
+                        rust = translate(planned, args, cwd)
+                    except KaniTimeoutError:
+                        rust = (cwd / f"{planned.name}.rs").read_text()
+                        pending = save(planned, rust, pending_dir, cwd, replace_existing=True)
+                        print(f"{planned.name}: saved candidate pending proof in {pending}.", flush=True)
+                        raise
                     destination = save(planned, rust, args.output_dir, cwd, replace_existing=True)
             except (OSError, TranslationError, ValueError) as error:
                 print(f"{planned.name}: {error}", file=sys.stderr)

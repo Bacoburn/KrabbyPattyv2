@@ -93,6 +93,16 @@ before requesting a new translation. If a replacement passes, the previous
 output is saved under `.previous/` inside the output directory. Use
 `--output-dir` to select another location.
 
+Kani has a 120-second deadline per proof. If a new candidate compiles and its
+proof times out, the runner saves it under `.pending/`. Rerun with a larger
+`--kani-timeout` or use `--kani-solver` to check the same candidate with
+another solver. For `checked_divide`, use Z3 with its executable on your
+`PATH`.
+
+```sh
+./translate.sh checked_divide --kani-solver z3
+```
+
 ## Static verification with Kani
 
 Each bundled example has a `contract.md` and `proof.rs`. The contract states
